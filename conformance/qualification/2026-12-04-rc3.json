@@ -1,0 +1,1485 @@
+{
+  "artifacts": {
+    ".gitignore": {
+      "bytes": 1,
+      "sha256": "684888c0ebb17f374298b65ee2807526c066094c701bcc7ebbe1c1095f494fc1"
+    },
+    "gsp_core-0.2.0a1-py3-none-any.whl": {
+      "bytes": 98805,
+      "sha256": "43187c83ed48f904fe6d872f55753597f237dd8f579837e960711d742f2d7854"
+    },
+    "gsp_core-0.2.0a1.tar.gz": {
+      "bytes": 118972,
+      "sha256": "df6750f898d69b20be6fc79b5c9535446a93f371f0379ef85ea46fe555276326"
+    },
+    "gsp_datoviz-0.2.0a1-py3-none-any.whl": {
+      "bytes": 93477,
+      "sha256": "8333d64abbb9f335346fcd30d978cca3c74ffc093e08f7c399209288d05aa37d"
+    },
+    "gsp_datoviz-0.2.0a1.tar.gz": {
+      "bytes": 136049,
+      "sha256": "2896b29f2252bd6a64393dc91d64f48161bd9f59f32e6024388a0fea66cbdc68"
+    },
+    "gsp_matplotlib-0.2.0a1-py3-none-any.whl": {
+      "bytes": 53220,
+      "sha256": "3c719b337b902988d01858bba4cbc2fa0ab333fbfe1bb1ab3263298f56e82874"
+    },
+    "gsp_matplotlib-0.2.0a1.tar.gz": {
+      "bytes": 81710,
+      "sha256": "dbaa040bd1d0857b3bbd275503904fc1032faa258fcfc7e1549f4f6b244534d2"
+    },
+    "vispy2-0.2.0a1-py3-none-any.whl": {
+      "bytes": 33219,
+      "sha256": "38240fce9afa50f3b84d5323cab18cf603976b9a925de6cc12b613e85067c3ac"
+    },
+    "vispy2-0.2.0a1.tar.gz": {
+      "bytes": 376201,
+      "sha256": "9add07a9af4a4513f67be43a26b1943ea6af02db7179b1974efc65190c9294ed"
+    }
+  },
+  "checks": {
+    "gallery": {
+      "captures": 16,
+      "height": 600,
+      "live_input": "raw initial drag, wheel, horizontal/vertical mixed-panel isolation, hosted resize, one bounded native frame, callback teardown, stale consumed-layout query",
+      "width": 800
+    },
+    "gsp_installed_tests": {
+      "passed": 902,
+      "skipped": 0
+    },
+    "headless_review": {
+      "mode": "automated, no manual passes",
+      "report_sha256": "3dba59e7bcb6c194a6b1151e9edd5d432db7ba8c9a442540fad4c5ece5790b1e",
+      "steps": {
+        "architecture": "pending",
+        "documentation": "pending",
+        "failures": "pending",
+        "geometry-2d": "machine-checked",
+        "geometry-3d": "machine-checked",
+        "guides-colors": "machine-checked",
+        "images": "machine-checked",
+        "layout": "machine-checked",
+        "lifecycle": "machine-checked",
+        "lighting": "machine-checked",
+        "mesh-pick": "machine-checked",
+        "navigation": "machine-checked",
+        "orientation": "pending",
+        "orthographic": "machine-checked",
+        "packaging": "pending",
+        "protocol": "pending",
+        "risks": "pending",
+        "scientific": "machine-checked",
+        "textures": "machine-checked",
+        "transforms": "machine-checked",
+        "updates": "machine-checked",
+        "visual-families": "machine-checked"
+      }
+    },
+    "installations": {
+      "both": {
+        "requirement": "vispy2[matplotlib,datoviz]==0.2.0a1",
+        "resolver": "normal dependencies with candidate wheel directories",
+        "status": "pass"
+      },
+      "matplotlib": {
+        "requirement": "vispy2[matplotlib]==0.2.0a1",
+        "resolver": "normal dependencies with candidate wheel directories",
+        "status": "pass"
+      },
+      "producer": {
+        "requirement": "vispy2==0.2.0a1",
+        "resolver": "normal dependencies with candidate wheel directories",
+        "status": "pass"
+      }
+    },
+    "package_validation": {
+      "metadata": "2.4",
+      "source_payloads": {
+        "gsp_core": {
+          "license": "BSD-3-Clause",
+          "metadata": "2.4",
+          "sha256": "43187c83ed48f904fe6d872f55753597f237dd8f579837e960711d742f2d7854",
+          "source_files_identical": 31
+        },
+        "gsp_datoviz": {
+          "license": "BSD-3-Clause",
+          "metadata": "2.4",
+          "sha256": "8333d64abbb9f335346fcd30d978cca3c74ffc093e08f7c399209288d05aa37d",
+          "source_files_identical": 21
+        },
+        "gsp_matplotlib": {
+          "license": "BSD-3-Clause",
+          "metadata": "2.4",
+          "sha256": "3c719b337b902988d01858bba4cbc2fa0ab333fbfe1bb1ab3263298f56e82874",
+          "source_files_identical": 19
+        },
+        "vispy2": {
+          "license": "BSD-3-Clause",
+          "metadata": "2.4",
+          "sha256": "38240fce9afa50f3b84d5323cab18cf603976b9a925de6cc12b613e85067c3ac",
+          "source_files_identical": 12
+        }
+      },
+      "spdx": "BSD-3-Clause",
+      "twine": "8 distributions passed"
+    },
+    "vispy2_installed_tests": {
+      "launch_backends": [
+        "matplotlib",
+        "datoviz"
+      ],
+      "passed": 299,
+      "skipped": 0
+    }
+  },
+  "date": "2026-12-04",
+  "datoviz": {
+    "artifact_source_revision": "c6e9671a2362a47a85cdede9860e84ffb29252d1",
+    "candidate_frozen": false,
+    "native_sha256": "a5545004267269792dc8e7b93e625556124c2443a5bbcba195291f65a71c85c5",
+    "repository_changed": false,
+    "version": "0.4.0rc3",
+    "wheel_sha256": "ad3edebca1961a2d5391fd69813ac1d24c78955600349c292433619e334da36c"
+  },
+  "environment": {
+    "display": "Xvfb",
+    "matplotlib": "3.11.2",
+    "numpy": "2.5.5",
+    "platform": "Linux x86_64",
+    "python": "CPython 3.13.3",
+    "renderer": "Mesa lavapipe"
+  },
+  "gallery_manifest": {
+    "artifacts": {
+      "datoviz-gallery-01-priority-2d.png": {
+        "bytes": 25205,
+        "height": 600,
+        "sha256": "d477f64342f5275c3ce5e678f198dacc7dd33088bf76427e8ee3c9c905f2e3d5",
+        "width": 800
+      },
+      "datoviz-gallery-02-perspective-3d.png": {
+        "bytes": 21180,
+        "height": 600,
+        "sha256": "e17498b5a291e3681e5b0b2c14d67a99be73719b2297334fbd934063968d7bfa",
+        "width": 800
+      },
+      "datoviz-gallery-03-orthographic-3d.png": {
+        "bytes": 6943,
+        "height": 600,
+        "sha256": "9e1716cf81c18bd70736dc80049db02983ed2516d5679baba57f3a02d33b4723",
+        "width": 800
+      },
+      "datoviz-gallery-04-00-fit.png": {
+        "bytes": 6716,
+        "height": 600,
+        "sha256": "832ed3155042f88f5575ee12777ba6d47b3113c5943197972f8fa7ced2faf025",
+        "width": 800
+      },
+      "datoviz-gallery-04-01-orbit.png": {
+        "bytes": 6807,
+        "height": 600,
+        "sha256": "1c60d1bb8921c2ad41df3fe99de1e269f08cbf543b1d094ac191b84f057ca4d1",
+        "width": 800
+      },
+      "datoviz-gallery-04-02-pan.png": {
+        "bytes": 6815,
+        "height": 600,
+        "sha256": "452068d2ee4bc6f097bb9d266982c801abbb61de39184711391ffbaacd328def",
+        "width": 800
+      },
+      "datoviz-gallery-04-03-zoom.png": {
+        "bytes": 7117,
+        "height": 600,
+        "sha256": "c9d12cbd20005c33090fc6b9d5d48d48ffa241c71e037f22f96164d99105a467",
+        "width": 800
+      },
+      "datoviz-gallery-mixed-panels.png": {
+        "bytes": 7517,
+        "height": 600,
+        "sha256": "5a807ee4473085fabd12d3942d90dc2a1a0ed5ce2de12e438051df46f5a92745",
+        "width": 800
+      },
+      "matplotlib-gallery-01-priority-2d.png": {
+        "bytes": 22999,
+        "height": 600,
+        "sha256": "bd8483b142d940231bf1c9a8ce9e257743195e4628a2747b18941505d69c65fd",
+        "width": 800
+      },
+      "matplotlib-gallery-02-perspective-3d.png": {
+        "bytes": 17810,
+        "height": 600,
+        "sha256": "a14fe8402b9b1d2615a15a5572d54f2a4014ce76b56af9761dc402c24babbf22",
+        "width": 800
+      },
+      "matplotlib-gallery-03-orthographic-3d.png": {
+        "bytes": 13384,
+        "height": 600,
+        "sha256": "f6971f3c81332b13f249e67c8b90b52dfb362cce7c1a9eeb2e5049106c0b843a",
+        "width": 800
+      },
+      "matplotlib-gallery-04-00-fit.png": {
+        "bytes": 6474,
+        "height": 600,
+        "sha256": "b0575dce0ad536bdd1be08959684f214f4ae34f952ac4fea3ed17048e4f3ac9f",
+        "width": 800
+      },
+      "matplotlib-gallery-04-01-orbit.png": {
+        "bytes": 6488,
+        "height": 600,
+        "sha256": "3f6bce0d9acd206acb04f130a6582e1830aefd7e6004225a923500382a5f90a2",
+        "width": 800
+      },
+      "matplotlib-gallery-04-02-pan.png": {
+        "bytes": 6539,
+        "height": 600,
+        "sha256": "f0b9ce5fb7a6dd37038a2685f7f66c33d35c7b7fb0df6ee2f480a09f4a608afe",
+        "width": 800
+      },
+      "matplotlib-gallery-04-03-zoom.png": {
+        "bytes": 6784,
+        "height": 600,
+        "sha256": "ce9a0306cfb9f02988176c6b4764cc55c03d8fb28dd533c7d7c32d6cac8a2fc7",
+        "width": 800
+      },
+      "matplotlib-gallery-mixed-panels.png": {
+        "bytes": 11932,
+        "height": 600,
+        "sha256": "8a8d8917055d05339a7dff60b76f146f3a701b4cdecc76c78c378d4875f71df8",
+        "width": 800
+      }
+    },
+    "camera_geometry_evidence": {
+      "00-fit": {
+        "bounds": {
+          "datoviz": [
+            260,
+            225,
+            497,
+            389
+          ],
+          "matplotlib": [
+            259,
+            224,
+            498,
+            390
+          ]
+        },
+        "datoviz_to_matplotlib_height_ratio": 0.9880239520958084,
+        "datoviz_to_matplotlib_width_ratio": 0.9916666666666667,
+        "tolerance": 0.02
+      },
+      "01-orbit": {
+        "bounds": {
+          "datoviz": [
+            289,
+            230,
+            466,
+            416
+          ],
+          "matplotlib": [
+            288,
+            230,
+            466,
+            417
+          ]
+        },
+        "datoviz_to_matplotlib_height_ratio": 0.9946808510638298,
+        "datoviz_to_matplotlib_width_ratio": 0.994413407821229,
+        "tolerance": 0.02
+      },
+      "02-pan": {
+        "bounds": {
+          "datoviz": [
+            271,
+            220,
+            450,
+            406
+          ],
+          "matplotlib": [
+            270,
+            219,
+            450,
+            407
+          ]
+        },
+        "datoviz_to_matplotlib_height_ratio": 0.9894179894179894,
+        "datoviz_to_matplotlib_width_ratio": 0.994475138121547,
+        "tolerance": 0.02
+      },
+      "03-zoom": {
+        "bounds": {
+          "datoviz": [
+            243,
+            196,
+            457,
+            436
+          ],
+          "matplotlib": [
+            243,
+            195,
+            458,
+            437
+          ]
+        },
+        "datoviz_to_matplotlib_height_ratio": 0.9917695473251029,
+        "datoviz_to_matplotlib_width_ratio": 0.9953703703703703,
+        "tolerance": 0.02
+      }
+    },
+    "layout_projection_evidence": {
+      "datoviz-gallery-02-perspective-3d": {
+        "authored_perspective_aspect": null,
+        "backend": "datoviz",
+        "backend_projection_snapshot_id": "view3d-projection:5dd123c8caa1f4b6",
+        "canvas_size": [
+          800,
+          600
+        ],
+        "effective_perspective_aspect": 1.341991341991342,
+        "layout_diagnostics": [
+          "panel_text_title_unsupported_no_public_renderer_path",
+          "axis_style_mapping_partial",
+          "resolved_layout_plot_viewport_consumption_proven",
+          "layout_snapshot_partial",
+          "guide_layout_snapshot_first_slice",
+          "guide_query_native_verified",
+          "all_rendered_guides_native_verified",
+          "layout_strict_false"
+        ],
+        "layout_snapshot_id": "layout:matplotlib",
+        "panel_rect": [
+          0.0,
+          0.0,
+          800.0,
+          600.0
+        ],
+        "plot_rect": [
+          100.0,
+          72.0,
+          620.0,
+          462.0
+        ],
+        "projected_anchors": [
+          {
+            "data": [
+              -1.4,
+              0.0,
+              -0.5
+            ],
+            "logical_pixel": [
+              295.96199194952726,
+              351.974083440858
+            ],
+            "ndc": [
+              -0.36786454209829905,
+              -0.2120090192244937,
+              0.40099521968032725
+            ]
+          },
+          {
+            "data": [
+              1.1,
+              0.15,
+              0.25
+            ],
+            "logical_pixel": [
+              517.972301124402,
+              325.1020493514835
+            ],
+            "ndc": [
+              0.34829774556258697,
+              -0.09567986732243954,
+              -0.15450807466684058
+            ]
+          }
+        ],
+        "projection_kind": "perspective",
+        "projection_snapshot_id": "view3d-projection:5dd123c8caa1f4b6",
+        "render_diagnostics": [
+          "panel_text_title_unsupported_no_public_renderer_path"
+        ],
+        "title_status": "unsupported"
+      },
+      "datoviz-gallery-03-orthographic-3d": {
+        "authored_perspective_aspect": null,
+        "backend": "datoviz",
+        "backend_projection_snapshot_id": "view3d-projection:d4c96753f42d18e9",
+        "canvas_size": [
+          800,
+          600
+        ],
+        "effective_perspective_aspect": null,
+        "layout_diagnostics": [
+          "panel_text_title_unsupported_no_public_renderer_path",
+          "axis_style_mapping_partial",
+          "resolved_layout_plot_viewport_consumption_proven",
+          "layout_snapshot_partial",
+          "guide_layout_snapshot_first_slice",
+          "guide_query_native_verified",
+          "all_rendered_guides_native_verified",
+          "layout_strict_false"
+        ],
+        "layout_snapshot_id": "layout:matplotlib",
+        "panel_rect": [
+          0.0,
+          0.0,
+          800.0,
+          600.0
+        ],
+        "plot_rect": [
+          100.0,
+          72.0,
+          620.0,
+          462.0
+        ],
+        "projected_anchors": [
+          {
+            "data": [
+              -1.2,
+              -0.8,
+              -0.2
+            ],
+            "logical_pixel": [
+              151.66667484910752,
+              418.26063127297294
+            ],
+            "ndc": [
+              -0.8333333069383628,
+              -0.4989637717444716,
+              0.07899589099989113
+            ]
+          },
+          {
+            "data": [
+              0.45,
+              -0.05,
+              1.28
+            ],
+            "logical_pixel": [
+              464.2874385241515,
+              221.53158629523185
+            ],
+            "ndc": [
+              0.1751207694327468,
+              0.352677115605057,
+              -0.33568015733661294
+            ]
+          }
+        ],
+        "projection_kind": "orthographic",
+        "projection_snapshot_id": "view3d-projection:d4c96753f42d18e9",
+        "render_diagnostics": [
+          "panel_text_title_unsupported_no_public_renderer_path"
+        ],
+        "title_status": "unsupported"
+      },
+      "datoviz-gallery-04-00-fit": {
+        "authored_perspective_aspect": null,
+        "backend": "datoviz",
+        "backend_projection_snapshot_id": "view3d-projection:b51ff68db843daf8",
+        "canvas_size": [
+          800,
+          600
+        ],
+        "effective_perspective_aspect": 1.341991341991342,
+        "layout_diagnostics": [
+          "panel_text_title_unsupported_no_public_renderer_path",
+          "axis_style_mapping_partial",
+          "resolved_layout_plot_viewport_consumption_proven",
+          "layout_snapshot_partial",
+          "guide_layout_snapshot_first_slice",
+          "guide_query_native_verified",
+          "all_rendered_guides_native_verified",
+          "layout_strict_false"
+        ],
+        "layout_snapshot_id": "layout:matplotlib",
+        "panel_rect": [
+          0.0,
+          0.0,
+          800.0,
+          600.0
+        ],
+        "plot_rect": [
+          100.0,
+          72.0,
+          620.0,
+          462.0
+        ],
+        "projected_anchors": [
+          {
+            "data": [
+              -1.0,
+              -1.0,
+              0.0
+            ],
+            "logical_pixel": [
+              410.0,
+              285.20805984194055
+            ],
+            "ndc": [
+              0.0,
+              0.07702138596562551,
+              -0.8722229501260647
+            ]
+          },
+          {
+            "data": [
+              0.0,
+              0.0,
+              1.5
+            ],
+            "logical_pixel": [
+              410.0,
+              224.98495416667606
+            ],
+            "ndc": [
+              0.0,
+              0.3377274711399305,
+              -0.9126415108254083
+            ]
+          }
+        ],
+        "projection_kind": "perspective",
+        "projection_snapshot_id": "view3d-projection:b51ff68db843daf8",
+        "render_diagnostics": [
+          "panel_text_title_unsupported_no_public_renderer_path"
+        ],
+        "title_status": "unsupported"
+      },
+      "datoviz-gallery-04-01-orbit": {
+        "authored_perspective_aspect": null,
+        "backend": "datoviz",
+        "backend_projection_snapshot_id": "view3d-projection:7c4aa8cf74f4582e",
+        "canvas_size": [
+          800,
+          600
+        ],
+        "effective_perspective_aspect": 1.341991341991342,
+        "layout_diagnostics": [
+          "panel_text_title_unsupported_no_public_renderer_path",
+          "axis_style_mapping_partial",
+          "resolved_layout_plot_viewport_consumption_proven",
+          "layout_snapshot_partial",
+          "guide_layout_snapshot_first_slice",
+          "guide_query_native_verified",
+          "all_rendered_guides_native_verified",
+          "layout_strict_false"
+        ],
+        "layout_snapshot_id": "layout:matplotlib",
+        "panel_rect": [
+          0.0,
+          0.0,
+          800.0,
+          600.0
+        ],
+        "plot_rect": [
+          100.0,
+          72.0,
+          620.0,
+          462.0
+        ],
+        "projected_anchors": [
+          {
+            "data": [
+              -1.0,
+              -1.0,
+              0.0
+            ],
+            "logical_pixel": [
+              466.79219518464856,
+              279.2306865638116
+            ],
+            "ndc": [
+              0.1832006296278985,
+              0.10289746076272033,
+              -0.8750934392522234
+            ]
+          },
+          {
+            "data": [
+              0.0,
+              0.0,
+              1.5
+            ],
+            "logical_pixel": [
+              410.0,
+              230.06177806086208
+            ],
+            "ndc": [
+              0.0,
+              0.3157498785244066,
+              -0.9138554707785626
+            ]
+          }
+        ],
+        "projection_kind": "perspective",
+        "projection_snapshot_id": "view3d-projection:7c4aa8cf74f4582e",
+        "render_diagnostics": [
+          "panel_text_title_unsupported_no_public_renderer_path"
+        ],
+        "title_status": "unsupported"
+      },
+      "datoviz-gallery-04-02-pan": {
+        "authored_perspective_aspect": null,
+        "backend": "datoviz",
+        "backend_projection_snapshot_id": "view3d-projection:4819bf7f539b33d1",
+        "canvas_size": [
+          800,
+          600
+        ],
+        "effective_perspective_aspect": 1.341991341991342,
+        "layout_diagnostics": [
+          "panel_text_title_unsupported_no_public_renderer_path",
+          "axis_style_mapping_partial",
+          "resolved_layout_plot_viewport_consumption_proven",
+          "layout_snapshot_partial",
+          "guide_layout_snapshot_first_slice",
+          "guide_query_native_verified",
+          "all_rendered_guides_native_verified",
+          "layout_strict_false"
+        ],
+        "layout_snapshot_id": "layout:matplotlib",
+        "panel_rect": [
+          0.0,
+          0.0,
+          800.0,
+          600.0
+        ],
+        "plot_rect": [
+          100.0,
+          72.0,
+          620.0,
+          462.0
+        ],
+        "projected_anchors": [
+          {
+            "data": [
+              -1.0,
+              -1.0,
+              0.0
+            ],
+            "logical_pixel": [
+              450.7429931961152,
+              272.09770790224127
+            ],
+            "ndc": [
+              0.13142901031004914,
+              0.13377615626735395,
+              -0.8750934392522234
+            ]
+          },
+          {
+            "data": [
+              0.0,
+              0.0,
+              1.5
+            ],
+            "logical_pixel": [
+              386.7459462976396,
+              219.72664308203522
+            ],
+            "ndc": [
+              -0.07501307645922713,
+              0.360490722588592,
+              -0.9138554707785626
+            ]
+          }
+        ],
+        "projection_kind": "perspective",
+        "projection_snapshot_id": "view3d-projection:4819bf7f539b33d1",
+        "render_diagnostics": [
+          "panel_text_title_unsupported_no_public_renderer_path"
+        ],
+        "title_status": "unsupported"
+      },
+      "datoviz-gallery-04-03-zoom": {
+        "authored_perspective_aspect": null,
+        "backend": "datoviz",
+        "backend_projection_snapshot_id": "view3d-projection:a140e1218e6a1247",
+        "canvas_size": [
+          800,
+          600
+        ],
+        "effective_perspective_aspect": 1.341991341991342,
+        "layout_diagnostics": [
+          "panel_text_title_unsupported_no_public_renderer_path",
+          "axis_style_mapping_partial",
+          "resolved_layout_plot_viewport_consumption_proven",
+          "layout_snapshot_partial",
+          "guide_layout_snapshot_first_slice",
+          "guide_query_native_verified",
+          "all_rendered_guides_native_verified",
+          "layout_strict_false"
+        ],
+        "layout_snapshot_id": "layout:matplotlib",
+        "panel_rect": [
+          0.0,
+          0.0,
+          800.0,
+          600.0
+        ],
+        "plot_rect": [
+          100.0,
+          72.0,
+          620.0,
+          462.0
+        ],
+        "projected_anchors": [
+          {
+            "data": [
+              -1.0,
+              -1.0,
+              0.0
+            ],
+            "logical_pixel": [
+              458.1493362681986,
+              266.4802272255502
+            ],
+            "ndc": [
+              0.15532043957483416,
+              0.15809425443484754,
+              -0.8943373651175136
+            ]
+          },
+          {
+            "data": [
+              0.0,
+              0.0,
+              1.5
+            ],
+            "logical_pixel": [
+              380.0768683797313,
+              195.84450567580217
+            ],
+            "ndc": [
+              -0.09652623103312476,
+              0.4638765988060511,
+              -0.9330993966438528
+            ]
+          }
+        ],
+        "projection_kind": "perspective",
+        "projection_snapshot_id": "view3d-projection:a140e1218e6a1247",
+        "render_diagnostics": [
+          "panel_text_title_unsupported_no_public_renderer_path"
+        ],
+        "title_status": "unsupported"
+      },
+      "datoviz-gallery-mixed-panels": {
+        "allocation_rects": [
+          [
+            0.0,
+            0.0,
+            0.5,
+            1.0
+          ],
+          [
+            0.5,
+            0.0,
+            0.5,
+            1.0
+          ]
+        ],
+        "attachments": [
+          {
+            "panel_id": "panel:1",
+            "view_id": "view:1",
+            "visual_id": "visual:mixed-2d"
+          },
+          {
+            "panel_id": "panel:2",
+            "view_id": "view:2",
+            "visual_id": "visual:mixed-3d"
+          }
+        ],
+        "backend": "datoviz",
+        "canvas_size": [
+          800,
+          600
+        ],
+        "invalid_panel_query": {
+          "diagnostic": "panel 'panel:missing' is not present in scene 'scene:main'",
+          "request_id": "query:datoviz:missing-panel",
+          "status": "unsupported"
+        },
+        "layout_diagnostics": [
+          "panel_text_title_unsupported_no_public_renderer_path",
+          "axis_style_mapping_partial",
+          "resolved_layout_plot_viewport_consumption_proven",
+          "layout_snapshot_partial",
+          "guide_layout_snapshot_first_slice",
+          "guide_query_native_verified",
+          "all_rendered_guides_native_verified",
+          "layout_strict_false"
+        ],
+        "point_query": {
+          "diagnostic": "query coordinate space 'data' is not supported for scope 'data'",
+          "request_id": "query:datoviz:mixed-2d",
+          "status": "unsupported",
+          "visual_id": null
+        },
+        "render_diagnostics": [
+          "panel_text_title_unsupported_no_public_renderer_path",
+          "panel_text_title_unsupported_no_public_renderer_path"
+        ],
+        "resolved_panels": [
+          {
+            "panel_id": "panel:1",
+            "panel_rect": [
+              0.0,
+              0.0,
+              400.0,
+              600.0
+            ],
+            "plot_rect": [
+              61.0,
+              18.0,
+              321.0,
+              540.0
+            ],
+            "view_id": "view:1"
+          },
+          {
+            "panel_id": "panel:2",
+            "panel_rect": [
+              400.0,
+              0.0,
+              400.0,
+              600.0
+            ],
+            "plot_rect": [
+              400.0,
+              0.0,
+              400.0,
+              600.0
+            ],
+            "view_id": "view:2"
+          }
+        ],
+        "scene_panels": [
+          "panel:1",
+          "panel:2"
+        ],
+        "scene_views": {
+          "panel:1": "view:1",
+          "panel:2": "view:2"
+        },
+        "session_teardown": "closed",
+        "title_status": "unsupported",
+        "warmup_canvas_size": [
+          640,
+          360
+        ]
+      },
+      "matplotlib-gallery-02-perspective-3d": {
+        "authored_perspective_aspect": null,
+        "backend": "matplotlib",
+        "backend_projection_snapshot_id": "view3d-projection:5dd123c8caa1f4b6",
+        "canvas_size": [
+          800,
+          600
+        ],
+        "effective_perspective_aspect": 1.341991341991342,
+        "layout_diagnostics": [
+          "resolved_layout_consumption_plot_and_bounded_title_proven",
+          "layout_strict-awaits-readback-snapshot-contract"
+        ],
+        "layout_snapshot_id": "layout:matplotlib",
+        "panel_rect": [
+          0.0,
+          0.0,
+          800.0,
+          600.0
+        ],
+        "plot_rect": [
+          100.0,
+          72.0,
+          620.0,
+          462.0
+        ],
+        "projected_anchors": [
+          {
+            "data": [
+              -1.4,
+              0.0,
+              -0.5
+            ],
+            "logical_pixel": [
+              295.96199194952726,
+              351.974083440858
+            ],
+            "ndc": [
+              -0.36786454209829905,
+              -0.2120090192244937,
+              0.40099521968032725
+            ]
+          },
+          {
+            "data": [
+              1.1,
+              0.15,
+              0.25
+            ],
+            "logical_pixel": [
+              517.972301124402,
+              325.1020493514835
+            ],
+            "ndc": [
+              0.34829774556258697,
+              -0.09567986732243954,
+              -0.15450807466684058
+            ]
+          }
+        ],
+        "projection_kind": "perspective",
+        "projection_snapshot_id": "view3d-projection:5dd123c8caa1f4b6",
+        "render_diagnostics": [],
+        "title_status": "native"
+      },
+      "matplotlib-gallery-03-orthographic-3d": {
+        "authored_perspective_aspect": null,
+        "backend": "matplotlib",
+        "backend_projection_snapshot_id": "view3d-projection:d4c96753f42d18e9",
+        "canvas_size": [
+          800,
+          600
+        ],
+        "effective_perspective_aspect": null,
+        "layout_diagnostics": [
+          "resolved_layout_consumption_plot_and_bounded_title_proven",
+          "layout_strict-awaits-readback-snapshot-contract"
+        ],
+        "layout_snapshot_id": "layout:matplotlib",
+        "panel_rect": [
+          0.0,
+          0.0,
+          800.0,
+          600.0
+        ],
+        "plot_rect": [
+          100.0,
+          72.0,
+          620.0,
+          462.0
+        ],
+        "projected_anchors": [
+          {
+            "data": [
+              -1.2,
+              -0.8,
+              -0.2
+            ],
+            "logical_pixel": [
+              151.66667484910752,
+              418.26063127297294
+            ],
+            "ndc": [
+              -0.8333333069383628,
+              -0.4989637717444716,
+              0.07899589099989113
+            ]
+          },
+          {
+            "data": [
+              0.45,
+              -0.05,
+              1.28
+            ],
+            "logical_pixel": [
+              464.2874385241515,
+              221.53158629523185
+            ],
+            "ndc": [
+              0.1751207694327468,
+              0.352677115605057,
+              -0.33568015733661294
+            ]
+          }
+        ],
+        "projection_kind": "orthographic",
+        "projection_snapshot_id": "view3d-projection:d4c96753f42d18e9",
+        "render_diagnostics": [],
+        "title_status": "native"
+      },
+      "matplotlib-gallery-04-00-fit": {
+        "authored_perspective_aspect": null,
+        "backend": "matplotlib",
+        "backend_projection_snapshot_id": "view3d-projection:b51ff68db843daf8",
+        "canvas_size": [
+          800,
+          600
+        ],
+        "effective_perspective_aspect": 1.341991341991342,
+        "layout_diagnostics": [
+          "resolved_layout_consumption_plot_and_bounded_title_proven",
+          "layout_strict-awaits-readback-snapshot-contract"
+        ],
+        "layout_snapshot_id": "layout:matplotlib",
+        "panel_rect": [
+          0.0,
+          0.0,
+          800.0,
+          600.0
+        ],
+        "plot_rect": [
+          100.0,
+          72.0,
+          620.0,
+          462.0
+        ],
+        "projected_anchors": [
+          {
+            "data": [
+              -1.0,
+              -1.0,
+              0.0
+            ],
+            "logical_pixel": [
+              410.0,
+              285.20805984194055
+            ],
+            "ndc": [
+              0.0,
+              0.07702138596562551,
+              -0.8722229501260647
+            ]
+          },
+          {
+            "data": [
+              0.0,
+              0.0,
+              1.5
+            ],
+            "logical_pixel": [
+              410.0,
+              224.98495416667606
+            ],
+            "ndc": [
+              0.0,
+              0.3377274711399305,
+              -0.9126415108254083
+            ]
+          }
+        ],
+        "projection_kind": "perspective",
+        "projection_snapshot_id": "view3d-projection:b51ff68db843daf8",
+        "render_diagnostics": [],
+        "title_status": "native"
+      },
+      "matplotlib-gallery-04-01-orbit": {
+        "authored_perspective_aspect": null,
+        "backend": "matplotlib",
+        "backend_projection_snapshot_id": "view3d-projection:7c4aa8cf74f4582e",
+        "canvas_size": [
+          800,
+          600
+        ],
+        "effective_perspective_aspect": 1.341991341991342,
+        "layout_diagnostics": [
+          "resolved_layout_consumption_plot_and_bounded_title_proven",
+          "layout_strict-awaits-readback-snapshot-contract"
+        ],
+        "layout_snapshot_id": "layout:matplotlib",
+        "panel_rect": [
+          0.0,
+          0.0,
+          800.0,
+          600.0
+        ],
+        "plot_rect": [
+          100.0,
+          72.0,
+          620.0,
+          462.0
+        ],
+        "projected_anchors": [
+          {
+            "data": [
+              -1.0,
+              -1.0,
+              0.0
+            ],
+            "logical_pixel": [
+              466.79219518464856,
+              279.2306865638116
+            ],
+            "ndc": [
+              0.1832006296278985,
+              0.10289746076272033,
+              -0.8750934392522234
+            ]
+          },
+          {
+            "data": [
+              0.0,
+              0.0,
+              1.5
+            ],
+            "logical_pixel": [
+              410.0,
+              230.06177806086208
+            ],
+            "ndc": [
+              0.0,
+              0.3157498785244066,
+              -0.9138554707785626
+            ]
+          }
+        ],
+        "projection_kind": "perspective",
+        "projection_snapshot_id": "view3d-projection:7c4aa8cf74f4582e",
+        "render_diagnostics": [],
+        "title_status": "native"
+      },
+      "matplotlib-gallery-04-02-pan": {
+        "authored_perspective_aspect": null,
+        "backend": "matplotlib",
+        "backend_projection_snapshot_id": "view3d-projection:4819bf7f539b33d1",
+        "canvas_size": [
+          800,
+          600
+        ],
+        "effective_perspective_aspect": 1.341991341991342,
+        "layout_diagnostics": [
+          "resolved_layout_consumption_plot_and_bounded_title_proven",
+          "layout_strict-awaits-readback-snapshot-contract"
+        ],
+        "layout_snapshot_id": "layout:matplotlib",
+        "panel_rect": [
+          0.0,
+          0.0,
+          800.0,
+          600.0
+        ],
+        "plot_rect": [
+          100.0,
+          72.0,
+          620.0,
+          462.0
+        ],
+        "projected_anchors": [
+          {
+            "data": [
+              -1.0,
+              -1.0,
+              0.0
+            ],
+            "logical_pixel": [
+              450.7429931961152,
+              272.09770790224127
+            ],
+            "ndc": [
+              0.13142901031004914,
+              0.13377615626735395,
+              -0.8750934392522234
+            ]
+          },
+          {
+            "data": [
+              0.0,
+              0.0,
+              1.5
+            ],
+            "logical_pixel": [
+              386.7459462976396,
+              219.72664308203522
+            ],
+            "ndc": [
+              -0.07501307645922713,
+              0.360490722588592,
+              -0.9138554707785626
+            ]
+          }
+        ],
+        "projection_kind": "perspective",
+        "projection_snapshot_id": "view3d-projection:4819bf7f539b33d1",
+        "render_diagnostics": [],
+        "title_status": "native"
+      },
+      "matplotlib-gallery-04-03-zoom": {
+        "authored_perspective_aspect": null,
+        "backend": "matplotlib",
+        "backend_projection_snapshot_id": "view3d-projection:a140e1218e6a1247",
+        "canvas_size": [
+          800,
+          600
+        ],
+        "effective_perspective_aspect": 1.341991341991342,
+        "layout_diagnostics": [
+          "resolved_layout_consumption_plot_and_bounded_title_proven",
+          "layout_strict-awaits-readback-snapshot-contract"
+        ],
+        "layout_snapshot_id": "layout:matplotlib",
+        "panel_rect": [
+          0.0,
+          0.0,
+          800.0,
+          600.0
+        ],
+        "plot_rect": [
+          100.0,
+          72.0,
+          620.0,
+          462.0
+        ],
+        "projected_anchors": [
+          {
+            "data": [
+              -1.0,
+              -1.0,
+              0.0
+            ],
+            "logical_pixel": [
+              458.1493362681986,
+              266.4802272255502
+            ],
+            "ndc": [
+              0.15532043957483416,
+              0.15809425443484754,
+              -0.8943373651175136
+            ]
+          },
+          {
+            "data": [
+              0.0,
+              0.0,
+              1.5
+            ],
+            "logical_pixel": [
+              380.0768683797313,
+              195.84450567580217
+            ],
+            "ndc": [
+              -0.09652623103312476,
+              0.4638765988060511,
+              -0.9330993966438528
+            ]
+          }
+        ],
+        "projection_kind": "perspective",
+        "projection_snapshot_id": "view3d-projection:a140e1218e6a1247",
+        "render_diagnostics": [],
+        "title_status": "native"
+      },
+      "matplotlib-gallery-mixed-panels": {
+        "allocation_rects": [
+          [
+            0.0,
+            0.0,
+            0.5,
+            1.0
+          ],
+          [
+            0.5,
+            0.0,
+            0.5,
+            1.0
+          ]
+        ],
+        "attachments": [
+          {
+            "panel_id": "panel:1",
+            "view_id": "view:1",
+            "visual_id": "visual:mixed-2d"
+          },
+          {
+            "panel_id": "panel:2",
+            "view_id": "view:2",
+            "visual_id": "visual:mixed-3d"
+          }
+        ],
+        "backend": "matplotlib",
+        "canvas_size": [
+          800,
+          600
+        ],
+        "invalid_panel_query": {
+          "diagnostic": "panel 'panel:missing' is not present in scene 'scene:main'",
+          "request_id": "query:matplotlib:missing-panel",
+          "status": "unsupported"
+        },
+        "layout_diagnostics": [
+          "resolved_layout_consumption_plot_and_bounded_title_proven",
+          "layout_strict-awaits-readback-snapshot-contract"
+        ],
+        "point_query": {
+          "diagnostic": null,
+          "request_id": "query:matplotlib:mixed-2d",
+          "status": "hit",
+          "visual_id": "visual:mixed-2d"
+        },
+        "render_diagnostics": [],
+        "resolved_panels": [
+          {
+            "panel_id": "panel:1",
+            "panel_rect": [
+              0.0,
+              0.0,
+              400.0,
+              600.0
+            ],
+            "plot_rect": [
+              50.0,
+              72.0,
+              310.0,
+              462.0
+            ],
+            "view_id": "view:1"
+          },
+          {
+            "panel_id": "panel:2",
+            "panel_rect": [
+              400.0,
+              0.0,
+              400.0,
+              600.0
+            ],
+            "plot_rect": [
+              450.0,
+              72.0,
+              310.0,
+              462.0
+            ],
+            "view_id": "view:2"
+          }
+        ],
+        "scene_panels": [
+          "panel:1",
+          "panel:2"
+        ],
+        "scene_views": {
+          "panel:1": "view:1",
+          "panel:2": "view:2"
+        },
+        "session_teardown": "closed",
+        "title_status": "native",
+        "warmup_canvas_size": [
+          640,
+          360
+        ]
+      }
+    },
+    "provenance": {
+      "datoviz_import": "isolated-wheel-site/datoviz/__init__.py",
+      "datoviz_native": "isolated-wheel-site/datoviz/libdatoviz.so",
+      "datoviz_native_sha256": "a5545004267269792dc8e7b93e625556124c2443a5bbcba195291f65a71c85c5",
+      "datoviz_retries": 1,
+      "datoviz_timeout_seconds": 20.0,
+      "execution": "copied scripts outside both source trees; four project wheels and the optional Datoviz runtime wheel unpacked into an isolated project site; third-party dependencies provided by the requested Python environment",
+      "imports": {
+        "datoviz": "isolated-wheel-site/datoviz/__init__.py",
+        "gsp": "isolated-wheel-site/gsp/__init__.py",
+        "gsp_datoviz": "isolated-wheel-site/gsp_datoviz/__init__.py",
+        "gsp_matplotlib": "isolated-wheel-site/gsp_matplotlib/__init__.py",
+        "vispy2": "isolated-wheel-site/vispy2/__init__.py"
+      },
+      "project_wheel_source_relation": "candidate checkouts were clean at recorded commits; wheel build provenance is not independently verified",
+      "project_wheels": {
+        "datoviz": {
+          "sha256": "ad3edebca1961a2d5391fd69813ac1d24c78955600349c292433619e334da36c",
+          "version": "0.4.0rc3"
+        },
+        "gsp-core": {
+          "sha256": "43187c83ed48f904fe6d872f55753597f237dd8f579837e960711d742f2d7854"
+        },
+        "gsp-datoviz": {
+          "sha256": "8333d64abbb9f335346fcd30d978cca3c74ffc093e08f7c399209288d05aa37d"
+        },
+        "gsp-matplotlib": {
+          "sha256": "3c719b337b902988d01858bba4cbc2fa0ab333fbfe1bb1ab3263298f56e82874"
+        },
+        "vispy2": {
+          "sha256": "38240fce9afa50f3b84d5323cab18cf603976b9a925de6cc12b613e85067c3ac"
+        }
+      },
+      "python": "CPython 3.13.3 Linux x86_64",
+      "source_checkouts": {
+        "gsp": {
+          "baseline_revision": "5d8346c0d4905b1337f2a57ca9eb616d6bad4499",
+          "dirty": false,
+          "tracked_worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tracked_worktree_files": {},
+          "untracked_worktree_files": {}
+        },
+        "vispy2": {
+          "baseline_revision": "e11080c6ea357f531dffbc4ade3357abbbd70412",
+          "dirty": false,
+          "tracked_worktree_diff_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "tracked_worktree_files": {},
+          "untracked_worktree_files": {}
+        }
+      }
+    },
+    "schema": 2,
+    "scripts": {
+      "check_live_input.py": {
+        "sha256": "fa3f927bc54941db2b1b84277f4e1cfb1e0eb60816135b4b449222dd880d314c"
+      },
+      "check_mesh_pick.py": {
+        "sha256": "95f2a842d510d768bb8469e46a6b24151a73be21cb5749effe43685a2881fd87"
+      },
+      "check_retained_updates.py": {
+        "sha256": "25d665e97df567505f48583c91410306a2c86692a274fe4b499a1d342a3174b6"
+      },
+      "check_scientific_grid.py": {
+        "sha256": "8b096abef3c0adb972a5431ded995eb3fbad220c14d158881fefbea72b2ef43b"
+      },
+      "gallery_01_priority_2d.py": {
+        "sha256": "466112fdf4366da246a32ed0b903984b64a7a6ca5412c0a320dff3600a9af295"
+      },
+      "gallery_02_perspective_3d.py": {
+        "sha256": "c29fd7a2ebeec9a1cbba938d27b64e1e64635b5767579c6ea6e5d5776228bbc7"
+      },
+      "gallery_03_orthographic_3d.py": {
+        "sha256": "2a6ffd8db407d1148063c1aa7ef12bef80b5c960fe47fd76fbaa77762290f6b0"
+      },
+      "gallery_04_camera_sequence.py": {
+        "sha256": "ddb04a1beeb0ffdfcf43c181436d736a5831d1fd5308f275e3f5c79835b38e22"
+      },
+      "gallery_06_capabilities.py": {
+        "sha256": "8cec518bb7bb9e9a6cd67a3749af649b17fd2a1826b3e7af980642bc30811b19"
+      },
+      "gallery_07_queries.py": {
+        "sha256": "88ca7fc157e629209771216eae8111f611033aa0f2792f64bc9dda85b7c518f7"
+      },
+      "gallery_mixed_panels.py": {
+        "sha256": "019801d5d19004ae5a153b80fd5e622536db8b851fc7770143fbcb2f12f1816a"
+      },
+      "gallery_shared_layout.py": {
+        "sha256": "6eb3c282d6c126e189073a2aa914120d6b35d99413216c7a34834c6715b96172"
+      }
+    }
+  },
+  "limitations": [
+    "Local candidate qualification, not final release acceptance or index publication",
+    "No physical GPU, macOS, Windows or HiDPI acceptance",
+    "Human GUI review and real OS window-close acceptance remain pending",
+    "Live 3D remains experimental",
+    "Supplied fixed layouts require rerender after resize/scale",
+    "Workspace lock refresh awaits compatible Datoviz publication",
+    "Hosted workflow changes validated locally, not dispatched"
+  ],
+  "logs": {
+    "final-gallery.log": {
+      "sha256": "2fa2f7dd5c5b10f798d6faccbc367f7deb55eaf856e990b88e187e0180e260ec"
+    },
+    "final-gsp-wheel-tests.log": {
+      "sha256": "d2c584e4f2a0fbfa9e823edd7922752b2a557360e4339378f2d0ecb61243179a"
+    },
+    "final-installations.log": {
+      "sha256": "42d6b3f32a944f9247fa22d79c33db1aac4b960b35c6b8b70c55ac353648d4df"
+    },
+    "final-vispy2-wheel-tests.log": {
+      "sha256": "78766be44e5d00b954980d7703b4547512c23814a099cf9058ef6c0a17d0c708"
+    },
+    "packages.log": {
+      "sha256": "32233b08c87afb5918f0eb8c1c666b7207b2a5677fc01a1bd17ac56eb381b379"
+    }
+  },
+  "qualified_revisions": {
+    "gsp": "5d8346c0d4905b1337f2a57ca9eb616d6bad4499",
+    "vispy2": "e11080c6ea357f531dffbc4ade3357abbbd70412"
+  },
+  "schema": "gsp.coordinated-qualification.v1"
+}

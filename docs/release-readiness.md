@@ -14,6 +14,8 @@ Package builds use core metadata 2.4 for wheel and source distributions, preserv
 
 Exact results, source state and artifact hashes belong in `conformance/qualification/2026-12-04-rc3.json` and the appended qualification record. Historical October evidence remains unchanged.
 
+The completed local candidate gate passed 902 GSP and 299 VisPy2 installed-wheel tests with no skips, sixteen gallery captures, both launch backends and all three installation combinations. Four wheels and four source distributions passed Twine; strict typing, lint, specification references and documentation builds also passed. The qualification record identifies the exact tested implementation commits; later evidence-only commits do not replace those identities.
+
 ## Remaining release gates
 
 1. Review the [Datoviz RC4 requests](datoviz-rc4-requests.md), including panel titles, and finish the engine's existing mandatory final profile. Keep deferred capabilities honest.

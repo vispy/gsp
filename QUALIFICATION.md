@@ -1,5 +1,27 @@
 # Local bootstrap qualification
 
+## 2026-12-04 exact RC3 candidate wheels
+
+Qualified GSP source: `5d8346c0d4905b1337f2a57ca9eb616d6bad4499`. Qualified VisPy2 source: `e11080c6ea357f531dffbc4ade3357abbbd70412`. Both checkouts were clean during the exact-wheel gallery gate. All 83 Python/typing payload files in the four wheels were compared byte-for-byte with those source trees. The [qualification record](conformance/qualification/2026-12-04-rc3.json) contains project and runtime wheel hashes, imported module/native-library identity, script hashes and capture evidence.
+
+Datoviz came from the existing Linux x86_64 RC3 candidate wheel built from source archive `c6e9671a2362a47a85cdede9860e84ffb29252d1`, SHA256 `ad3edebca1961a2d5391fd69813ac1d24c78955600349c292433619e334da36c`. Source bootstrap and native library overrides were disabled. No Datoviz checkout files were changed.
+
+| Check | Result |
+| --- | --- |
+| GSP tests against installed wheels, copied outside source trees | 902 passed, none skipped |
+| VisPy2 tests against installed wheels, both launch backends | 299 passed, none skipped |
+| Exact-wheel gallery | 16 captures at 800×600 |
+| Raw native input | Initial drag, wheel, horizontal/vertical mixed-panel isolation and hosted resize passed |
+| Native lifecycle | A real bounded frame followed by app stop during the session loop; unsubscribe before destruction passed |
+| Caller-supplied fixed layout | Resize invalidates navigation and produces stale queries until rerender |
+| Installation combinations | Producer-only, Matplotlib, and both-adapter dependency resolution passed with candidate wheels |
+| Packaging | Four wheels and four source distributions passed Twine; SPDX license and metadata 2.4 verified |
+| Source checks | Strict mypy (70 GSP and 11 VisPy2 files), Ruff, specification traceability and strict documentation builds passed |
+
+The runtime used Mesa lavapipe under Xvfb on Linux x86_64. This is candidate qualification, not physical GPU, macOS, Windows, HiDPI, real OS window-close or human interaction acceptance. Live 3D remains experimental. Ordinary package-index installation and workspace lock refresh await a compatible published runtime; final versions and final artifacts need their own gate. Hosted workflow changes were checked locally, not dispatched. See [release readiness](docs/release-readiness.md).
+
+Full logs, wheels, captures and installation environments remain outside the repositories under the sibling `qualification/2026-12-04-rc3/` directory. No push, tag or publication occurred.
+
 ## 2026-10-05 early refactor and frozen pre-RC3 gate
 
 GSP baseline: `2b4c7f78a4cfae9b793f13a6704a505152557621`.
