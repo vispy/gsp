@@ -50,6 +50,8 @@ validation:
     not_found: warn
 
 nav:
+  - Release readiness: release-readiness.md
+  - Datoviz RC4 requests: datoviz-rc4-requests.md
   - Home: index.md
   - Protocol and backends: protocol-and-backends.md
   - Specification:

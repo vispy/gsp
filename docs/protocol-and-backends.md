@@ -6,9 +6,7 @@ answer queries. A figure or scene never owns a native backend object.
 
 ## Install and discover
 
-The workspace publishes no umbrella wheel. The intended first ordinary package set is `gsp-core`
-plus `gsp-matplotlib`. The development-only Datoviz adapter additionally needs an RC3-compatible
-checkout selected with `GSP_DATOVIZ_SOURCE`; it is not an ordinary installation claim.
+The workspace publishes no umbrella wheel. The first alpha targets `gsp-core`, `gsp-matplotlib` and `gsp-datoviz` alongside VisPy2 and final Datoviz v0.4. The Datoviz adapter declares a compatible RC3-or-later runtime dependency. Before publication, install the exact candidate wheels together. Ordinary execution uses the installed runtime; source development requires explicit `GSP_DATOVIZ_SOURCE=/path/to/datoviz`. See [release readiness](release-readiness.md) for current artifact evidence and remaining gates.
 
 This block is executable after those wheels are installed:
 
@@ -57,6 +55,8 @@ The block is illustrative pseudocode because `scene` construction is producer-sp
 must keep the session open across non-blocking display and query operations. Closing the context
 releases native resources. Interactive Datoviz applications additionally close the window to
 terminate the event loop; `Ctrl-C` is the terminal fallback.
+
+Native-layout windows update navigation geometry after resize. An explicitly supplied layout snapshot is fixed: resize or device-scale changes suspend navigation and return stale queries until the caller rerenders with a new layout. `session.diagnostics` reports this condition. The interactive loop caps its frame-pumping cadence at 60 Hz to avoid an idle busy loop while preserving callback teardown order.
 
 ## Retained point values
 

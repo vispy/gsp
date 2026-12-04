@@ -80,7 +80,19 @@ class DatovizSession:
 
     @property
     def diagnostics(self) -> tuple[str, ...]:
-        return tuple(self._diagnostics)
+        diagnostics = list(self._diagnostics)
+        if any(
+            getattr(navigation, "layout_stale", False)
+            for renderer in self._renderers
+            for navigation in (
+                *getattr(renderer, "live_navigations", {}).values(),
+                *getattr(renderer, "live_view3d_navigations", {}).values(),
+            )
+        ):
+            diagnostics.append(
+                "consumed_layout_stale_after_resize: rerender with a new layout before navigation or queries"
+            )
+        return tuple(diagnostics)
 
     def render(
         self,
@@ -186,6 +198,20 @@ class DatovizSession:
                 request,
                 f"panel {request.panel_id!r} is not present in scene {scene.id!r}",
             )
+
+        for navigations in (
+            getattr(renderer, "live_navigations", {}),
+            getattr(renderer, "live_view3d_navigations", {}),
+        ):
+            navigation = navigations.get(request.panel_id)
+            if navigation is not None and navigation.layout_stale:
+                return QueryResult(
+                    request_id=request.id,
+                    status=QueryStatus.STALE,
+                    hit=False,
+                    panel_coordinate=request.coordinate,
+                    diagnostic="consumed layout changed after resize; rerender with a new layout",
+                )
 
         panel_view = scene.primary_view_for_panel(request.panel_id)
         if isinstance(panel_view, View3D) and (

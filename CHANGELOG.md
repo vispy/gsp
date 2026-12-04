@@ -22,9 +22,14 @@ the current experimental candidate rather than a package-index release.
 
 ### Packaging
 
-- Defined `gsp-core` and `gsp-matplotlib` as the intended first ordinary publication set.
-- Kept `gsp-datoviz` development-only until a compatible Datoviz runtime is ordinarily resolvable.
+- Prepared all three GSP packages for the coordinated VisPy2 and Datoviz v0.4 launch; the Datoviz adapter declares a compatible RC3-or-later runtime dependency.
+- Require explicit source-checkout selection so an installed runtime cannot be silently replaced by a sibling checkout.
 - Added package long descriptions, SPDX licensing, project URLs, classifiers, and license files.
+
+### Native interaction
+
+- Apply the initial recognized drag movement and route mixed-panel input through each panel's native plot rectangle, including after resize.
+- Pump interactive frames until exit without reaping native input routers before Python callbacks are unsubscribed.
 
 ### Documentation
 
@@ -52,4 +57,4 @@ the current experimental candidate rather than a package-index release.
 - The canonical specification remains an alpha contract under active pre-publication refinement.
 - Binary IPC and production remote transports are reserved.
 - Comprehensive 3D, image-texel, and glyph readback remain capability-gated or unsupported.
-- Datoviz requires an explicit compatible development source until an ordinary dependency exists.
+- Datoviz requires a compatible installed runtime or an explicitly selected development source. Exact artifact and human review gates remain separate.

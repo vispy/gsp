@@ -7,7 +7,7 @@ license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 authors = [{ name = "VisPy developers" }]
 requires-python = ">=3.13,<4"
-dependencies = ["gsp-core==0.2.0a1"]
+dependencies = ["gsp-core==0.2.0a1", "datoviz>=0.4.0rc3,<0.5"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Science/Research",
@@ -30,7 +30,11 @@ datoviz = "gsp_datoviz.plugin:get_provider"
 requires = ["hatchling>=1.27,<2"]
 build-backend = "hatchling.build"
 
+[tool.hatch.build.targets.sdist]
+core-metadata-version = "2.4"
+
 [tool.hatch.build.targets.wheel]
+core-metadata-version = "2.4"
 packages = ["src/gsp_datoviz"]
 
 [tool.uv.sources]

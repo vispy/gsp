@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import os
+import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
@@ -1298,7 +1299,21 @@ class DatovizV04ProtocolRenderer:
             raise DatovizV04Unavailable(
                 "Datoviz interactive app run is unavailable: missing dvz_app_run"
             )
-        app_run(self.app, frame_count)
+        if frame_count:
+            app_run(self.app, frame_count)
+            return
+        should_exit = getattr(self.dvz, "dvz_app_should_exit", None)
+        if should_exit is None:
+            raise DatovizV04Unavailable(
+                "safe Datoviz interactive execution requires dvz_app_should_exit"
+            )
+        # Unbounded native execution reaps closed views, including their input routers.
+        # Keep routers alive until close() unsubscribes Python navigation callbacks.
+        while not should_exit(self.app):
+            started = time.monotonic()
+            app_run(self.app, 1)
+            if not should_exit(self.app):
+                time.sleep(max(0.0, 1.0 / 60.0 - (time.monotonic() - started)))
 
     def enable_native_panzoom(self) -> Any:
         """Enable Datoviz v0.4 native pan/zoom on the renderer's live panel."""

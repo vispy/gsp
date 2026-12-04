@@ -45,6 +45,7 @@ from ._state import (
     DVZ_POINTER_BUTTON_RIGHT,
     DVZ_POINTER_EVENT_DOUBLE_CLICK,
     DVZ_POINTER_EVENT_DRAG,
+    DVZ_POINTER_EVENT_DRAG_START,
     DVZ_POINTER_EVENT_DRAG_STOP,
     DVZ_POINTER_EVENT_MOVE,
     DVZ_POINTER_EVENT_PRESS,
@@ -58,6 +59,42 @@ from .native_api import (
 
 if TYPE_CHECKING:
     from .protocol_renderer import DatovizV04ProtocolRenderer
+
+
+def _native_live_panel_rect(renderer: Any, panel_id: str) -> LogicalPixelRect | None:
+    """Use native panel geometry when no caller-supplied layout is consumed."""
+    if len(getattr(renderer, "_panel_states", {})) < 2:
+        return None
+    snapshot = cast(ResolvedLayoutSnapshot, renderer.resolve_partial_layout_snapshot())
+    rect = snapshot.panel(panel_id).plot_rect_px
+    # Legacy non-consumed navigation uses bottom-left logical coordinates.
+    if snapshot.render_target.pixel_origin is PixelOrigin.TOP_LEFT:
+        return LogicalPixelRect(
+            x=rect.x,
+            y=snapshot.render_target.logical_height_px - rect.y - rect.height,
+            width=rect.width,
+            height=rect.height,
+        )
+    return rect
+
+
+def _invalidate_consumed_layout(navigation: Any, event: Any, *, scale_only: bool = False) -> None:
+    snapshot = getattr(navigation.renderer, "consumed_layout_snapshot", None)
+    if snapshot is None:
+        return
+    target = snapshot.render_target
+    scale_x = float(getattr(event, "content_scale_x", target.device_scale))
+    scale_y = float(getattr(event, "content_scale_y", target.device_scale))
+    changed = scale_x != target.device_scale or scale_y != target.device_scale
+    if not scale_only:
+        width, height = _datoviz_resize_logical_size(event)
+        changed |= (
+            width > 0
+            and height > 0
+            and (width != target.logical_width_px or height != target.logical_height_px)
+        )
+    if changed:
+        navigation.layout_stale = True
 
 
 class _DatovizLiveView2DNavigation:
@@ -106,6 +143,8 @@ class _DatovizLiveView2DNavigation:
             )
         self.subscription_id: Any = None
         self._closed = False
+        self._refresh_panel_rect = False
+        self.layout_stale = False
 
     @property
     def panel_rect(self) -> LogicalPixelRect:
@@ -120,6 +159,9 @@ class _DatovizLiveView2DNavigation:
         )
         if consumed_layout is not None:
             return consumed_layout.only_panel().plot_rect_px
+        native_rect = _native_live_panel_rect(self.renderer, self.view.panel_id)
+        if native_rect is not None:
+            return native_rect
         return LogicalPixelRect(
             x=0.0,
             y=0.0,
@@ -170,10 +212,18 @@ class _DatovizLiveView2DNavigation:
             "DVZ_INPUT_EVENT_SCALE",
             DVZ_INPUT_EVENT_SCALE,
         ):
+            _invalidate_consumed_layout(self, input_event.content.scale, scale_only=True)
             self._refresh_view_after_viewport_change()
 
     def handle_pointer_event(self, _router: Any, event_ptr: Any, _user_data: Any) -> None:
         """Handle one raw Datoviz pointer callback."""
+        if self.layout_stale:
+            return
+        if self._refresh_panel_rect:
+            self._panel_rect = (
+                _native_live_panel_rect(self.renderer, self.view.panel_id) or self._panel_rect
+            )
+            self._refresh_panel_rect = False
         event = getattr(event_ptr, "contents", event_ptr)
         consumed_layout = cast(
             ResolvedLayoutSnapshot | None,
@@ -193,6 +243,7 @@ class _DatovizLiveView2DNavigation:
     def handle_resize_event(self, event: Any) -> None:
         """Update the live logical panel size from one Datoviz resize event."""
         if getattr(self.renderer, "consumed_layout_snapshot", None) is not None:
+            _invalidate_consumed_layout(self, event)
             request_frame = getattr(self.renderer.dvz, "dvz_view_request_frame", None)
             if request_frame is not None:
                 request_frame(self.live_view)
@@ -200,7 +251,10 @@ class _DatovizLiveView2DNavigation:
         width, height = _datoviz_resize_logical_size(event)
         if width <= 0.0 or height <= 0.0:
             return
-        self._panel_rect = LogicalPixelRect(x=0.0, y=0.0, width=width, height=height)
+        self._refresh_panel_rect = True
+        self._panel_rect = _native_live_panel_rect(
+            self.renderer, self.view.panel_id
+        ) or LogicalPixelRect(x=0.0, y=0.0, width=width, height=height)
         self.adapter.set_panel_rect(self._panel_rect)
         self._refresh_view_after_viewport_change()
 
@@ -272,6 +326,8 @@ class _DatovizLiveView3DNavigation:
         self._drag_mode: Literal["orbit", "pan"] | None = None
         self.subscription_id: Any = None
         self._closed = False
+        self._refresh_panel_rect = False
+        self.layout_stale = False
 
     @property
     def panel_rect(self) -> LogicalPixelRect:
@@ -286,6 +342,9 @@ class _DatovizLiveView3DNavigation:
         )
         if consumed_layout is not None:
             return consumed_layout.only_panel().plot_rect_px
+        native_rect = _native_live_panel_rect(self.renderer, self.view3d.panel_id)
+        if native_rect is not None:
+            return native_rect
         return LogicalPixelRect(
             x=0.0,
             y=0.0,
@@ -336,10 +395,18 @@ class _DatovizLiveView3DNavigation:
             "DVZ_INPUT_EVENT_SCALE",
             DVZ_INPUT_EVENT_SCALE,
         ):
+            _invalidate_consumed_layout(self, input_event.content.scale, scale_only=True)
             self._request_frame()
 
     def handle_pointer_event(self, _router: Any, event_ptr: Any, _user_data: Any) -> None:
         """Handle one raw Datoviz pointer callback."""
+        if self.layout_stale:
+            return
+        if self._refresh_panel_rect:
+            self._panel_rect = (
+                _native_live_panel_rect(self.renderer, self.view3d.panel_id) or self._panel_rect
+            )
+            self._refresh_panel_rect = False
         event = getattr(event_ptr, "contents", event_ptr)
         consumed_layout = getattr(self.renderer, "consumed_layout_snapshot", None)
         pointer_event = _navigation_pointer_event_from_datoviz(
@@ -356,12 +423,16 @@ class _DatovizLiveView3DNavigation:
     def handle_resize_event(self, event: Any) -> None:
         """Update the live logical panel size from one Datoviz resize event."""
         if getattr(self.renderer, "consumed_layout_snapshot", None) is not None:
+            _invalidate_consumed_layout(self, event)
             self._request_frame()
             return
         width, height = _datoviz_resize_logical_size(event)
         if width <= 0.0 or height <= 0.0:
             return
-        self._panel_rect = LogicalPixelRect(x=0.0, y=0.0, width=width, height=height)
+        self._refresh_panel_rect = True
+        self._panel_rect = _native_live_panel_rect(
+            self.renderer, self.view3d.panel_id
+        ) or LogicalPixelRect(x=0.0, y=0.0, width=width, height=height)
         self._request_frame()
 
     def _apply_event(self, event: NavigationPointerEvent) -> None:
@@ -550,11 +621,11 @@ def _navigation_pointer_event_from_datoviz(
         DVZ_POINTER_EVENT_MOVE,
     ):
         return None
-    if event_type == _enum_value(
-        dvz,
-        "DvzPointerEventType",
-        "DVZ_POINTER_EVENT_DRAG",
-        DVZ_POINTER_EVENT_DRAG,
+    if event_type in (
+        _enum_value(
+            dvz, "DvzPointerEventType", "DVZ_POINTER_EVENT_DRAG_START", DVZ_POINTER_EVENT_DRAG_START
+        ),
+        _enum_value(dvz, "DvzPointerEventType", "DVZ_POINTER_EVENT_DRAG", DVZ_POINTER_EVENT_DRAG),
     ):
         return NavigationPointerEvent(NavigationPointerEventKind.MOUSE_MOVE, x_px, y_px)
     if event_type == _enum_value(

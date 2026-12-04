@@ -995,6 +995,7 @@ class FakeDatovizV04WithInteractive(FakeDatovizV04WithCapture):
         DVZ_POINTER_EVENT_PRESS = 1
         DVZ_POINTER_EVENT_MOVE = 2
         DVZ_POINTER_EVENT_DOUBLE_CLICK = 5
+        DVZ_POINTER_EVENT_DRAG_START = 10
         DVZ_POINTER_EVENT_DRAG = 11
         DVZ_POINTER_EVENT_DRAG_STOP = 12
         DVZ_POINTER_EVENT_WHEEL = 20
@@ -6297,6 +6298,32 @@ def test_renderer_show_creates_live_view_and_runs_app():
     assert _calls(fake, "app_run") == [("app_run", "app", 1)]
 
 
+def test_renderer_show_until_close_preserves_router_until_unsubscribe():
+    fake = FakeDatovizV04WithInteractive()
+    exit_states = iter((False, False, False, True, True))
+    fake.dvz_app_should_exit = lambda app: next(exit_states)
+    renderer = DatovizV04ProtocolRenderer(dvz=fake)
+    navigation = renderer.enable_gsp_view2d_navigation(View2D("view:main", "panel:main"))
+
+    renderer.show()
+
+    assert _calls(fake, "app_run") == [("app_run", "app", 1), ("app_run", "app", 1)]
+    assert not navigation._closed
+    renderer.close()
+    assert navigation._closed
+    assert _calls(fake, "unsubscribe")
+    names = [call[0] for call in fake.calls]
+    assert names.index("unsubscribe") < names.index("app_destroy")
+
+
+def test_renderer_show_until_close_requires_exit_probe():
+    fake = FakeDatovizV04WithInteractive()
+    renderer = DatovizV04ProtocolRenderer(dvz=fake)
+    with pytest.raises(DatovizV04Unavailable, match="dvz_app_should_exit"):
+        renderer.show()
+    assert _calls(fake, "app_run") == []
+
+
 def test_renderer_enable_native_panzoom_creates_live_view_and_controller():
     fake = FakeDatovizV04WithInteractive()
     renderer = DatovizV04ProtocolRenderer(dvz=fake)
@@ -6348,7 +6375,8 @@ def test_renderer_enable_gsp_view2d_navigation_subscribes_to_live_pointer_input(
     assert fake.input_callback == session.handle_input_event
 
 
-def test_datoviz_live_pointer_events_apply_retained_gsp_view2d_navigation():
+@pytest.mark.parametrize("drag_kind", (10, 11))
+def test_datoviz_live_pointer_events_apply_retained_gsp_view2d_navigation(drag_kind):
     fake = FakeDatovizV04WithInteractive()
     view = View2D(id="view:main", panel_id="panel:main")
     renderer = DatovizV04ProtocolRenderer(dvz=fake, view=view)
@@ -6373,7 +6401,7 @@ def test_datoviz_live_pointer_events_apply_retained_gsp_view2d_navigation():
 
     _emit_fake_datoviz_pointer(
         fake,
-        fake.DvzPointerEventType.DVZ_POINTER_EVENT_DRAG,
+        drag_kind,
         430.0,
         300.0,
     )

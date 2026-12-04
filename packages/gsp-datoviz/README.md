@@ -1,12 +1,7 @@
 # gsp-datoviz
 
-Datoviz v0.4 GPU provider for GSP. Publication remains blocked until an ordinary RC3-compatible
-Datoviz artifact passes the recorded native and installed-wheel gates.
+Datoviz v0.4 GPU provider for GSP. The first alpha is planned to launch with `gsp-core`, `gsp-matplotlib`, VisPy2 and final Datoviz v0.4. The packages are currently unpublished.
 
-The package metadata therefore depends only on `gsp-core` for now. For local development, build the
-`gsp-core` and `gsp-datoviz` wheels and set `GSP_DATOVIZ_SOURCE=/absolute/path/to/datoviz` before an
-explicit probe or session open. Metadata-only discovery remains side-effect-free and does not need
-the source checkout. Do not interpret this development bootstrap as compatibility with RC2 or as a
-published RC3 dependency contract.
+The adapter declares `gsp-core==0.2.0a1` and `datoviz>=0.4.0rc3,<0.5`. Until a compatible runtime is published, install the adapter and the exact candidate Datoviz wheel together. Local qualification does not publish or freeze either package. See [release readiness](../../docs/release-readiness.md).
 
-This package is not part of the intended first ordinary publication set.
+Ordinary imports use the installed Datoviz runtime. Source development requires an explicit `GSP_DATOVIZ_SOURCE=/path/to/datoviz`; a sibling checkout cannot silently override an installed wheel. Metadata-only backend discovery creates no native resources.

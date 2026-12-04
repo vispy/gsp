@@ -10,11 +10,11 @@ _ENV_SOURCE = "GSP_DATOVIZ_SOURCE"
 
 
 def bootstrap_datoviz_v04_source() -> Path | None:
-    """Prefer a source checkout for the Datoviz v0.4 adapter when available.
+    """Use a Datoviz development checkout only when explicitly selected.
 
-    By default this discovers the sibling `../datoviz` checkout used by local GSP
-    development. Set `GSP_DATOVIZ_SOURCE=/path/to/datoviz` to override it, or set
-    `GSP_DATOVIZ_SOURCE=none` to disable source-checkout bootstrapping.
+    Ordinary imports use the installed runtime. Set
+    `GSP_DATOVIZ_SOURCE=/path/to/datoviz` for source development, or set
+    `GSP_DATOVIZ_SOURCE=none` to disable source-checkout bootstrapping explicitly.
     """
     source = _datoviz_source_path()
     if source is None:
@@ -34,15 +34,6 @@ def _datoviz_source_path() -> Path | None:
             return None
         return _valid_source_path(Path(configured).expanduser())
 
-    repo_root = Path(__file__).resolve().parents[2]
-    candidates = (
-        repo_root.parent / "datoviz",
-        Path.cwd().resolve().parent / "datoviz",
-    )
-    for candidate in candidates:
-        source = _valid_source_path(candidate)
-        if source is not None:
-            return source
     return None
 
 
