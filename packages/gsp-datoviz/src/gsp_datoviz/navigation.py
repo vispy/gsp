@@ -184,6 +184,8 @@ class _DatovizLiveView2DNavigation:
 
     def handle_input_event(self, _router: Any, event_ptr: Any, _user_data: Any) -> None:
         """Handle one routed Datoviz input callback."""
+        if self._closed or getattr(self.renderer, "_closed", False):
+            return
         activate_panel = getattr(self.renderer, "activate_panel", None)
         if activate_panel is not None:
             activate_panel(self.view.panel_id)
@@ -217,6 +219,8 @@ class _DatovizLiveView2DNavigation:
 
     def handle_pointer_event(self, _router: Any, event_ptr: Any, _user_data: Any) -> None:
         """Handle one raw Datoviz pointer callback."""
+        if self._closed or getattr(self.renderer, "_closed", False):
+            return
         if self.layout_stale:
             return
         if self._refresh_panel_rect:
@@ -242,6 +246,8 @@ class _DatovizLiveView2DNavigation:
 
     def handle_resize_event(self, event: Any) -> None:
         """Update the live logical panel size from one Datoviz resize event."""
+        if self._closed or getattr(self.renderer, "_closed", False):
+            return
         if getattr(self.renderer, "consumed_layout_snapshot", None) is not None:
             _invalidate_consumed_layout(self, event)
             request_frame = getattr(self.renderer.dvz, "dvz_view_request_frame", None)
@@ -367,6 +373,8 @@ class _DatovizLiveView3DNavigation:
 
     def handle_input_event(self, _router: Any, event_ptr: Any, _user_data: Any) -> None:
         """Handle one routed Datoviz input callback."""
+        if self._closed or getattr(self.renderer, "_closed", False):
+            return
         activate_panel = getattr(self.renderer, "activate_panel", None)
         if activate_panel is not None:
             activate_panel(self.view3d.panel_id)
@@ -400,6 +408,8 @@ class _DatovizLiveView3DNavigation:
 
     def handle_pointer_event(self, _router: Any, event_ptr: Any, _user_data: Any) -> None:
         """Handle one raw Datoviz pointer callback."""
+        if self._closed or getattr(self.renderer, "_closed", False):
+            return
         if self.layout_stale:
             return
         if self._refresh_panel_rect:
@@ -422,6 +432,8 @@ class _DatovizLiveView3DNavigation:
 
     def handle_resize_event(self, event: Any) -> None:
         """Update the live logical panel size from one Datoviz resize event."""
+        if self._closed or getattr(self.renderer, "_closed", False):
+            return
         if getattr(self.renderer, "consumed_layout_snapshot", None) is not None:
             _invalidate_consumed_layout(self, event)
             self._request_frame()
