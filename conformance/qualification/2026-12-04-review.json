@@ -1,0 +1,604 @@
+{
+  "checks": {
+    "browser": {
+      "before_after_zoom": true,
+      "cases": 23,
+      "draft_save_race": "pass",
+      "feedback_state": "isolated automated test state, not maintainer feedback",
+      "javascript_errors": [],
+      "machine_cases": 20,
+      "mobile_overflow": false,
+      "native_launches": [
+        {
+          "backend": "matplotlib",
+          "case_id": "measurements",
+          "id": "3048506afb994cc296714bc5b64b6208",
+          "returncode": 0,
+          "started": "2026-12-04T13:32:45+00:00",
+          "status": "exited"
+        },
+        {
+          "backend": "datoviz",
+          "case_id": "measurements",
+          "id": "d9c6233366e842d8a5b0117b0c8b3172",
+          "returncode": 0,
+          "started": "2026-12-04T13:32:45+00:00",
+          "status": "exited"
+        }
+      ],
+      "status": "pass",
+      "videos_played": 2
+    },
+    "draft_save_race": "passed",
+    "feedback_fingerprint_guard": "stale tabs cannot approve unseen candidate inputs",
+    "final_focused_tool_tests": 12,
+    "gallery_captures": 16,
+    "gsp_installed_tests": 906,
+    "native_stop": true,
+    "package_validation": "four wheels and four sdists passed Twine",
+    "queued_native_callback": "closed renderers ignore late pointer/resize callbacks",
+    "shutdown_guard": "closed workspaces reject late launches",
+    "source_distributions": {
+      "builds": 4,
+      "fresh_install_combinations": [
+        "producer",
+        "matplotlib",
+        "combined"
+      ],
+      "png_backends": [
+        "matplotlib",
+        "datoviz"
+      ],
+      "status": "passed"
+    },
+    "vispy2_final_source_tests": 321,
+    "vispy2_installed_tests": 320
+  },
+  "date": "2026-12-04",
+  "distribution_artifacts": {
+    ".gitignore": {
+      "bytes": 1,
+      "sha256": "684888c0ebb17f374298b65ee2807526c066094c701bcc7ebbe1c1095f494fc1"
+    },
+    "gsp_core-0.2.0a1-py3-none-any.whl": {
+      "bytes": 98805,
+      "sha256": "43187c83ed48f904fe6d872f55753597f237dd8f579837e960711d742f2d7854"
+    },
+    "gsp_core-0.2.0a1.tar.gz": {
+      "bytes": 118972,
+      "sha256": "df6750f898d69b20be6fc79b5c9535446a93f371f0379ef85ea46fe555276326"
+    },
+    "gsp_datoviz-0.2.0a1-py3-none-any.whl": {
+      "bytes": 93492,
+      "sha256": "90cd1ce80867c2e0203f44feb9ce55eb80fa2be54c5d07b6f973a4eaa66641ba"
+    },
+    "gsp_datoviz-0.2.0a1.tar.gz": {
+      "bytes": 136776,
+      "sha256": "93feec5b6436050710cfe2d1719e760c4a436a16105d88734f952b8d2a97dc30"
+    },
+    "gsp_matplotlib-0.2.0a1-py3-none-any.whl": {
+      "bytes": 53220,
+      "sha256": "3c719b337b902988d01858bba4cbc2fa0ab333fbfe1bb1ab3263298f56e82874"
+    },
+    "gsp_matplotlib-0.2.0a1.tar.gz": {
+      "bytes": 81710,
+      "sha256": "dbaa040bd1d0857b3bbd275503904fc1032faa258fcfc7e1549f4f6b244534d2"
+    },
+    "vispy2-0.2.0a1-py3-none-any.whl": {
+      "bytes": 33301,
+      "sha256": "e555f3a9901cd84d316eb91c6361c41b3749a0282e79653e3f7b322225e94556"
+    },
+    "vispy2-0.2.0a1.tar.gz": {
+      "bytes": 416146,
+      "sha256": "5fa9ffed3c0b46b9370151126977b8ce26cf0c3bd0eb1ecd8c5e1aa607b3d3ad"
+    }
+  },
+  "evidence_hashes": {
+    "browser-draft-results.json": "3be19984537d891e2e20c62e8e5409f264b20134d28ca8b83e8a2c9dfcca004f",
+    "browser-final/results.json": "22009353a12265fe55bf9fe4f3b90fad6c18621c9bbe7d0f2465fde61466abc5",
+    "browser-media-results.json": "b007c955eb7110817403716f4c1cb8125235a759d342d9edef26ebb60948d14d",
+    "browser-ready/results.json": "dbaea14f0cbc47c65842c87e73bc690225b2d3b1db50838aff511754d2b6bc76",
+    "final-gallery.log": "3b1e9ebc7c0a990798093cffa5a3b5c65eea64cde85760403f5b5d67197c92fd",
+    "gsp-installed-tests.log": "115c685421525f59a541b3e10e22b012ea247dc553dd9f5de540811b20c7282e",
+    "package-check.log": "690a88152af810bee41815a1a3cb7057462e9fa3e15ba95476f2abb7cb18401a",
+    "sdist-check/current/results.json": "b5efd0fcf49fdbdbe1633b11e36ad6a2e9d890f4bd442b8bb8cb1ddd8b360ed9",
+    "vispy2-final-tests.log": "f7ed7629722ba205e25ced8bf4aff197daed58deda886ae01d02d6a8c052718e",
+    "vispy2-installed-tests.log": "19ab2926259cfdc34770a21f173f52ddddbbb3609a5d0c8d68841a0dde69b2c0"
+  },
+  "evidence_location": "sibling qualification/2026-12-04-review directory; generated media and reports are outside Git",
+  "limits": [
+    "No Datoviz repository changes",
+    "No push or publication",
+    "No maintainer verdict was created; browser feedback used isolated test states",
+    "Physical GPU, HiDPI, native OS close and macOS/Windows acceptance remain pending",
+    "Live 3D remains experimental",
+    "Compatible runtime index publication and final coordinated artifact acceptance remain open"
+  ],
+  "media": {
+    "artifacts": {
+      "camera-motion": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 3893,
+            "sha256": "db561dd686fe3bbd2d561127bf74b3098ee8cf02066a02bdbc5b34bb980da1ed"
+          },
+          "motion.mp4": {
+            "bytes": 46428,
+            "sha256": "18449c465fa4e1e24af4daffe344414e83682f1da5317c93df8d21a3b933ec99"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 3663,
+            "sha256": "d4c9a27b8c28bcf7e8ae16632af8fb4c211e87f40854a93f194607bdc27fa98e"
+          },
+          "motion.mp4": {
+            "bytes": 37800,
+            "sha256": "68a794767c0c2237cfcc1156eb8202ad38bc016bbeb2066b48d92dfb030e9404"
+          }
+        }
+      },
+      "distribution": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 27939,
+            "sha256": "22f04dcc9bf5a6ef1ac6b5eed1d021171e565ca374a17ac6ce35cdadeb1a6c59"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 48672,
+            "sha256": "b31b4a18eeb771d0ea8bb76dae954ec05561d2f4b8c991324c3fc2975c0fea00"
+          }
+        }
+      },
+      "flat-lambert": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 5116,
+            "sha256": "99a1c1668a906b1a40c62fbc2c23a19ae327876573875ba994858f3f73c2f241"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 9502,
+            "sha256": "2bc71c166e6cd8f2726d927ad1da860842cd954dc0a720a0a88cd2557e9d08ca"
+          }
+        }
+      },
+      "geometry3d": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 22900,
+            "sha256": "b5b5c8226e48f7e1c2044c4051c85eee2880bbebabb2b509981fd36c5a134608"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 14928,
+            "sha256": "16e34a4bb10a3bb57fe188fc1e9fa5778ac114be407d3564690630bbe5677885"
+          }
+        }
+      },
+      "image-motion": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 20675,
+            "sha256": "d6098fbd0f70feb6fc7bd2a6e001e80c9e92dda4c66ecc517d1a927e96382acc"
+          },
+          "motion.mp4": {
+            "bytes": 210223,
+            "sha256": "d54696cb61e2230745b063de721adcba0327d0a0816cc5d0d962fd0a68a6d1d9"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 19474,
+            "sha256": "768c9036a657ace5d6c1c125bae2a5e0a5cde434a4e1480b56584e33599c55a1"
+          },
+          "motion.mp4": {
+            "bytes": 154148,
+            "sha256": "a7f5704925b14089593e31a31c0f8028fd8bd0067effada511b6571431af5ed9"
+          }
+        }
+      },
+      "linked-grid": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 22260,
+            "sha256": "2e6589149818c2aaf3de71b1b0d32802c98337b73aefab4e8385eedf40a2ca9f"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 31254,
+            "sha256": "1d9ee04ecb7b27f8510019f431531feb1767b8bbbd6c05e7e9a6cdf3b8eed1b0"
+          }
+        }
+      },
+      "measurements": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 20704,
+            "sha256": "17bb441d532f1bfa21cd1ae78197ed204331238778fbbbc412333ef2dc7644b2"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 22566,
+            "sha256": "b4ef816ddd604b00108d7c182bfc336262b1f07871276461c0c5589421911c2e"
+          }
+        }
+      },
+      "mesh-pick": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 5353,
+            "sha256": "52a729a07acc98fb2d96ac4a87765194303f672349faa602fa270a14a4a1a1b0"
+          }
+        }
+      },
+      "mixed-motion": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 7959,
+            "sha256": "bb06571ca5e2014f193bcbab84565eae4da4df46e6f363eeef9e0db06865a8cd"
+          },
+          "motion.mp4": {
+            "bytes": 32182,
+            "sha256": "eae00a82422ce8d2f5df637a721fecb6b0d0fed3f830cfabb6fa68086fb27b23"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 8406,
+            "sha256": "17f459ef94ad506e39178029f9af98fcc4830398955f782f06764a01ff1be021"
+          },
+          "motion.mp4": {
+            "bytes": 30691,
+            "sha256": "62ad99036ec105f9d1c9e564bc2334de726986b82f958d2b42846a9740a69ece"
+          }
+        }
+      },
+      "orthographic": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 4776,
+            "sha256": "77483545245603218e81a538e67be5c8946054759587a1a158aea621e1a44988"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 13384,
+            "sha256": "f6971f3c81332b13f249e67c8b90b52dfb362cce7c1a9eeb2e5049106c0b843a"
+          }
+        }
+      },
+      "point-motion": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 11529,
+            "sha256": "36d0aeb8ff01d6a5e9f479600c2556ff4dbae579540849e7e6d2efffb4b8491d"
+          },
+          "motion.mp4": {
+            "bytes": 15052,
+            "sha256": "e2653a578cd41097ffef437f82ce99816c119cf59d7fccaacbd4aeb2a3faaf13"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 9553,
+            "sha256": "a51273135544a9c5be6ff790be9d394297665a2c4a5335a248be954e2a744cdc"
+          },
+          "motion.mp4": {
+            "bytes": 17566,
+            "sha256": "6fdcb5eb2122d9eeb83fdf54d4f78bb43fa6f5b77b04b5ed607e04f1018864b8"
+          }
+        }
+      },
+      "points-markers": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 15596,
+            "sha256": "860d0062cdc8cdc081944e42c8212b71f8d521f5ee9dd3462b9d830b3ab1c75f"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 19454,
+            "sha256": "2fba8d32c582c787509e0a5737921182a567a790baafa6de579eacf2ff5b1858"
+          }
+        }
+      },
+      "primitives-pixels": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 10505,
+            "sha256": "b72ddc15dc82070e750552d9b790f443abe9c9def952ce3e1f4100dbef57de00"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 19223,
+            "sha256": "f540bebdc41ca199ec4d486c27deec00d4c577eec3c1ef28ddd155ebe6f27de7"
+          }
+        }
+      },
+      "resize-motion": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 7885,
+            "sha256": "2232f1a84dcf84293e4eea93b40298418f8a222826a093264691ef054937b196"
+          },
+          "motion.mp4": {
+            "bytes": 43301,
+            "sha256": "dff8ddf8d4a5255ea506124d009f4796442a56d547fafd17bcfd25b1e8e1d476"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 8297,
+            "sha256": "b8953fbb3c82004125d53c631fc5f719a32d86dcebd93fc69a0006fe5cfb883c"
+          },
+          "motion.mp4": {
+            "bytes": 56638,
+            "sha256": "3b209fa0109b7a62aa303bc91837b605a2aa4ff36112dd6af1a8e641f94a8941"
+          }
+        }
+      },
+      "retained-points": {
+        "datoviz": {
+          "image-before.png": {
+            "bytes": 10143,
+            "sha256": "9566fec4c4b14153617383748e1438091528b9f44656a6511bbbe3da2004aa69"
+          },
+          "image.png": {
+            "bytes": 10045,
+            "sha256": "78aaef7b456c9b08d9e8b67ab77eafbb5dddc3fd854887fec147d95011dc19e5"
+          }
+        },
+        "matplotlib": {
+          "image-before.png": {
+            "bytes": 10802,
+            "sha256": "ad4b1cf4012b918e7b3dc3dfde8f58f4c32df7d010c76c3172107a1ea582a90c"
+          },
+          "image.png": {
+            "bytes": 10703,
+            "sha256": "417fbdc47ba85e6bd3dafece0514e24825c04fba1ba15544bab8b367b169afb5"
+          }
+        }
+      },
+      "scalar-image": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 30211,
+            "sha256": "959520dcf21f853d179396bc0b9ae662eea416006a41676fe2605cb9a9557d9e"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 21461,
+            "sha256": "79038314e838fee0fafa6c7486b2e21c302f8d10dd808313f11f3cb35ae3fc13"
+          }
+        }
+      },
+      "scientific-grid": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 33708,
+            "sha256": "0105ba6f925363b30f1336ae707647dc52446facf783a49263de44b6e322454d"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 61852,
+            "sha256": "ca0835836511f54197c57c26b272bbe899282baee4d6c609dc0515eb9ed3fe82"
+          }
+        }
+      },
+      "strokes": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 22715,
+            "sha256": "9730865c8635c7d5a198c1c1be6f59078f3652f485c8df5e17ced34725830666"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 25374,
+            "sha256": "4b8b84ce12a8ae95f9e5ccb97cd2d561f4e019d737a169358f3447b091b649a1"
+          }
+        }
+      },
+      "textures": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 11978,
+            "sha256": "e846ad909d02f6c39efe739c274764202308359302c28001b422e54516a1aa33"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 7852,
+            "sha256": "0eb0def7db5c2515ddb52ba1f2ef655b11eba6d615216c95ccb9d38b7610fe53"
+          }
+        }
+      },
+      "transforms": {
+        "datoviz": {
+          "image.png": {
+            "bytes": 12399,
+            "sha256": "08d441b37d6441b200874f88391a76513bcd44000a22ded2a1ee49c552ec3994"
+          }
+        },
+        "matplotlib": {
+          "image.png": {
+            "bytes": 15454,
+            "sha256": "67f0f90e7f0d4f96e47ecd7cb0fef162d2c9bbec34f0ece17800260bd5e2abe0"
+          }
+        }
+      }
+    },
+    "fps": 12,
+    "manifest_sha256": "2d8e6ad27de5700f756bccace791d476253cfc7be7232df9a1c43b2728702947",
+    "method": "scripted programmatic snapshots, not physical mouse input",
+    "pngs": 41,
+    "reading_cases": 3,
+    "runtime": {
+      "dependencies": {
+        "matplotlib": "3.11.2",
+        "numpy": "2.5.5",
+        "pillow": "13.0.0"
+      },
+      "fingerprint": "8d59b29f7c7b1fcbf0246e68864f3b0f58779befc62656159575ff626ed9b2bf",
+      "native_sha256": "a5545004267269792dc8e7b93e625556124c2443a5bbcba195291f65a71c85c5",
+      "packages": {
+        "datoviz": {
+          "payload": {
+            "datoviz/__init__.py": "079a888120d4ef9f34178711caaf5a76b23159a30301be84fe5a28652c3073ff",
+            "datoviz/_array_facade.py": "60e79bc2e495935727fa95d10c9ffe01c48105f14a5a7a3f4f3d2dcc4471e3f0",
+            "datoviz/_ctypes.py": "04f2dc48a71c660292c46f09a315165ad7c439ef3bd3ec4469d96dc922ae71a6",
+            "datoviz/cli.py": "2ab7a838d8bf44354c06dc0bd8aca3df9c96b3e4ddf5f9427a7ea43b196ed4de",
+            "datoviz/experimental/__init__.py": "16709bdd320b5ddc7c6bedcc42ce071ae9364360957926df7fb70d4a84d34dd7",
+            "datoviz/experimental/_cuda_runtime.py": "f7a64739424f2e3edd5993db602f4d6f4eedace1e133bd9ad8bac1aa1618f61e",
+            "datoviz/experimental/cuda.py": "b747cb57126b6efa719a41a71ef39e67e05e09d9350ece74c37997868dde73c7",
+            "datoviz/host.py": "4bda2af56e9e0b4de66dc2f4553132eaf3e556a0961bbe935ffea66156fe5f89",
+            "datoviz/qt.py": "b5cf4934aa86dc109fd9e455b32b98b870dc58eb358e308b7e3f091831cb39e4",
+            "datoviz/raw.py": "bd94f64c9b3ea15a81ebdf7902e77f1b49daa7ee811fb11cf4286cf68ab3f9fa",
+            "datoviz/run.py": "95d9e9544de337acb8621b8f40bcda78f471c486ce8f848f6198bc4f5f302f8b"
+          },
+          "version": "0.4.0rc3"
+        },
+        "gsp-core": {
+          "payload": {
+            "gsp/__init__.py": "a3a8efbe7bb7653316cec36415d709d708267e6d32fdc28f44b4b9b687bc889f",
+            "gsp/backends.py": "dc18b9eac3d9e6bfb2312508b8bb8d6c6f7166312144e36a130bb39cfe3d7989",
+            "gsp/protocol/__init__.py": "334ade4cf2ce59a1d0a0e38fcc7ff9301096a7f1dd9a2e539e59585a9fe632cd",
+            "gsp/protocol/canvas_size.py": "59ca992242e8fb3ef9a90011edc4da3a454194c860a5d629b48b14295e1522e7",
+            "gsp/protocol/capabilities.py": "21c5174cb10f9aa1a94c3f39e87c6d5be01b9dfc2ecd81a38966d32a331a7cf0",
+            "gsp/protocol/color.py": "917a1c7aca04af3862b659dc4e030571e03de4a9556336eec9a70a972a2c4aba",
+            "gsp/protocol/color_mapping.py": "81c3071b0157aa8eae78bf22c1252acf01cd2264be39632b2cc362e79cdaa1ed",
+            "gsp/protocol/commands.py": "b83ea41ead5b6025c61c009ca00497bb935c2bd47001789cc7aee90786511fad",
+            "gsp/protocol/data_sources.py": "8c791c3f5acb01803c6fcbb291c5f9598d1fbd8aa1bb4f18fd2186de29262bb0",
+            "gsp/protocol/decoders.py": "827135669a79a620786573019557b2cdc9f313497f481d17e6d67870bd263c66",
+            "gsp/protocol/diagnostics.py": "2f0fadd726706381b5a489b99939ec0cb82a4270b0646ce09c190c4779c3a9d3",
+            "gsp/protocol/extensions.py": "d4e7abbccb79be20141be853e06248a51540feae4814aa6c9a797bac3a13feee",
+            "gsp/protocol/guides.py": "45e2d5d6466b56d982622f196fc2efd9974b163efdfee99bb19855480c8b3802",
+            "gsp/protocol/ids.py": "b698055806246a9678afa0672f3abb132a280f042b67f153dad6b079d2c13705",
+            "gsp/protocol/layout.py": "0ad1071c19c2a27fb1f072bd8f63623901b20c559e2b370ad847cc8002a15e9f",
+            "gsp/protocol/mesh_culling.py": "056d3e4c59febd95b528f0033493c3b19e228b3ef5f151d0e0aa894485d29073",
+            "gsp/protocol/mesh_pick_geometry.py": "46345e7a512ffcca82f346e5fbcd00f8baeac7d1a32829ee2669228152047f3c",
+            "gsp/protocol/navigation.py": "58f301688ec3496811f7bbe7f2846ce799d4782b8aaee8fd8fec8ddbb333580f",
+            "gsp/protocol/ownership.py": "9f68cbe84099fb54be908026f1c9c4460694e79d6c7a82099af953679d7b6d5c",
+            "gsp/protocol/panels.py": "06b1885dcdc220f878a1db408f28c3eb3005a7e2882cdea4c62762bbb2e9a223",
+            "gsp/protocol/query.py": "89407e4f6b6fcd21e9fac40a6e3172aedb2c3fd4a4e20cd4cfb478c2893b2845",
+            "gsp/protocol/resources.py": "d5339e95f6073c2fcdc57b2dbb50e5ec1f0ea2f8b312a8c62ade4ffca978877b",
+            "gsp/protocol/security.py": "1e2184fbf9f8f2ace6719533f3757effc9f72af334934d10c02b43f536d9c7ea",
+            "gsp/protocol/ticks.py": "2d50a602943590d9d636d6f7474df1f701808a3a1958bb86c8da5212b9cbbd15",
+            "gsp/protocol/transforms.py": "75bf9aa67b9de7f62011b6a799c541d74af4af53c3501d490f94cd1f168b0fc1",
+            "gsp/protocol/transports.py": "fb84ec111f0c2e81251a2f057652848af7137ad0ad699126ae21ad489c81dfb6",
+            "gsp/protocol/view3d.py": "6046713ed1dec9045fca0da726ff95cdd5d7b68e4846ae00645706808562bb9f",
+            "gsp/protocol/visuals.py": "25aee7407fd41fcb28ae4bcfb7540d6f31352c11e2c52ae608bd5bac6faf7fd2",
+            "gsp/py.typed": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+            "gsp/scene.py": "29d6b6931fec5e12bc51d89558bea3e33e561aaeee48160fc66fa19c7fce8f5a",
+            "gsp/updates.py": "b90a86cd73cd2912b76e0423fdbb7b4a8d482ab15b6ad3c4a1fec3e42cf22886"
+          },
+          "version": "0.2.0a1"
+        },
+        "gsp-datoviz": {
+          "payload": {
+            "gsp_datoviz/__init__.py": "ecf76c420c4962db2a5b394c7c39429d12810c077f2285a68960de857ba77f28",
+            "gsp_datoviz/_state.py": "961cf6f109e719f6cfed6395869517e10b52958ff47993d6b8e7102bd14bc86c",
+            "gsp_datoviz/capabilities.py": "04e249b195e921e254cc87bcb93302299062655e5ee69511a33530c4a76c5c2d",
+            "gsp_datoviz/capture.py": "058839c59fb8567e00845ed016b67710f549cf02ef8539fb768ba9e0950c3edf",
+            "gsp_datoviz/capture_execution.py": "1179bec4477ac7dc33ac3dbcfd7b6d249bee8840ed6dc644b6edca438f002d0a",
+            "gsp_datoviz/colors.py": "f13b90aa2bb5cec68873d96ddf05b79b31a29b861df8956ce807f339a2b61e9b",
+            "gsp_datoviz/geometry.py": "866943c50592c7010a2c34b06df5816a343d1f19942acb01bd2a08c3389a6c6a",
+            "gsp_datoviz/guides.py": "916737a844f0183823c490d777aefc5ad1bc27df94eff334839efe9955bf0cdb",
+            "gsp_datoviz/latest_api_contract.py": "186e9ff76b4447375beaeb85457c337a7ec6bf2df7a4fc3d7a65329f16e13be2",
+            "gsp_datoviz/layout.py": "270535403485c6da892219b6f47217a4bacf8e4755760e2841f6eb9f3d3e31a9",
+            "gsp_datoviz/native_api.py": "aae4af2e17438a0164c97e242621742d195d3d376eb53112418ad2505e40b643",
+            "gsp_datoviz/navigation.py": "5fca4170e3d71b4d85684782ab1e93f65308ff098d83c5787775905000cf0758",
+            "gsp_datoviz/panels.py": "d318cf880a8c1c58e05afc95b7952c761c29c32b2ef79e213251151fa81e7a43",
+            "gsp_datoviz/plugin.py": "9b6ae9376d59586cc6d0a252f9be2acac61715a2f6a44ca983da14a1c454256b",
+            "gsp_datoviz/protocol_renderer.py": "a068ebbdb869bad124604b793c6f6b585a69f01105c6e129d7d22f3a0c969037",
+            "gsp_datoviz/query.py": "57bd3f89d320e9ec07d5d891f19d31cfa5be3de4c3f370b916cd1a90177d1ab3",
+            "gsp_datoviz/query_execution.py": "9ad58a7ee849d2e7a1d4e0210f5bc8614c9b4030ac40c27d490a8fab6a4ec5d2",
+            "gsp_datoviz/session.py": "57e6e9ccd22ab7e7408feffda1b66b1db746d5984da05bcba71f914c5df074c6",
+            "gsp_datoviz/text.py": "623eab3a634ad1427e8119e34a27328f68a3b5d4e64170bc1af6ea4994bc6331",
+            "gsp_datoviz/v04_import.py": "08443e28e2d683c0109bcc4d5b44324a3b082ab06cb86c3936f2a933ffcda679",
+            "gsp_datoviz/visual_lowering.py": "46f2c2b3a3d44f7c9b31cebb59362d8ee8c26f8dacd79d55d4f41d3c1540195a"
+          },
+          "version": "0.2.0a1"
+        },
+        "gsp-matplotlib": {
+          "payload": {
+            "gsp_matplotlib/__init__.py": "a130a5fdd432a522ab45c59fc941f13f8e9f7c20eae5a60056a5f97b525b2329",
+            "gsp_matplotlib/_live_view2d.py": "96850358f4d526f0fe0c4859f7de6b839029815d8f4a685452c6617fda12f176",
+            "gsp_matplotlib/_native_point_query.py": "0e9fa200c678e0ac01c112837ebb5174a09d8960cc1f44572911ba30b63b4932",
+            "gsp_matplotlib/_panel_state.py": "e8b716ef2e0943b4b9167c1b0eadae56dd3279f57bc969a66505665b6680df26",
+            "gsp_matplotlib/_point_update.py": "3b5f16a1cf09934c48e044854cd5a26f20df436f97b1f7fb86e4532fd4200997",
+            "gsp_matplotlib/capabilities.py": "20df1acf70b53b87579d976766aba80c138aadb4328233c57ec349c686b3a377",
+            "gsp_matplotlib/color_mapping.py": "0054f7227e6e7ffc8cce25b5da504b1513a13c77d60b124a640239ea6acda633",
+            "gsp_matplotlib/guide_query.py": "3a9e048926077ab0888721c3f3eea6d613d3d3357508ff522eec3540d6c469d8",
+            "gsp_matplotlib/guides.py": "aa6f9fe34ef1f4e60ce559e7f81aac078edca1bddf0683e89d22553e39936457",
+            "gsp_matplotlib/layout.py": "5e00fb3223e157a87db21c8bd042ce98f0c7bd2b002b2a4d5442684241ee6cc1",
+            "gsp_matplotlib/layout_query.py": "0260370e55fbd12357af0c3c407975b816c5e2061115dbb31a59e8a96a270fd4",
+            "gsp_matplotlib/navigation.py": "d93701fe00fb405fea0d817cb8bcafd730b71b62eabb69d5c027045f893de2c7",
+            "gsp_matplotlib/plugin.py": "50183f2f867971c86bd26514a8cdb15794d8f65a281bc5a59951606faa0c00be",
+            "gsp_matplotlib/protocol_query.py": "342ff38d2dcfa354cf36793059481743b6cd969e77aa8fa91fa9384a57db639d",
+            "gsp_matplotlib/protocol_renderer.py": "3dc131e5a6781efdcc274949e037de8373850505a185908d559c505a95722d61",
+            "gsp_matplotlib/scoped_query.py": "63da65331fa6bc3c7159a6f6145160c13068aa55b90cc27f9075f9b49379abfc",
+            "gsp_matplotlib/session.py": "10b9a417eb77ace4944447a67cb616d4502d141971680aee16724774c5181c71",
+            "gsp_matplotlib/tiled_image.py": "8745db4a5b6320f91dd692d14a5a7727b6ecc5a69223113006ce3061f3575acc",
+            "gsp_matplotlib/transforms.py": "59f3a18a115800fa68ed2c840535529d23ea5b6c54c9b0bae29c058918002079"
+          },
+          "version": "0.2.0a1"
+        },
+        "vispy2": {
+          "payload": {
+            "vispy2/__init__.py": "85fb1a5e8bd05ddf79a0684a1e44bf61303c016a62fd978cc275c563fbf902a0",
+            "vispy2/_axes2d.py": "f3b771aafd0eb438aaf1561988eb9dd9a2eebf1c56fe4a41b523056c301aea53",
+            "vispy2/_axes3d.py": "b30c8c71ad762c1c75804e5aade878e6fe73b80b57d69d71912c5dc79036313f",
+            "vispy2/_camera_fit.py": "7155f14b462d1b9d49ac68f2bff855beab72865e2cab141f4393ed0f1cb1bcf2",
+            "vispy2/_data_fit.py": "289a318516dc3b482b9f0fd1a944e92cea870df8ce32df40eaa365a05566130c",
+            "vispy2/_figure.py": "ed225511f997f0a4f128b0d2da268d48f16fae7ab8b43efb7706022c5ac7a8ae",
+            "vispy2/_inputs.py": "7a8194d53f856d461e64a58404825887a802e857f4d4e161eb8190f6c9da1b8c",
+            "vispy2/_scientific.py": "744415b8d5b4b930786a8665e1ee733dea5a72f5008381fca81b61ee7e5ecfc0",
+            "vispy2/emission_features.py": "f009f79287fae56b3a7f2f6f5eaeea7d19f390f9cf6d5cc86c0f3035b55c2f7e",
+            "vispy2/protocol.py": "b0baca5269b5831c17c9dcd8fc38567c6fa3b2feaf8192b11749dd7019a71799",
+            "vispy2/py.typed": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+            "vispy2/session.py": "14117a0751659940fba6154885e0ebf5fceb0c3004543f33dd8317e283faacd0"
+          },
+          "version": "0.2.0a1"
+        }
+      },
+      "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39",
+      "python": "3.13.3"
+    },
+    "video_frames_each": 48,
+    "videos": 10,
+    "visual_cases": 20
+  },
+  "product_sources": {
+    "gsp": "5f4ad47d132f84177b7c4b070aec2767eaf109aa",
+    "vispy2": "7554d6ab1546693efe311dbd7909f684a0a609e4"
+  },
+  "review_source_hashes": {
+    "tools/check_review_dashboard.py": "033abd2683f611037343ea4fc68487636039aabee14334813e9847c5e028b064",
+    "tools/docs_site.py": "528597d535c66b9570e3c994b2d0b8476a3ada78be17ae584046fe41a4c185ab",
+    "tools/qualify_distributions.py": "1c466aafd9dae8a6710e90ea15b1d0dfbfee7e50b98eb7712c08fb94b658bc87",
+    "tools/review.py": "acac54d8477ded7aa30fd17620d913b4da020f539a187b3eb735ab80e7612db5",
+    "tools/review_cases.py": "52aed2d14f08f3a9f4610af0929b5b21dab07eecf92f0f4973c609eae25da892",
+    "tools/review_catalog.py": "5ca93aa4ad09346296563f1c02a7725e80d887e8cb875b80bd02b3cf324ef3e5",
+    "tools/review_media.py": "55d46de0901bebe99c278db1c4b5b5546a7cc40bac189544167962c5655c8875",
+    "tools/review_static.py": "6b82fae53c99280f8befb7cc69f38f77bacb45606cca5745df3d19ff4fef3aa6",
+    "tools/review_web.py": "89330de32204b494fa98da45883743c01196e80370940181d501e4787092b722",
+    "tools/review_web_assets/app.js": "a560cbc047cb73ae8bbb627c247ce1e88f8c25e0cc2625be75d65154c822d1e7",
+    "tools/review_web_assets/index.html": "47341e867f3521c776ab47b0b672bad637956418358ef82779ff162887f51b88",
+    "tools/review_web_assets/style.css": "6fa9859f03ae497cb66165f904f93d2607a6f039c90edc6b0ff41e526a141231"
+  },
+  "review_source_relation": "Product implementation commits and review source hashes are recorded separately; final review-only guards and metadata are covered by focused tool and browser checks.",
+  "schema": "gsp.review-dashboard-qualification.v1",
+  "status": "passed"
+}

@@ -1,5 +1,15 @@
 # Local bootstrap qualification
 
+## 2026-12-04 unattended review preparation
+
+GSP `5f4ad47d132f84177b7c4b070aec2767eaf109aa` adds a regression fix for callbacks queued before teardown: closed 2D and 3D navigation handlers return before touching native resources. The four added tests also cover rejected same-size structural updates and partial native upload failure without publishing a revision.
+
+The refreshed installed-wheel suite passed 906 tests without skips. The exact-wheel gallery passed sixteen captures and its native input/update/query checks against the unchanged RC3 runtime. Source-distribution builds and producer-only, Matplotlib and combined installations passed for all four project distributions. The [review qualification record](conformance/qualification/2026-12-04-review.json) binds the package, media and browser evidence to hashes and source identities.
+
+The local dashboard contains twenty visual cases and three reading decisions, with 41 PNGs and ten four-second scripted videos. Browser checks cover native backend launch, video playback, before/after zoom, persistent notes, edits during save and mobile layout. Focused regression tests cover stale-tab rejection and shutdown guards. Automated tests use isolated feedback directories and create no maintainer acceptance. See VisPy2 `docs/review-dashboard.md` for startup and repeatable browser checks.
+
+Physical interaction, platform acceptance, compatible runtime publication and the coordinated final release remain separate gates. Datoviz was unchanged and nothing was pushed or published.
+
 ## 2026-12-04 exact RC3 candidate wheels
 
 Qualified GSP source: `5d8346c0d4905b1337f2a57ca9eb616d6bad4499`. Qualified VisPy2 source: `e11080c6ea357f531dffbc4ade3357abbbd70412`. Both checkouts were clean during the exact-wheel gallery gate. All 83 Python/typing payload files in the four wheels were compared byte-for-byte with those source trees. The [qualification record](conformance/qualification/2026-12-04-rc3.json) contains project and runtime wheel hashes, imported module/native-library identity, script hashes and capture evidence.
