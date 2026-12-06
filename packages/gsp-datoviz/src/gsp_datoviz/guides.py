@@ -17,6 +17,7 @@ from ._state import (
     DATOVIZ_REVIEW_PLOT_MARGINS,
     DVZ_COLORBAR_ORIENTATION_HORIZONTAL,
     DVZ_COLORBAR_ORIENTATION_VERTICAL,
+    DVZ_COLORBAR_PLACEMENT_ATTACHED,
     DVZ_COLORBAR_PLACEMENT_DETACHED,
     DVZ_HORIZONTAL_ANCHOR_RIGHT,
     DVZ_PLACEMENT_SPACE_PANEL,
@@ -165,8 +166,14 @@ def _configure_colorbar_layout(
     height: int,
     *,
     canvas_px_scale: float,
+    attached: bool = True,
 ) -> None:
-    """Use a bounded colorbar placement for visual QA captures."""
+    """Reserve a native outside-plot guide strip unless consuming an exact layout.
+
+    Attached guides use native content-aware reserves, including explicit tick labels,
+    and follow the plot edge on resize. Consumed layouts retain their exact plot extent
+    and the existing detached guide adaptation.
+    """
     ramp_width_px = float(guide.style.ramp_width_px * canvas_px_scale)
     tick_length_px = float(guide.style.tick_length_px * canvas_px_scale)
     label_gap_px = float(guide.style.label_gap_px * canvas_px_scale)
@@ -174,11 +181,14 @@ def _configure_colorbar_layout(
     if hasattr(desc, "orientation"):
         desc.orientation = _colorbar_orientation_value(dvz, guide.orientation)
     if hasattr(desc, "placement_mode"):
+        mode_name = (
+            "DVZ_COLORBAR_PLACEMENT_ATTACHED" if attached else ("DVZ_COLORBAR_PLACEMENT_DETACHED")
+        )
         desc.placement_mode = _enum_value(
             dvz,
             "DvzColorbarPlacementMode",
-            "DVZ_COLORBAR_PLACEMENT_DETACHED",
-            DVZ_COLORBAR_PLACEMENT_DETACHED,
+            mode_name,
+            DVZ_COLORBAR_PLACEMENT_ATTACHED if attached else DVZ_COLORBAR_PLACEMENT_DETACHED,
         )
     if hasattr(desc, "ramp_width_px"):
         desc.ramp_width_px = ramp_width_px
@@ -186,6 +196,8 @@ def _configure_colorbar_layout(
         desc.tick_length_px = tick_length_px
     if hasattr(desc, "label_gap_px"):
         desc.label_gap_px = label_gap_px
+    if attached:
+        return
     placement = getattr(desc, "placement", None)
     if placement is None:
         return

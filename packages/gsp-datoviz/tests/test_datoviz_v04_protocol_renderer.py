@@ -55,6 +55,8 @@ from gsp.protocol import (
     CanvasSize,
     ColorbarGuide,
     ColorbarGuideStyle,
+    ColorbarOrientation,
+    ColorbarPlacement,
     ColorMapId,
     ColorMapRef,
     ColorScale,
@@ -1503,7 +1505,10 @@ class FakeDatovizV04WithColorbar(FakeDatovizV04):
         DVZ_VERTICAL_ANCHOR_CENTER = 1
 
     class DvzSceneAnchor:
+        DVZ_SCENE_ANCHOR_PANEL_LEFT = 4
         DVZ_SCENE_ANCHOR_PANEL_RIGHT = 6
+        DVZ_SCENE_ANCHOR_PANEL_TOP = 2
+        DVZ_SCENE_ANCHOR_PANEL_BOTTOM = 8
 
     class FakeScaleDesc:
         def __init__(self):
@@ -1526,6 +1531,8 @@ class FakeDatovizV04WithColorbar(FakeDatovizV04):
             self.placement_mode = None
             self.anchor = None
             self.title = None
+            self.reserve_px = 0.0
+            self.edge_offset_px = 0.0
             self.ramp_width_px = None
             self.tick_length_px = None
             self.label_gap_px = None
@@ -1582,6 +1589,8 @@ class FakeDatovizV04WithColorbar(FakeDatovizV04):
                 desc.placement.vertical_anchor,
                 desc.placement.width_px,
                 desc.placement.height_px,
+                desc.reserve_px,
+                desc.edge_offset_px,
             )
         )
         return "colorbar"
@@ -4526,17 +4535,19 @@ def test_add_colorbar_guide_creates_native_datoviz_scale_colormap_and_colorbar()
             "panel",
             "scale",
             0,
-            1,
+            0,
             6,
             b"value",
             36.0,
             6.0,
             6.0,
-            0,
-            2,
-            1,
-            36.0,
-            372.0,
+            None,  # detached placement fields stay untouched in ATTACHED mode
+            None,
+            None,
+            None,
+            None,
+            0.0,  # native computes the reserve from labels, title and style
+            0.0,  # edge offset stays at the native default
         )
     ]
     assert _calls(fake, "colorbar_set_orientation") == [("colorbar_set_orientation", "colorbar", 0)]
@@ -4571,9 +4582,80 @@ def test_add_colorbar_guide_keeps_logical_style_width_at_hidpi_scale():
     renderer.add_colorbar_guide(guide)
 
     colorbar_call = _calls(fake, "colorbar")[0]
+    assert colorbar_call[4] == 0  # ATTACHED
     assert colorbar_call[7] == 22.0
-    assert colorbar_call[13] == 22.0
-    assert colorbar_call[14] == max(80.0, 240.0 * 0.62)
+    assert colorbar_call[15] == 0.0  # no explicit labels: native computed reserve is used
+
+
+@pytest.mark.parametrize(
+    ("orientation", "placement", "anchor", "native_orientation"),
+    [
+        (ColorbarOrientation.VERTICAL, ColorbarPlacement.RIGHT, 6, 0),
+        (ColorbarOrientation.VERTICAL, ColorbarPlacement.LEFT, 4, 0),
+        (ColorbarOrientation.HORIZONTAL, ColorbarPlacement.BOTTOM, 8, 1),
+        (ColorbarOrientation.HORIZONTAL, ColorbarPlacement.TOP, 2, 1),
+    ],
+)
+@pytest.mark.parametrize("device_scale", [1.0, 2.0])
+def test_add_colorbar_guide_attached_reserve_follows_orientation_and_hidpi(
+    orientation, placement, anchor, native_orientation, device_scale
+):
+    fake = FakeDatovizV04WithColorbar()
+    scale = _test_color_scale(colormap_id=ColorMapId.VIRIDIS)
+    canvas_size = CanvasSize.reference_px(320, 240).with_requested_device_scale(device_scale)
+    renderer = DatovizV04ProtocolRenderer(
+        dvz=fake, color_scales={scale.id: scale}, canvas_size=canvas_size
+    )
+    renderer.add_colorbar_guide(
+        ColorbarGuide(
+            id="guide:colorbar",
+            panel_id="panel:main",
+            color_scale_id=scale.id,
+            orientation=orientation,
+            placement=placement,
+            tick_labels=("0", "0.5", "1"),
+            ticks=(0.0, 0.5, 1.0),
+        )
+    )
+
+    call = _calls(fake, "colorbar")[0]
+    assert call[3] == native_orientation
+    assert call[4] == 0  # ATTACHED reserves layout instead of overlaying the plot
+    assert call[5] == anchor  # explicit placement side preserved
+    assert _calls(fake, "colorbar_set_orientation")[0][2] == native_orientation
+    assert _calls(fake, "colorbar_set_anchor")[0][2] == anchor
+    assert call[10:15] == (None, None, None, None, None)
+    assert call[15] == 0.0  # native computes the content-aware reserve each frame
+    assert call[16] == 0.0
+
+
+def test_colorbar_layout_detached_overlay_remains_available():
+    from gsp_datoviz.guides import _configure_colorbar_layout
+
+    fake = FakeDatovizV04WithColorbar()
+    scale = _test_color_scale(colormap_id=ColorMapId.VIRIDIS)
+    guide = ColorbarGuide(id="guide:colorbar", panel_id="panel:main", color_scale_id=scale.id)
+    desc = fake.dvz_colorbar_desc()
+
+    _configure_colorbar_layout(fake, desc, guide, 320, 240, canvas_px_scale=1.0, attached=False)
+
+    assert desc.placement_mode == 1
+    assert desc.placement.height_px == max(160.0, 240.0 * 0.62)
+    assert desc.placement.offset_x_px == -max(48.0, 320 * 0.060)
+
+
+def test_consumed_layout_colorbar_does_not_add_an_automatic_reserve():
+    fake = FakeDatovizV04WithColorbar()
+    scale = _test_color_scale(colormap_id=ColorMapId.VIRIDIS)
+    renderer = DatovizV04ProtocolRenderer(dvz=fake, color_scales={scale.id: scale})
+    # The layout is validated at renderer/session construction; this test isolates guide creation.
+    renderer.consumed_layout_snapshot = object()
+    renderer.add_colorbar_guide(
+        ColorbarGuide(id="guide:colorbar", panel_id="panel:main", color_scale_id=scale.id)
+    )
+    call = _calls(fake, "colorbar")[0]
+    assert call[4] == 1  # DETACHED: do not shrink the already authoritative plot rectangle
+    assert call[15] == 0.0
 
 
 def test_add_colorbar_guide_rejects_missing_explicit_tick_facade():

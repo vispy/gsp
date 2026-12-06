@@ -1232,6 +1232,7 @@ class DatovizV04ProtocolRenderer:
             self.resolved_canvas.host_logical_width,
             self.resolved_canvas.host_logical_height,
             canvas_px_scale=self._canvas_px_scale(),
+            attached=self.consumed_layout_snapshot is None,
         )
         if hasattr(desc, "anchor"):
             desc.anchor = _colorbar_anchor_value(self.dvz, guide.placement)
