@@ -1,5 +1,17 @@
 # Local bootstrap qualification
 
+## 2026-12-06 published RC3 wheel
+
+Fresh local GSP and VisPy2 distributions passed against the published PyPI Datoviz `0.4.0rc3` Linux x86_64 wheel, SHA256 `ee760631a8e8f4382c710fd4be62aa4655d275d6b5d9621ce288e24df41eef95`. This artifact differs from the December 4 candidate; earlier records remain unchanged.
+
+Installed-wheel suites passed **906 GSP and 316 VisPy2 tests, without skips**, including the six launch examples on both backends and Matplotlib vector output. The gallery validated sixteen 800×600 captures plus retained updates, bounded queries, mesh picking, scientific grids and automated native drag/wheel, mixed-panel routing, resize and teardown. All 83 Python/typing payload files matched their current source files byte-for-byte; product imports and the native library came from the wheel environment.
+
+Four source archives rebuilt successfully, all eight distributions passed Twine, and fresh producer-only, Matplotlib and combined installations passed. A separate install check resolved the runtime from PyPI with only local downstream wheels supplied. The GSP workspace lock now includes RC3 and passes `uv lock --check`; both strict documentation builds passed.
+
+The [published RC3 record](conformance/qualification/2026-12-06-published-rc3.json) binds exact source commits, artifact hashes, installed import paths and logs. Logs, wheels, capture manifests and scripts remain in the sibling `qualification/2026-12-06-published-rc3/` directory. Initial harness copies omitted documentation; corrected copies passed without product changes.
+
+This gate used Linux Mesa lavapipe under Xvfb. Physical-platform and human GUI acceptance, experimental 3D navigation review, engine final-profile work and final-artifact qualification remain open. GSP and VisPy2 remain unpublished; fully index-only downstream installation is still pending. No commit, push, tag or publication occurred.
+
 ## 2026-12-04 unattended review preparation
 
 GSP `5f4ad47d132f84177b7c4b070aec2767eaf109aa` adds a regression fix for callbacks queued before teardown: closed 2D and 3D navigation handlers return before touching native resources. The four added tests also cover rejected same-size structural updates and partial native upload failure without publishing a revision.

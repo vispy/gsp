@@ -35,7 +35,7 @@ configures an installed Vulkan SDK through the Datoviz source checkout's environ
 no Vulkan driver is explicitly selected. `GSP_DATOVIZ_SOURCE` selects that checkout, defaulting to
 `../datoviz`; explicit `VK_DRIVER_FILES` or `VK_ICD_FILENAMES` settings are preserved.
 
-The intended first alpha includes all three GSP packages and VisPy2, coordinated with final Datoviz v0.4. There is no repository-root umbrella distribution. `gsp-datoviz` declares `datoviz>=0.4.0rc3,<0.5`; candidate wheels can be installed together before the runtime is published. Source development requires explicit `GSP_DATOVIZ_SOURCE=/path/to/datoviz`. Ordinary imports use the installed runtime.
+The intended first alpha includes all three GSP packages and VisPy2, coordinated with final Datoviz v0.4. There is no repository-root umbrella distribution. `gsp-datoviz` declares `datoviz>=0.4.0rc3,<0.5`; local GSP wheels can be installed together with the published RC3 runtime from PyPI. Source development requires explicit `GSP_DATOVIZ_SOURCE=/path/to/datoviz`. Ordinary imports use the installed runtime.
 
 The source repository is [vispy/gsp](https://github.com/vispy/gsp). No public package release is
 configured during the bootstrap.
@@ -63,7 +63,7 @@ The next priorities are:
 
 1. Qualify exact candidate wheels and repeat affected checks after later engine changes.
 2. Complete manual paired-window review, especially live View3D, resize, guides and teardown.
-3. Validate ordinary dependency resolution once the compatible runtime is published, then accept the final coordinated artifacts.
+3. Repeat dependency resolution and exact-wheel qualification for the final coordinated artifacts.
 
 Native shared navigation, legends, other retained-update families and general command-server work are later scope.
 

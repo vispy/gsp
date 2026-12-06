@@ -1,0 +1,216 @@
+{
+  "date": "2026-12-06",
+  "scope": "Published Datoviz RC3 Linux x86_64 downstream qualification; no publication",
+  "status": "passed",
+  "source": {
+    "gsp": {
+      "commit": "ae3d28c17b5d4ea62779a9514da11051721f2c60",
+      "status": " M README.md\n M docs/release-readiness.md\n M uv.lock\n"
+    },
+    "vispy2": {
+      "commit": "562129bd13bd8f65de530795685bb258c16acd24",
+      "status": " M docs/installation.md\n M docs/release-readiness.md\n"
+    }
+  },
+  "runtime": {
+    "url": "https://files.pythonhosted.org/packages/96/97/f2aff781eeee04f557ed7d56a701298114fdef8cc6433b67de43911aafe4/datoviz-0.4.0rc3-py3-none-manylinux_2_34_x86_64.whl",
+    "sha256": "ee760631a8e8f4382c710fd4be62aa4655d275d6b5d9621ce288e24df41eef95",
+    "filename": "datoviz-0.4.0rc3-py3-none-manylinux_2_34_x86_64.whl",
+    "version": "0.4.0rc3",
+    "release_url": "https://github.com/datoviz/datoviz/releases/tag/v0.4.0rc3",
+    "release_target_commit": "8508abfe464e808cda7409b7ec27e82cb82eac8e",
+    "previous_candidate_sha256": "ad3edebca1961a2d5391fd69813ac1d24c78955600349c292433619e334da36c"
+  },
+  "environment": {
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39",
+    "python": "Python 3.13.3",
+    "uv": "uv 0.12.0 (x86_64-unknown-linux-gnu)",
+    "renderer": "Mesa lavapipe under Xvfb",
+    "source_bootstrap": "disabled: GSP_DATOVIZ_SOURCE=none",
+    "native_library_overrides": "PYTHONPATH, DATOVIZ_LIBRARY, DVZ_WHEEL_RUNTIME_DIRS, LD_LIBRARY_PATH cleared"
+  },
+  "checks": {
+    "gsp_installed_tests": {
+      "passed": 906,
+      "skipped": 0
+    },
+    "vispy2_installed_tests": {
+      "passed": 316,
+      "skipped": 0
+    },
+    "gallery_captures": 16,
+    "launch_examples": "six scenarios on both backends; Matplotlib SVG/PDF; explicit Datoviz vector rejection",
+    "native_checks": [
+      "capabilities",
+      "bounded queries",
+      "retained updates",
+      "single-mesh FACE picking",
+      "scientific grid",
+      "raw drag/wheel, mixed-panel isolation, hosted resize, bounded run and teardown"
+    ],
+    "distributions": "four sdists rebuilt; three isolated install combinations; license/dependency/import boundaries; both backend PNG smokes",
+    "metadata": "four wheels and four sdists passed Twine",
+    "index_installations": {
+      "producer": {
+        "status": "pass",
+        "requirement": "vispy2==0.2.0a1",
+        "resolver": "local downstream wheels; Datoviz resolved from PyPI, no runtime find-links"
+      },
+      "matplotlib": {
+        "status": "pass",
+        "requirement": "vispy2[matplotlib]==0.2.0a1",
+        "resolver": "local downstream wheels; Datoviz resolved from PyPI, no runtime find-links"
+      },
+      "both": {
+        "status": "pass",
+        "requirement": "vispy2[matplotlib,datoviz]==0.2.0a1",
+        "resolver": "local downstream wheels; Datoviz resolved from PyPI, no runtime find-links"
+      }
+    },
+    "lock": "uv lock and uv lock --check passed; datoviz==0.4.0rc3 from PyPI",
+    "documentation": "both strict MkDocs builds passed"
+  },
+  "payload_verification": {
+    "gsp_core": {
+      "source_payloads_identical": 31,
+      "wheel_sha256": "43187c83ed48f904fe6d872f55753597f237dd8f579837e960711d742f2d7854"
+    },
+    "gsp_matplotlib": {
+      "source_payloads_identical": 19,
+      "wheel_sha256": "3c719b337b902988d01858bba4cbc2fa0ab333fbfe1bb1ab3263298f56e82874"
+    },
+    "gsp_datoviz": {
+      "source_payloads_identical": 21,
+      "wheel_sha256": "90cd1ce80867c2e0203f44feb9ce55eb80fa2be54c5d07b6f973a4eaa66641ba"
+    },
+    "vispy2": {
+      "source_payloads_identical": 12,
+      "wheel_sha256": "e555f3a9901cd84d316eb91c6361c41b3749a0282e79653e3f7b322225e94556"
+    },
+    "installed_imports": {
+      "paths": {
+        "gsp": "/home/cyrille/GIT/Viz/qualification/2026-12-06-published-rc3/venv/lib/python3.13/site-packages/gsp/__init__.py",
+        "gsp_datoviz": "/home/cyrille/GIT/Viz/qualification/2026-12-06-published-rc3/venv/lib/python3.13/site-packages/gsp_datoviz/__init__.py",
+        "gsp_matplotlib": "/home/cyrille/GIT/Viz/qualification/2026-12-06-published-rc3/venv/lib/python3.13/site-packages/gsp_matplotlib/__init__.py",
+        "vispy2": "/home/cyrille/GIT/Viz/qualification/2026-12-06-published-rc3/venv/lib/python3.13/site-packages/vispy2/__init__.py",
+        "datoviz": "/home/cyrille/GIT/Viz/qualification/2026-12-06-published-rc3/venv/lib/python3.13/site-packages/datoviz/__init__.py",
+        "native_library": "/home/cyrille/GIT/Viz/qualification/2026-12-06-published-rc3/venv/lib/python3.13/site-packages/datoviz/libdatoviz.so"
+      },
+      "native_sha256": "a5545004267269792dc8e7b93e625556124c2443a5bbcba195291f65a71c85c5"
+    }
+  },
+  "artifacts": [
+    {
+      "path": "qualification/2026-12-06-published-rc3/wheels/.gitignore",
+      "sha256": "684888c0ebb17f374298b65ee2807526c066094c701bcc7ebbe1c1095f494fc1"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/wheels/gsp_core-0.2.0a1-py3-none-any.whl",
+      "sha256": "43187c83ed48f904fe6d872f55753597f237dd8f579837e960711d742f2d7854"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/wheels/gsp_core-0.2.0a1.tar.gz",
+      "sha256": "e46a92eca396e09235cb6f5bd3a33ab65fe42bb9b8d3c180a41341d753af5cac"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/wheels/gsp_datoviz-0.2.0a1-py3-none-any.whl",
+      "sha256": "90cd1ce80867c2e0203f44feb9ce55eb80fa2be54c5d07b6f973a4eaa66641ba"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/wheels/gsp_datoviz-0.2.0a1.tar.gz",
+      "sha256": "451b351c49126af1f53e57d5355c09d2077e4962e93e5b98b05773567d380553"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/wheels/gsp_matplotlib-0.2.0a1-py3-none-any.whl",
+      "sha256": "3c719b337b902988d01858bba4cbc2fa0ab333fbfe1bb1ab3263298f56e82874"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/wheels/gsp_matplotlib-0.2.0a1.tar.gz",
+      "sha256": "92f9434d47c24f98f1fe8d4ac592329987c39cc705af9ae5509dc51179e92ebf"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/wheels/vispy2-0.2.0a1-py3-none-any.whl",
+      "sha256": "e555f3a9901cd84d316eb91c6361c41b3749a0282e79653e3f7b322225e94556"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/wheels/vispy2-0.2.0a1.tar.gz",
+      "sha256": "6b81c8000eaa7146328e47cbb6e3ede3ddf9923499cd00485801cf34b3d05d00"
+    }
+  ],
+  "evidence": [
+    {
+      "path": "qualification/2026-12-06-published-rc3/results.json",
+      "sha256": "21d2ae0b6e834558df17ea7c5840ba254dbf1176f19b323d5d6d88ede954b446"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/payload-verification.json",
+      "sha256": "2d94fb3bbf4e1b67f6f3c75fef9173ad19ea64f0ff891daf9ba4b3d5b4f28d1d"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/gsp-installed-tests.log",
+      "sha256": "596e940b96c52d97adba4935c8e049f2840177d6bc6b87bb119127d4806afd6a"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/vispy2-installed-tests.log",
+      "sha256": "3be36c610c871f59079019ea3d4e44613f6a1fb4590abe1b695a47554cec78bf"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/gallery.log",
+      "sha256": "7035b5f5625516e92e25f2889fd29e371ed48c64dd91ac862f1b126ccef204e9"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/gallery/manifest.json",
+      "sha256": "dbe5fb7cce3331ac8acd7f62aca46d99910a8ce1c0b5d0a2674cecd1b567b1bf"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/distributions/results.json",
+      "sha256": "910213b9f4d3d09d355a247337cefbdc98700ca692d4b542fd15538fbc5756ac"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/index-installations.log",
+      "sha256": "00166be99a87fd951325cba72f068597a56f4e75b6fe698f281b5db97b10d17a"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/installation-results.json",
+      "sha256": "892a9dbfdaa011abcb40c8f6d0457b966744ab80748015085b98425e4a07ed0d"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/twine.log",
+      "sha256": "e92ad75443f1ff696e23b10ace25e0d6426f882107d06130eb8f7d5c5139ef09"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/gsp-docs.log",
+      "sha256": "05786decb78769812050c9f4af159c0e211f824bf498cdabfd453aa2a60eafe4"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/vispy2-docs.log",
+      "sha256": "653acc69ec88b85f6ce8ae4d714252c127c735a318b80088b2cc38137190cb03"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/run.py",
+      "sha256": "e9739d3d66573d71483dfe5bb091cc869a30d4f99cafcb284fe44cba22288b02"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/check_installations.py",
+      "sha256": "4787eef64e2f11c818501b05cc6296cee2c464c6f4eba7e1eb4ad4c51f5c5b3f"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/gsp-changes.patch",
+      "sha256": "1893918af4d94c11d19ad53a9c2eabd97abccb4bd0182e643d456d3a3efc653c"
+    },
+    {
+      "path": "qualification/2026-12-06-published-rc3/vispy2-changes.patch",
+      "sha256": "29efc63278c4ec6b067e45acf1abc8568c88850f6d915155ea5503c8bb1356cc"
+    }
+  ],
+  "harness_notes": "Initial copied-test runs omitted specification and review documents. Corrected copies passed; no product defect or code change was required. Gallery records dirty documentation/lock sources; separate byte comparisons prove all 83 Python/typing payload files match the built wheels.",
+  "exclusions": [
+    "physical GPU, macOS, Windows, HiDPI and human interaction acceptance",
+    "paired GUI review and native OS close acceptance",
+    "final Datoviz scientific 3D profile and panel titles",
+    "final-version artifact acceptance",
+    "fully index-only downstream installation: GSP/VisPy2 are unpublished",
+    "push, tag, upload, hosted workflow dispatch or publication"
+  ],
+  "source_state_note": "Tested product code is unchanged from the listed HEAD commits. Final changes are the GSP lockfile, documentation and this new evidence record; final documentation was checked after editing."
+}
