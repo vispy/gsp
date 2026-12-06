@@ -349,7 +349,9 @@ DVZ_TEXT_RENDERER_MSDF_ATLAS = 3
 DEFAULT_BACKGROUND_RGBA8 = (255, 255, 255, 255)
 
 
-DATOVIZ_REVIEW_PLOT_MARGINS = (0.0, 0.0, 0.0, 0.08)
+# DATA visuals and axes share the native plot rectangle as their geometry authority.
+# Axis-only margins would move ticks without moving the canonical View2D data.
+DATOVIZ_REVIEW_PLOT_MARGINS = (0.0, 0.0, 0.0, 0.0)
 
 
 DatovizColorPipeline = Literal["linear_srgb", "legacy_srgb_blend"]

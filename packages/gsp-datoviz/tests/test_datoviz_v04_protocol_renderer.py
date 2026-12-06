@@ -6796,7 +6796,7 @@ def test_configure_view2d_axes_uses_verified_datoviz_v04dev_symbols():
             7.0,
             15.0,
             17.0,
-            0.08,
+            0.0,
             (32, 32, 32, 255),
             (32, 32, 32, 255),
             (150, 150, 150, 190),
@@ -6810,7 +6810,7 @@ def test_configure_view2d_axes_uses_verified_datoviz_v04dev_symbols():
             7.0,
             15.0,
             17.0,
-            0.08,
+            0.0,
             (32, 32, 32, 255),
             (32, 32, 32, 255),
             (150, 150, 150, 190),
@@ -6818,8 +6818,8 @@ def test_configure_view2d_axes_uses_verified_datoviz_v04dev_symbols():
         ),
     ]
     assert _calls(fake, "set_plot_margins") == [
-        ("set_plot_margins", "axis:0", 0.0, 0.0, 0.0, 0.08),
-        ("set_plot_margins", "axis:1", 0.0, 0.0, 0.0, 0.08),
+        ("set_plot_margins", "axis:0", 0.0, 0.0, 0.0, 0.0),
+        ("set_plot_margins", "axis:1", 0.0, 0.0, 0.0, 0.0),
     ]
     assert _calls(fake, "clear_ticks") == [
         ("clear_ticks", "axis:0"),
