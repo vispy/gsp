@@ -641,7 +641,42 @@ def _place_consumed_title_artists(
     )
 
 
+def _apply_plot_clip(axes: matplotlib.axes.Axes, rendered: object) -> None:
+    """Apply the supported attachment clip scope only to visual-owned artists.
+
+    Use the live axes patch, so navigation, layout and export retain the plot
+    boundary. Guides are rendered separately and must keep their outside lanes.
+    SphereReferenceCollection already clips its owned raster stamps to this patch.
+    """
+    artists = rendered if isinstance(rendered, tuple) else (rendered,)
+    for artist in artists:
+        if isinstance(artist, matplotlib.artist.Artist):
+            artist.set_clip_on(True)
+            artist.set_clip_path(axes.patch)
+
+
 def _render_protocol_visual(
+    axes: matplotlib.axes.Axes,
+    visual: ProtocolVisual,
+    *,
+    view: View2D | None = None,
+    color_scales: Mapping[str, ColorScale] | None = None,
+    transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
+    view3d: View3D | None = None,
+) -> object:
+    rendered = _create_protocol_visual(
+        axes,
+        visual,
+        view=view,
+        color_scales=color_scales,
+        transform_resources=transform_resources,
+        view3d=view3d,
+    )
+    _apply_plot_clip(axes, rendered)
+    return rendered
+
+
+def _create_protocol_visual(
     axes: matplotlib.axes.Axes,
     visual: ProtocolVisual,
     *,
@@ -1687,6 +1722,7 @@ def render_text_visual(
         artist.set_gid(visual.id)
         artist.set_url(f"{visual.id}#{index}")
         artists.append(artist)
+    _apply_plot_clip(axes, tuple(artists))
     return tuple(artists)
 
 
