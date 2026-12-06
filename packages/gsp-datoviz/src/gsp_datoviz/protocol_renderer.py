@@ -479,6 +479,7 @@ from .guides import (
     _configure_colorbar_format as _configure_colorbar_format,
 )
 from .guides import (
+    _colorbar_axis_clearance_px as _colorbar_axis_clearance_px,
     _configure_colorbar_layout as _configure_colorbar_layout,
 )
 from .guides import (
@@ -1234,6 +1235,9 @@ class DatovizV04ProtocolRenderer:
             canvas_px_scale=self._canvas_px_scale(),
             attached=self.consumed_layout_snapshot is None,
         )
+        if self.consumed_layout_snapshot is None and hasattr(desc, "plot_gap_px"):
+            clearance = _colorbar_axis_clearance_px(guide, self.view2d_axis_state, self.view)
+            desc.plot_gap_px = max(float(desc.plot_gap_px), clearance * self._canvas_px_scale())
         if hasattr(desc, "anchor"):
             desc.anchor = _colorbar_anchor_value(self.dvz, guide.placement)
         if hasattr(desc, "title"):

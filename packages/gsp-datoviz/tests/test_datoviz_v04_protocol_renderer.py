@@ -1533,6 +1533,7 @@ class FakeDatovizV04WithColorbar(FakeDatovizV04):
             self.title = None
             self.reserve_px = 0.0
             self.edge_offset_px = 0.0
+            self.plot_gap_px = 12.0
             self.ramp_width_px = None
             self.tick_length_px = None
             self.label_gap_px = None
@@ -7742,3 +7743,34 @@ def test_datoviz_primitive_enforces_3d_view_space_and_transform_gates() -> None:
                 transform=VisualTransformBinding.inline_affine(np.eye(3, dtype=np.float64)),
             )
         )
+
+
+@pytest.mark.parametrize(
+    "placement, expected",
+    [
+        (ColorbarPlacement.LEFT, 70.0),
+        (ColorbarPlacement.RIGHT, 0.0),
+        (ColorbarPlacement.BOTTOM, 61.0),
+        (ColorbarPlacement.TOP, 0.0),
+    ],
+)
+def test_attached_colorbar_clears_same_edge_axis_labels(placement, expected):
+    from types import SimpleNamespace
+    from gsp_datoviz.guides import _colorbar_axis_clearance_px
+
+    orientation = (
+        ColorbarOrientation.HORIZONTAL
+        if placement in (ColorbarPlacement.TOP, ColorbarPlacement.BOTTOM)
+        else ColorbarOrientation.VERTICAL
+    )
+    guide = ColorbarGuide(
+        id="guide:colorbar",
+        panel_id="panel:main",
+        color_scale_id="scale:main",
+        placement=placement,
+        orientation=orientation,
+    )
+    axis = SimpleNamespace(x_label="x", y_label="value", y_tick_labels=None)
+    view = SimpleNamespace(y_range=(-2, 2))
+    assert _colorbar_axis_clearance_px(guide, axis, view) == expected
+    assert _colorbar_axis_clearance_px(guide, None, view) == 0.0

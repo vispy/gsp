@@ -158,6 +158,23 @@ def _colorbar_anchor_value(dvz: Any, placement: ColorbarPlacement | None) -> int
     raise DatovizV04Unsupported(f"unsupported Datoviz colorbar placement: {placement.value}")
 
 
+def _colorbar_axis_clearance_px(guide: ColorbarGuide, axis_state: Any, view: Any) -> float:
+    """Leave room for native bottom/left axis adornments between plot and ramp.
+
+    Use the same review font/tick sizes as the axis style above. Explicit tick labels
+    determine the left lane; automatic ranges get a conservative formatted-width estimate.
+    """
+    if axis_state is None:
+        return 0.0
+    if guide.placement is ColorbarPlacement.BOTTOM:
+        return 7.0 + 5.0 + 15.0 + 8.0 + (9.0 + 17.0 if axis_state.x_label else 0.0)
+    if guide.placement is ColorbarPlacement.LEFT:
+        labels = axis_state.y_tick_labels or tuple(f"{value:.3g}" for value in view.y_range)
+        text_width = max(24.0, max((len(label) for label in labels), default=0) * 9.0)
+        return 7.0 + 5.0 + text_width + 8.0 + (9.0 + 17.0 if axis_state.y_label else 0.0)
+    return 0.0
+
+
 def _configure_colorbar_layout(
     dvz: Any,
     desc: Any,
