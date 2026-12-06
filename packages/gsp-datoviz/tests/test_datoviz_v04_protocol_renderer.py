@@ -7774,3 +7774,24 @@ def test_attached_colorbar_clears_same_edge_axis_labels(placement, expected):
     view = SimpleNamespace(y_range=(-2, 2))
     assert _colorbar_axis_clearance_px(guide, axis, view) == expected
     assert _colorbar_axis_clearance_px(guide, None, view) == 0.0
+
+
+def test_live_view3d_up_drag_grabs_object_and_rotates_camera_up_vector(monkeypatch):
+    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
+    fake = FakeDatovizV04WithInteractiveRetainedView3D()
+    view = _canonical_view3d_for_datoviz_query()
+    renderer = DatovizV04ProtocolRenderer(dvz=fake, view3d=view)
+    renderer.enable_gsp_view3d_navigation()
+    _emit_fake_datoviz_pointer(
+        fake,
+        fake.DvzPointerEventType.DVZ_POINTER_EVENT_PRESS,
+        400,
+        300,
+        button=fake.DvzPointerButton.DVZ_POINTER_BUTTON_LEFT,
+    )
+    # Native y is down: a drag upward must move the near side of the object upward.
+    _emit_fake_datoviz_pointer(fake, fake.DvzPointerEventType.DVZ_POINTER_EVENT_DRAG, 400, 240)
+    assert renderer.view3d.camera.eye[1] < view.camera.eye[1]
+    assert renderer.view3d.camera.up != view.camera.up
+    assert renderer.view3d.camera.basis().true_up[1] > 0
+    renderer.close()

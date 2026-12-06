@@ -6,7 +6,6 @@ import math
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-import numpy as np
 from gsp.protocol import (
     LogicalPixelRect,
     NavigationDiagnosticCode,
@@ -32,6 +31,8 @@ from gsp.protocol.view3d import (
     Orbit3DPayload,
     Pan3DPayload,
     ResetView3DPayload,
+    SetCamera3DPayload,
+    trackball_camera3d,
     View3DNavigationAction,
     View3DNavigationActionKind,
     Zoom3DPayload,
@@ -500,8 +501,8 @@ class _DatovizLiveView3DNavigation:
             return
         if self._drag_mode == "orbit":
             self._apply_payload(
-                View3DNavigationActionKind.ORBIT,
-                self._orbit_payload_from_pixels(dx_px, dy_px),
+                View3DNavigationActionKind.SET_CAMERA,
+                self._trackball_payload((last_x, last_y), (event.x_px, event.y_px)),
             )
         else:
             self._apply_payload(
@@ -512,7 +513,11 @@ class _DatovizLiveView3DNavigation:
     def _apply_payload(
         self,
         kind: View3DNavigationActionKind,
-        payload: Orbit3DPayload | Pan3DPayload | Zoom3DPayload | ResetView3DPayload,
+        payload: Orbit3DPayload
+        | Pan3DPayload
+        | Zoom3DPayload
+        | ResetView3DPayload
+        | SetCamera3DPayload,
     ) -> None:
         snapshot = resolve_view3d_projection_snapshot(
             self.view3d,
@@ -535,12 +540,21 @@ class _DatovizLiveView3DNavigation:
         self.view3d = result.view
         self._request_frame()
 
-    def _orbit_payload_from_pixels(self, dx_px: float, dy_px: float) -> Orbit3DPayload:
+    def _trackball_payload(
+        self, start: tuple[float, float], end: tuple[float, float]
+    ) -> SetCamera3DPayload:
         rect = self.panel_rect
-        return Orbit3DPayload(
-            delta_yaw_radians=-dx_px / rect.width * np.pi,
-            delta_pitch_radians=-dy_px / rect.height * np.pi,
+        consumed = getattr(self.renderer, "consumed_layout_snapshot", None)
+        top_left = (
+            consumed is not None and consumed.render_target.pixel_origin is PixelOrigin.TOP_LEFT
         )
+
+        def ndc(point: tuple[float, float]) -> tuple[float, float]:
+            x = 2.0 * (point[0] - rect.x) / rect.width - 1.0
+            y = 2.0 * (point[1] - rect.y) / rect.height - 1.0
+            return x, -y if top_left else y
+
+        return SetCamera3DPayload(trackball_camera3d(self.view3d.camera, ndc(start), ndc(end)))
 
     def _pan_payload_from_pixels(self, dx_px: float, dy_px: float) -> Pan3DPayload:
         rect = self.panel_rect

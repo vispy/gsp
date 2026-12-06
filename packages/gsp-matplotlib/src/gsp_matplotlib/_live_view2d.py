@@ -9,6 +9,7 @@ from gsp import Scene
 from gsp.protocol import View2D
 
 from .layout import resolve_matplotlib_layout_snapshot
+from .guides import render_axis_guides
 from .protocol_renderer import MatplotlibProtocolRenderResult
 from ._panel_state import _replace_resolved_panel, _set_panel_view_snapshot_id
 
@@ -34,10 +35,22 @@ class _MatplotlibLiveView2DBinding:
             result.view_snapshot_id_for_panel(view.panel_id) or "view-snapshot:matplotlib-live-1"
         )
         self._applying_canonical_view = False
+        self.home = view
+        self.layout_stale = False
+        self._drag: tuple[float, float] | None = None
+        self._canvas_size = tuple(result.figure.canvas.get_width_height())
         self._closed = False
         self._callback_ids = (
             axes.callbacks.connect("xlim_changed", self._on_native_limits),
             axes.callbacks.connect("ylim_changed", self._on_native_limits),
+        )
+        self._canvas_callbacks = (
+            result.figure.canvas.mpl_connect("button_press_event", self._press),
+            result.figure.canvas.mpl_connect("button_release_event", self._release),
+            result.figure.canvas.mpl_connect("motion_notify_event", self._move),
+            result.figure.canvas.mpl_connect("scroll_event", self._scroll),
+            result.figure.canvas.mpl_connect("resize_event", self._resize),
+            result.figure.canvas.mpl_connect("close_event", self._close_event),
         )
         _set_panel_view_snapshot_id(result, view.panel_id, self.view_snapshot_id)
 
@@ -64,7 +77,77 @@ class _MatplotlibLiveView2DBinding:
             return
         for callback_id in self._callback_ids:
             self.axes.callbacks.disconnect(callback_id)
+        for callback_id in self._canvas_callbacks:
+            self.result.figure.canvas.mpl_disconnect(callback_id)
+        self._drag = None
         self._closed = True
+
+    def _active(self) -> bool:
+        toolbar = getattr(self.result.figure.canvas, "toolbar", None)
+        return (
+            not self._closed
+            and not self.layout_stale
+            and not getattr(toolbar, "mode", "")
+            and self.axes.bbox.width > 0
+            and self.axes.bbox.height > 0
+        )
+
+    def _press(self, event: Any) -> None:
+        if not self._active() or event.inaxes is not self.axes or event.button != 1:
+            return
+        if event.dblclick:
+            self._drag = None
+            self.apply_canonical_view(self.home)
+            self.result.figure.canvas.draw_idle()
+        else:
+            self._drag = (event.x, event.y)
+
+    def _release(self, event: Any) -> None:
+        self._drag = None
+
+    def _move(self, event: Any) -> None:
+        if self._drag is None:
+            return
+        if not self._active():
+            self._drag = None
+            return
+        x, y = self._drag
+        self._drag = (event.x, event.y)
+        x0, x1 = self.view.x_range
+        y0, y1 = self.view.y_range
+        dx = (event.x - x) / self.axes.bbox.width * (x1 - x0)
+        dy = (event.y - y) / self.axes.bbox.height * (y1 - y0)
+        self.apply_canonical_view(
+            replace(self.view, x_range=(x0 - dx, x1 - dx), y_range=(y0 - dy, y1 - dy))
+        )
+        self.result.figure.canvas.draw_idle()
+
+    def _scroll(self, event: Any) -> None:
+        if not self._active() or event.inaxes is not self.axes or not event.step:
+            return
+        factor = 1.1 ** max(-20, min(20, event.step))
+        x0, x1 = self.view.x_range
+        y0, y1 = self.view.y_range
+        x = x0 + (event.x - self.axes.bbox.x0) / self.axes.bbox.width * (x1 - x0)
+        y = y0 + (event.y - self.axes.bbox.y0) / self.axes.bbox.height * (y1 - y0)
+        self.apply_canonical_view(
+            replace(
+                self.view,
+                x_range=(x + (x0 - x) / factor, x + (x1 - x) / factor),
+                y_range=(y + (y0 - y) / factor, y + (y1 - y) / factor),
+            )
+        )
+        self.result.figure.canvas.draw_idle()
+
+    def _resize(self, event: Any) -> None:
+        size = tuple(self.result.figure.canvas.get_width_height())
+        if size != self._canvas_size and self.result.layout_was_consumed:
+            self.layout_stale = True
+            self._drag = None
+        self._canvas_size = size
+
+    def _close_event(self, event: Any) -> None:
+        self.close()
 
     def _on_native_limits(self, _axes: Any) -> None:
         if self._closed or self._applying_canonical_view:
@@ -85,6 +168,15 @@ class _MatplotlibLiveView2DBinding:
             return
         self.revision_index += 1
         self.view = view
+        self._applying_canonical_view = True
+        try:
+            render_axis_guides(
+                self.axes,
+                view,
+                tuple(guide for guide in self.scene.axis_guides if guide.view_id == view.id),
+            )
+        finally:
+            self._applying_canonical_view = False
         self.view2d_revision = f"view-rev:matplotlib-live-{self.revision_index}"
         self.view_snapshot_id = f"view-snapshot:matplotlib-live-{self.revision_index}"
         if not self.result.layout_was_consumed:

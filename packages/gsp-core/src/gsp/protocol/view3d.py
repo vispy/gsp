@@ -635,6 +635,49 @@ def resolve_view3d_projection_snapshot(
     )
 
 
+def trackball_camera3d(camera: Camera3D, start: Float2, end: Float2) -> Camera3D:
+    """Grab a virtual unit sphere in plot NDC, with y increasing upward.
+
+    Rotate the camera inversely to the object-space grab, including its up vector,
+    so free rotation remains continuous through poles and rolled camera poses.
+    """
+
+    def sphere(point: Float2) -> Float3:
+        x, y = point
+        if not math.isfinite(x) or not math.isfinite(y):
+            raise ValueError("trackball coordinates must be finite")
+        radius = math.hypot(x, y)
+        if radius > 1.0:
+            return (x / radius, y / radius, 0.0)
+        return (x, y, math.sqrt(max(0.0, 1.0 - radius * radius)))
+
+    before, after = sphere(start), sphere(end)
+    axis = _cross3(before, after)
+    sine = _norm3(axis)
+    cosine = max(-1.0, min(1.0, _dot3(before, after)))
+    if sine <= CAMERA3D_EPSILON:
+        if cosine >= 0.0:
+            return camera
+        # Antipodal points admit many rotations; choose a deterministic perpendicular.
+        basis_axis: Float3 = min(
+            ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+            key=lambda candidate: abs(_dot3(before, candidate)),
+        )
+        axis = _cross3(before, basis_axis)
+    basis = camera.basis()
+    world_axis = _add3(
+        _add3(_scale3(basis.right, axis[0]), _scale3(basis.true_up, axis[1])),
+        _scale3(basis.forward, -axis[2]),
+    )
+    angle = -math.atan2(sine, cosine)
+    offset = _rotate3(_sub3(camera.eye, camera.target), world_axis, angle)
+    return Camera3D(
+        eye=_add3(camera.target, offset),
+        target=camera.target,
+        up=_rotate3(basis.true_up, world_axis, angle),
+    )
+
+
 def orbit_view3d(view: View3D, payload: Orbit3DPayload) -> View3D:
     """Return the View3D produced by an S037 orbit payload."""
     if not isinstance(view, View3D):

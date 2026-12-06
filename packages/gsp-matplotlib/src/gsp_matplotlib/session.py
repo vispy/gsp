@@ -29,6 +29,7 @@ from gsp.protocol import (
 )
 
 from ._live_view2d import _MatplotlibLiveView2DBinding
+from ._live_view3d import _MatplotlibLiveView3DBinding
 from ._point_update import update_point_collection
 from ._native_point_query import native_point_query
 from ._panel_state import (
@@ -71,11 +72,21 @@ class MatplotlibSession:
         self._latest_scene_id: str | None = None
         self._scene_revisions: dict[str, int] = {}
         self._view2d_bindings: dict[Any, _MatplotlibLiveView2DBinding] = {}
+        self._view3d_bindings: dict[Any, _MatplotlibLiveView3DBinding] = {}
         self._closed = False
 
     @property
     def diagnostics(self) -> tuple[str, ...]:
-        return tuple(self._diagnostics)
+        stale = any(binding.layout_stale for binding in self._view2d_bindings.values()) or any(
+            binding.layout_stale for binding in self._view3d_bindings.values()
+        )
+        return tuple(self._diagnostics) + (
+            (
+                "consumed_layout_stale_after_resize: rerender with a new layout before navigation or queries",
+            )
+            if stale
+            else ()
+        )
 
     def _require_open(self) -> None:
         if self._closed:
@@ -109,6 +120,7 @@ class MatplotlibSession:
 
         figure = plt.figure()
         bindings: dict[Any, _MatplotlibLiveView2DBinding] = {}
+        bindings3d: dict[Any, _MatplotlibLiveView3DBinding] = {}
         try:
             for panel in scene.panels:
                 active_view = scene.primary_view_for_panel(panel.id)
@@ -153,12 +165,22 @@ class MatplotlibSession:
                     view=view2d,
                     axes=axes,
                 )
+            for view3d in scene.views3d:
+                axes = result.axes_for_panel(view3d.panel_id)
+                bindings3d[axes] = _MatplotlibLiveView3DBinding(
+                    result=result,
+                    scene=scene,
+                    view=view3d,
+                    axes=axes,
+                )
             if target is not None:
                 savefig_kwargs.setdefault("dpi", result.figure.dpi)
                 result.figure.savefig(target, **savefig_kwargs)
         except BaseException:
             for binding in bindings.values():
                 binding.close()
+            for binding3d in bindings3d.values():
+                binding3d.close()
             plt.close(figure)
             raise
         self._results.append(result)
@@ -166,6 +188,7 @@ class MatplotlibSession:
         self._scene_revisions[scene.id] = self._scene_revisions.get(scene.id, -1) + 1
         self._latest_scene_id = scene.id
         self._view2d_bindings.update(bindings)
+        self._view3d_bindings.update(bindings3d)
         return result
 
     def scene_revision(self, scene_id: str | None = None) -> int:
@@ -242,6 +265,16 @@ class MatplotlibSession:
         panel_bounds = _matplotlib_panel_bounds(result, request.panel_id)
         active_view = scene.primary_view_for_panel(request.panel_id)
         binding = self._view2d_bindings.get(result.axes_for_panel(request.panel_id))
+        binding3d = self._view3d_bindings.get(result.axes_for_panel(request.panel_id))
+        if (binding is not None and binding.layout_stale) or (
+            binding3d is not None and binding3d.layout_stale
+        ):
+            return unsupported_query_result(
+                request,
+                "consumed_layout_stale_after_resize: rerender with a new layout before navigation or queries",
+            )
+        if binding3d is not None:
+            active_view = binding3d.view
         if binding is not None:
             active_view = binding.view
 
@@ -371,6 +404,8 @@ class MatplotlibSession:
 
         for binding in self._view2d_bindings.values():
             binding.close()
+        for binding3d in self._view3d_bindings.values():
+            binding3d.close()
         for result in self._results:
             plt.close(result.figure)
         self._closed = True
