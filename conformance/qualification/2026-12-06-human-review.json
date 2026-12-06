@@ -1,0 +1,339 @@
+{
+  "schema": "gsp-vispy2.human-review.v1",
+  "date": "2026-12-06",
+  "review_complete": true,
+  "release_accepted": false,
+  "candidate": {
+    "fingerprint": "c39e499277d40782db132a4a5511121c14468e3ccac2e672c8004fb82d5f932d",
+    "gsp_revision": "a9a19f83cba85db6b7ff7f18f8c2ddfe503b2688",
+    "vispy2_revision": "baa27283c2c1f03f914c761ed07a04cc5c0a5deb",
+    "runtime_version": "0.4.0rc3",
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.39",
+    "native_sha256": "a5545004267269792dc8e7b93e625556124c2443a5bbcba195291f65a71c85c5"
+  },
+  "summary": {
+    "issue": 13,
+    "accept": 10
+  },
+  "maintainer_reporting_convention": "Maintainer reports only issues; the unmentioned remainder of each reviewed case is considered fine. Issue cases are not accepted as a whole.",
+  "cases": [
+    {
+      "id": "measurements",
+      "title": "Measured signal",
+      "verdict": "issue",
+      "stale": false,
+      "note": "Important startup-performance issue — Datoviz window is blank for approximately one second before its first useful frame.\n\nMaintainer observation: Measured signal works with both Matplotlib and Datoviz, but the Datoviz window appears before its content. Startup time is critical to the intended fast GSP/VisPy2 experience; this is an important finding, not a cosmetic detail.\n\nReproduced with the installed published Datoviz 0.4.0rc3 wheel on this Linux desktop:\n- Native window creation: approximately 14–15 ms.\n- First native render: approximately 0.85–1.0 s.\n- Subsequent native frames: approximately 2–4 ms.\n- Reproduced in a second fresh app/session within the same Python process.\n- Removing axes and/or the explicit text annotation did not remove the delay.\n- No deliberate one-second delay exists in the review launcher; time is spent inside the first native dvz_app_run call. The exact native cause remains unconfirmed.\n\nPriority: high. Investigate native first-frame initialization and presentation, and measure both launch-to-content and window-to-content. Agree a startup-time budget and verify cold and repeated launches after the fix. Continue the remaining review now; release disposition is still to be decided.\n\nEvidence: qualification/2026-12-06-published-rc3/startup-desktop.log and startup-components.log; diagnostic scripts probe_startup.py and probe_startup_components.py. Product code is unchanged.\n\nMaintainer clarification: review comments report issues only; visual output and interaction otherwise work. The high-priority Datoviz first-frame startup delay remains unresolved.",
+      "case_fingerprint": "c200a0c731dd6955add673cec04ce33662ef84b68153829f88965e18fa0cf731"
+    },
+    {
+      "id": "distribution",
+      "title": "Distribution and uncertainty",
+      "verdict": "issue",
+      "stale": false,
+      "note": "Rendering artifact reported by maintainer and visually confirmed in the current Matplotlib capture: thin pale/white vertical and diagonal seams appear inside the filled histogram bars and uncertainty band. They are absent from the corresponding Datoviz capture. These lines are not part of the scientific data.\n\nLikely source: internal triangle boundaries in Matplotlib primitive lowering; its PolyCollection disables explicit edges but does not disable polygon antialiasing. Exact cause and fix still need validation. Record as a visual correctness/polish issue for the Matplotlib adapter; continue the remaining review before fixing.\n\nEvidence: qualification/2026-12-06-published-rc3/review-media/bundles/4c66eeda8ea0/distribution/matplotlib/image.png, with the Datoviz image in the adjacent backend directory. Product code is unchanged.\n\nMaintainer clarification: review comments report issues only; the remainder of this reviewed case is considered fine. Thin white seams remain unresolved.",
+      "case_fingerprint": "ec23d004a5a71c052b84a88b48c8bbc1b272a4bd27b74db389d09f798371e377"
+    },
+    {
+      "id": "scalar-image",
+      "title": "Scalar image and colorbar",
+      "verdict": "issue",
+      "stale": false,
+      "note": "Maintainer-reported layout defects, confirmed by AI inspection of both current 800×600 captures:\n- Matplotlib: the rightmost vertical colorbar label \"signal\" is clipped by the figure edge; the right margin/spacing does not reserve the full label and ticks.\n- Datoviz: the colorbar is overlaid on the scalar image's DATA plot rectangle rather than occupying a separate reserved area to the right of that plot. Its label is also squeezed against the outer edge.\nRequired result: keep the complete colorbar, ticks and label inside the figure bounds, outside the DATA plot, with adequate separation and no overlap. Do not treat this as an acceptable raster/font difference.\nThe maintainer reports only issues; the rest of this reviewed case is considered fine. AI visual/layout checking of the complete review bundle is now in progress; human release acceptance remains separate.",
+      "case_fingerprint": "b716f5ae3bd15841b86930a00c86884fd2497a4dacea912233cb4a739cdc072f"
+    },
+    {
+      "id": "linked-grid",
+      "title": "Mixed scientific figure",
+      "verdict": "issue",
+      "stale": false,
+      "note": "Maintainer-reported artifact, confirmed by AI inspection: thin white diagonal seams inside the Matplotlib histogram/bar panel of Mixed scientific figure. This is the same defect family already recorded for Distribution and uncertainty, not a separate root-cause claim. The matching Datoviz panel does not show these seams. The rest of this reviewed case is considered fine under the maintainer's issues-only reporting convention.",
+      "case_fingerprint": "b5149f8ddb4474da1e4c55617f01a2c612e93e74368a1dbd8d4849c705405293"
+    },
+    {
+      "id": "geometry3d",
+      "title": "Mesh, spheres and vectors",
+      "verdict": "issue",
+      "stale": false,
+      "note": "Maintainer review: Mesh, spheres and vectors has the following unresolved interaction/presentation issues. The maintainer reports issues only; the remainder of this reviewed case is considered fine.\n\n1. Matplotlib lacks the expected direct mouse interaction. The same concern applies to other reviewed examples. Current implementation renders 3D to projected 2D artists with no live View3D controller; 2D relies on the native Matplotlib toolbar to change axes limits rather than Datoviz-style direct drag/wheel. Documented behavior explains the observation, but does not constitute maintainer acceptance. Decide the desired common interaction experience and expose it clearly.\n2. Matplotlib spheres are flat/unlit circles, whereas Datoviz spheres are shaded. This is the documented reference adaptation; this example does not explicitly request the shared flat-Lambert mesh material. Maintainer flags the lighting mismatch as a product issue. Do not equate this example with evidence that Matplotlib has no lighting support at all.\n3. Datoviz's active GSP controller changes camera yaw/pitch around a target with a fixed up vector; it is not the native Datoviz arcball or an object-transform controller. The maintainer expects an arcball/object-manipulation feel. Record this as an interaction-design gap.\n4. Initial Datoviz view looks backlit: visible sphere fronts are very dark and the light appears opposite the camera. Investigate initial camera/light alignment and default illumination. The claim that the camera is literally behind the scene is not yet established; the example specifies eye=(3.5,-7.0,3.2) before camera fitting.\n5. Vertical drag feels reversed: dragging upward moves the camera up while the objects appear to move down. The current controller maps pointer deltas to orbit yaw/pitch. Confirm and correct the intended grab/object-following convention, including pixel-origin handling, with real mouse acceptance before closing this finding.\n\nThese are maintainer findings collected for later fixes, not newly accepted limitations. Product code is unchanged.",
+      "case_fingerprint": "01bd00c8b038d0221490147560079339a3b727ed283e1568667048c98009bad2"
+    },
+    {
+      "id": "retained-points",
+      "title": "Update an existing point dataset",
+      "verdict": "accept",
+      "stale": false,
+      "note": "",
+      "case_fingerprint": "d951b6ae4d1a4bb34570808db32682b6d1c22d3d5d6f118babef29e95d75cc6a"
+    },
+    {
+      "id": "points-markers",
+      "title": "Point and marker styles",
+      "verdict": "issue",
+      "stale": false,
+      "note": "ok but the gsp cross has a width wheras the matplotlib cross is all thin... ",
+      "case_fingerprint": "fd1317b8ab5b65994a3a8206a3dfb9ab3bfc401029949b70f10143fa3c33f9cf"
+    },
+    {
+      "id": "strokes",
+      "title": "Lines, caps and joins",
+      "verdict": "accept",
+      "stale": false,
+      "note": "",
+      "case_fingerprint": "a20e4885060e48513019ae2f19038aed3e1e529e02603f8d509ad005a1bd66b7"
+    },
+    {
+      "id": "primitives-pixels",
+      "title": "Pixels and primitives",
+      "verdict": "accept",
+      "stale": false,
+      "note": "",
+      "case_fingerprint": "b3e2f3afa5404b221f9f77910a5c80154c6d0e32e3db432989530dcdb8d78ae9"
+    },
+    {
+      "id": "textures",
+      "title": "Texture placement",
+      "verdict": "issue",
+      "stale": false,
+      "note": "AI visual preflight observation: the Matplotlib source-image reference and Datoviz mesh texture display opposite vertical color orientation. Image-origin and mesh-UV conventions differ; align or explicitly explain the reference before treating this comparison as orientation acceptance. This is not a confirmed engine bug or a maintainer verdict.",
+      "case_fingerprint": "785344107d28e1c08c2f5023ae0e0c6c7c9e4b22285c9a3a8830fced696d2771"
+    },
+    {
+      "id": "transforms",
+      "title": "Data and screen transforms",
+      "verdict": "accept",
+      "stale": false,
+      "note": "",
+      "case_fingerprint": "f9cc0d58827ef57ecf4f567b9fa2d266f4926e72eefb9fe840e74da405c2cf7e"
+    },
+    {
+      "id": "scientific-grid",
+      "title": "Scientific plotting grid",
+      "verdict": "issue",
+      "stale": false,
+      "note": "AI visual/layout preflight: confirmed Matplotlib white triangle seams in bars and histogram, a clipped top-left y-axis label and bottom-row x-axis labels at/beyond the image edge. At narrow dashboard width, the long automated-evidence diagnostic also clips inside its card. These are AI findings, not a maintainer verdict; this case remains pending for human review.\n\nhuman review: the subplot titles are visible in matplotlib but NOT in datoviz. also in matplotlib the \"value\" of the top left subplot is a bit clipped, and the x axis title (x, x) of the bottom subplots is also invisible in the matplotlib version, but it is fine in the datoviz version",
+      "case_fingerprint": "6b90a55b37bf0226065e44b401aa9dcc298f7de96b7e74936c52d50257eb4ff5"
+    },
+    {
+      "id": "flat-lambert",
+      "title": "Flat mesh lighting",
+      "verdict": "issue",
+      "stale": false,
+      "note": "interactivity does not work in both versions. also there is a black wide border in datoviz that is absent in matplotlib",
+      "case_fingerprint": "296a290485979f5236c93f17ba88e7e624647dd955b8b6d8b58f5e102bd5730a"
+    },
+    {
+      "id": "orthographic",
+      "title": "Orthographic 3D",
+      "verdict": "issue",
+      "stale": false,
+      "note": "same problem with the thick black border in datoviz",
+      "case_fingerprint": "ec4e0472b6c203d25de4ec70148b8fbf9edb1f7bbcc123d05f0174504b96e767"
+    },
+    {
+      "id": "mesh-pick",
+      "title": "Bounded mesh-face picking",
+      "verdict": "issue",
+      "stale": false,
+      "note": "why not a matplotlib version?",
+      "case_fingerprint": "da4a226c530447620a555631c78ff49e9084d4797f2712ac827d37143fe0df55"
+    },
+    {
+      "id": "camera-motion",
+      "title": "Camera orbit, pan and zoom",
+      "verdict": "issue",
+      "stale": false,
+      "note": "no lighting at all so very hard to see the edges ; also the interactivity seems broken/unstable at some positions",
+      "case_fingerprint": "d1d4fcb051e3d6c1a2c1f72271869ff6ccdca451762cd4d13680a75cb1f7e898"
+    },
+    {
+      "id": "point-motion",
+      "title": "Retained point motion",
+      "verdict": "accept",
+      "stale": false,
+      "note": "",
+      "case_fingerprint": "34c32fb401867b284595df1bc40ab308d0a8b5151b3da193eab72a2192f7d886"
+    },
+    {
+      "id": "image-motion",
+      "title": "Image navigation and overlays",
+      "verdict": "issue",
+      "stale": false,
+      "note": "AI visual/layout preflight: the scalar-image layout defects persist through sampled video frames: Matplotlib clips the right colorbar label and Datoviz overlays the colorbar on DATA image content. These are AI findings, not a maintainer verdict; this case remains pending for human review.",
+      "case_fingerprint": "9a3998c75e77db0e33691d8e950d7550e76e1d49bd78253247eede306bb521cf"
+    },
+    {
+      "id": "mixed-motion",
+      "title": "Independent mixed-panel views",
+      "verdict": "accept",
+      "stale": false,
+      "note": "",
+      "case_fingerprint": "e701608adbcd290d6f0c3eaca172c28afdd4d01fee87e875339dfb4257d4dbdc"
+    },
+    {
+      "id": "resize-motion",
+      "title": "Figure size and layout",
+      "verdict": "accept",
+      "stale": false,
+      "note": "",
+      "case_fingerprint": "7f1e418ce42e5d96a639d09284ebb58b90fa98690a8dbd028d4831c5fe82b910"
+    },
+    {
+      "id": "scope",
+      "title": "First-alpha scope",
+      "verdict": "accept",
+      "stale": false,
+      "note": "",
+      "case_fingerprint": "79032cb240c2f948d2b7db90b1823e6fcf71c4e36438a611e1bf1278aa6fd5b0"
+    },
+    {
+      "id": "installation",
+      "title": "Installation and package evidence",
+      "verdict": "accept",
+      "stale": false,
+      "note": "",
+      "case_fingerprint": "cb3c703701e4ccbb65c54acfd4f0522b36c911fda810f9b873e3e94a0b395fa3"
+    },
+    {
+      "id": "release-boundary",
+      "title": "Remaining release gates",
+      "verdict": "accept",
+      "stale": false,
+      "note": "",
+      "case_fingerprint": "affc485237d659d880d8b4e06dae95361fe6547083b3200b4f477aa3b5a5c911"
+    }
+  ],
+  "triage": [
+    {
+      "id": "PERF-001",
+      "scope": "Datoviz first useful frame takes ~0.85–1.0 seconds; following frames ~2–4 ms",
+      "first_owner": "Datoviz, with GSP end-to-end measurement",
+      "ownership_confidence": "Native first-frame call isolated; exact cost not identified",
+      "next_action": "Reproduce with a minimal native scene; profile initialization, pipeline creation, uploads and synchronization. Set a startup budget; avoid masking the cost only by hiding the window.",
+      "status": "open"
+    },
+    {
+      "id": "MPL-001",
+      "scope": "White seams in distribution, mixed-grid and scientific-grid filled geometry",
+      "first_owner": "gsp-matplotlib",
+      "ownership_confidence": "Likely triangle antialiasing; fix unvalidated",
+      "next_action": "Remove internal triangle seams without corrupting alpha/color semantics; verify PNG and vector exports.",
+      "status": "open"
+    },
+    {
+      "id": "LAYOUT-001",
+      "scope": "Matplotlib clipped colorbar/axis labels and insufficient outer reserves",
+      "first_owner": "gsp-matplotlib layout",
+      "ownership_confidence": "Confirmed image clipping",
+      "next_action": "Reserve full guide bounds, including rotated labels and tick text; check multi-panel and resized figures.",
+      "status": "open"
+    },
+    {
+      "id": "LAYOUT-002",
+      "scope": "Datoviz colorbar overlays scalar DATA image",
+      "first_owner": "gsp-datoviz layout first",
+      "ownership_confidence": "Adapter explicitly configures detached panel-relative placement and negative right offset",
+      "next_action": "Allocate a separate colorbar area outside the plot; validate public engine placement/reserve API before proposing engine changes.",
+      "status": "open"
+    },
+    {
+      "id": "MARKER-001",
+      "scope": "Matplotlib cross is thin while Datoviz cross has filled width",
+      "first_owner": "gsp-matplotlib marker lowering / shared marker semantics",
+      "ownership_confidence": "Adapter shape mapping is first suspect",
+      "next_action": "Resolve cross geometry and fill/stroke semantics, then verify both backends at multiple sizes.",
+      "status": "open"
+    },
+    {
+      "id": "TITLE-001",
+      "scope": "Datoviz subplot titles missing",
+      "first_owner": "Datoviz retained title/layout API, then gsp-datoviz integration",
+      "ownership_confidence": "Known engine API gap, already requested for RC4",
+      "next_action": "Implement or qualify the bounded retained-title slice with layout reserves, lifetime, update/resize and teardown evidence.",
+      "status": "open"
+    },
+    {
+      "id": "INPUT-001",
+      "scope": "Matplotlib direct interaction absent, including live 3D",
+      "first_owner": "GSP adapter interaction and VisPy2 review launcher",
+      "ownership_confidence": "Known current capability gap",
+      "next_action": "Define common 2D and 3D gestures, expose working controls, and implement or explicitly decide the missing Matplotlib controller behavior.",
+      "status": "open"
+    },
+    {
+      "id": "INPUT-002",
+      "scope": "Datoviz interaction feels like camera orbit rather than arcball; vertical drag reversed; some poses unstable",
+      "first_owner": "GSP canonical View3D/controller and gsp-datoviz event mapping first",
+      "ownership_confidence": "Confirmed yaw/pitch camera-orbit implementation; instability cause not isolated",
+      "next_action": "Define object-following/arcball behavior; test drag sign, poles, reset and state consistency. Reproduce instability without GSP before assigning engine ownership.",
+      "status": "open"
+    },
+    {
+      "id": "LIGHT-001",
+      "scope": "Flat Matplotlib spheres, backlit Datoviz initial geometry, unlit camera-motion edges",
+      "first_owner": "GSP lighting semantics/adapters and VisPy2 example defaults first",
+      "ownership_confidence": "Known adapter adaptation and example defaults; native defect not established",
+      "next_action": "Choose explicit useful lighting/material defaults, initial camera and acceptable sphere shading; determine any public engine API gaps with a native reproducer.",
+      "status": "open"
+    },
+    {
+      "id": "LIVE-001",
+      "scope": "Thick black Datoviz border in flat-Lambert and orthographic live windows; interaction failure in flat-Lambert",
+      "first_owner": "gsp-datoviz/live review sizing first; Datoviz possible",
+      "ownership_confidence": "Reported live-only; not reproduced in offscreen audit",
+      "next_action": "Capture actual native window and compare logical size, framebuffer size, viewport/scissor and redraw/input geometry. Assign engine fix only if a minimal native example reproduces it.",
+      "status": "open"
+    },
+    {
+      "id": "PICK-001",
+      "scope": "Mesh-pick card has no Matplotlib version",
+      "first_owner": "GSP capability/product decision and review-tool comparison",
+      "ownership_confidence": "Intentional bounded native Datoviz FACE extension",
+      "next_action": "Provide a clearly labelled Matplotlib geometry reference; decide separately whether bounded CPU face picking is required. Do not imply equivalent picking coverage.",
+      "status": "open"
+    },
+    {
+      "id": "REF-001",
+      "scope": "Texture reference displays opposite vertical color orientation",
+      "first_owner": "VisPy2 review example / GSP image-vs-UV conventions first",
+      "ownership_confidence": "Comparison mismatch observed; no confirmed engine bug",
+      "next_action": "Align or explain reference orientation; isolate raw Datoviz mesh sampling only if specified UV semantics are violated.",
+      "status": "open"
+    },
+    {
+      "id": "UI-001",
+      "scope": "Narrow dashboard diagnostic text clips inside evidence card",
+      "first_owner": "VisPy2 review dashboard CSS/content",
+      "ownership_confidence": "AI visually confirmed at 390 px",
+      "next_action": "Wrap long diagnostics and verify card contents at desktop and narrow widths.",
+      "status": "open"
+    },
+    {
+      "id": "PROCESS-001",
+      "scope": "AI visual/layout check required before review handoff",
+      "first_owner": "GSP/VisPy2 repository instructions and review guide",
+      "ownership_confidence": "Instructions added; actual current preflight completed with unresolved findings",
+      "next_action": "Retain mandatory artifact-based visual inspection and case findings; regenerate and repeat affected checks after fixes.",
+      "status": "open"
+    }
+  ],
+  "ai_visual_layout_report": {
+    "path": "qualification/2026-12-06-published-rc3/ai-visual-layout-review/report.json",
+    "sha256": "674ed47bcd9fd11867540ec464f3a95eaecea4bdd9f1b5510f6d060acf93a9a0"
+  },
+  "source_state": {
+    "gsp": {
+      "commit": "a9a19f83cba85db6b7ff7f18f8c2ddfe503b2688",
+      "status": " M AGENTS.md\n"
+    },
+    "vispy2": {
+      "commit": "baa27283c2c1f03f914c761ed07a04cc5c0a5deb",
+      "status": " M AGENTS.md\n M docs/review-dashboard.md\n"
+    }
+  },
+  "notes": [
+    "Rendering/product fixes have not been implemented during this review.",
+    "Exact notes preserve AI preflight observations and later maintainer edits; some earlier prose saying pending is superseded by the final recorded case verdict.",
+    "13 issue cards do not imply 13 independent root causes.",
+    "Datoviz scientific 3D final profile remains a separate existing engine gate."
+  ]
+}
