@@ -39,6 +39,7 @@ from gsp_datoviz.latest_api_contract import (
     datoviz_primitive_api_diagnostics,
 )
 
+from ._lighting import configure_sphere_panel_lights
 from ._state import (
     _PRIMITIVE_TOPOLOGY_NAMES,
     DVZ_ALPHA_BLENDED,
@@ -265,6 +266,7 @@ def add_sphere_visual(self: DatovizV04ProtocolRenderer, visual: SphereVisual) ->
         raise DatovizV04Unsupported(
             "Datoviz SphereVisual requires DVZ_SPHERE_MODE_RAYCAST_IMPOSTOR"
         )
+    configure_sphere_panel_lights(self)
     positions = np.ascontiguousarray(visual.positions, dtype=np.float32)
     colors = _rgba8_broadcast(visual.colors, positions.shape[0])
     radii = visual.radius_values()

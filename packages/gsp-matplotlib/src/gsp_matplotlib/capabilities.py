@@ -175,7 +175,8 @@ def capability_snapshot() -> CapabilitySnapshot:
                 "are preserved, GPU depth occlusion is not claimed"
             ),
             "spherevisual": (
-                "adapted projected circles from DATA radii with deterministic center-depth "
+                "adapted projected circles from DATA radii, with Lambert shading for declared S039 "
+                "ambient/directional lights, and deterministic center-depth "
                 "painter ordering; perspective size is a camera-right view-plane approximation; "
                 "analytic surface depth is not claimed"
             ),

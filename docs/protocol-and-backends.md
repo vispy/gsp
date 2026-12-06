@@ -58,6 +58,10 @@ terminate the event loop; `Ctrl-C` is the terminal fallback.
 
 Native-layout windows update navigation geometry after resize. An explicitly supplied layout snapshot is fixed: resize or device-scale changes suspend navigation and return stale queries until the caller rerenders with a new layout. `session.diagnostics` reports this condition. The interactive loop caps its frame-pumping cadence at 60 Hz to avoid an idle busy loop while preserving callback teardown order.
 
+Matplotlib live figures support left-drag panning in 2D and object-grab trackball rotation in 3D. In 3D, right-drag pans; the wheel zooms and a double-click restores the initial view. An active Matplotlib toolbar tool takes control of its own gestures. Camera gestures update the canonical view and projection/query snapshots together.
+
+For spheres with declared S039 lighting, Matplotlib draws Lambert-shaded circle references and Datoviz binds scene-owned lights to the panel. Camera movement keeps those lights fixed in DATA space. Matplotlib retains its projected silhouette and center-depth adaptations; native sphere material and analytic depth remain Datoviz-specific. Without declared lighting, the adapters retain their earlier sphere defaults.
+
 ## Retained point values
 
 Both first-party adapters advertise the optional `scene.update.points.v1` extension and implement

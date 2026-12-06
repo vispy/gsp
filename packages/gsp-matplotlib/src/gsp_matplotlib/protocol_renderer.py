@@ -23,6 +23,8 @@ import matplotlib.figure
 import numpy as np
 import numpy.typing as npt
 
+from ._sphere_reference import SphereReferenceCollection
+
 from gsp.protocol import (
     AffineTransform2DResource,
     AxisGuide,
@@ -853,7 +855,7 @@ def render_sphere_visual(
     *,
     view3d: View3D | None = None,
 ) -> matplotlib.collections.PathCollection:
-    """Project DATA-space spheres to deterministic screen circles.
+    """Project DATA-space spheres to Lambert-shaded screen-circle references.
 
     This reference adaptation preserves projected centers, DATA-radius scaling, colors, and
     deterministic center-depth painter ordering. Perspective radii use a camera-right,
@@ -898,15 +900,22 @@ def render_sphere_visual(
     if colors.ndim == 1:
         colors = np.broadcast_to(colors, (visual.positions.shape[0], 4))
     areas = _marker_areas_from_pixel_diameters(axes, diameters_px[order])
-    collection = axes.scatter(
-        offsets[:, 0],
-        offsets[:, 1],
-        marker="o",
-        s=areas,
-        color=colors[order],
-        linewidths=0.0,
-        transform=axes.transAxes,
-    )
+    if view3d.directional_light is None and view3d.ambient_light_intensity == 0.0:
+        # Preserve the original unlit reference when S039 light state is absent.
+        collection = axes.scatter(
+            offsets[:, 0],
+            offsets[:, 1],
+            marker="o",
+            s=areas,
+            color=colors[order],
+            linewidths=0.0,
+            transform=axes.transAxes,
+        )
+    else:
+        collection = SphereReferenceCollection(
+            axes, offsets, areas, colors[order], diameters_px[order] / axes_width_px, view3d
+        )
+        axes.add_collection(collection)
     collection.set_gid(visual.id)
     return collection
 

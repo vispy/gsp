@@ -952,6 +952,8 @@ class DatovizV04ProtocolRenderer:
         default=None, init=False
     )
     _cpu_map_data_visuals_to_view: bool = field(default=False, init=False)
+    figure_background_panel: Any = field(default=None, init=False)
+    canonical_panel_lights: dict[str, tuple[Any, ...]] = field(default_factory=dict, init=False)
     _closed: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
@@ -1022,6 +1024,18 @@ class DatovizV04ProtocolRenderer:
         self.scene = self.dvz.dvz_scene()
         self.figure = self.dvz.dvz_figure(self.scene, self.width, self.height, 0)
         _set_figure_color_pipeline(self.dvz, self.figure, self.color_pipeline)
+        # A consumed plot viewport leaves figure margins outside the main native panel.
+        # Paint the figure background through an ordinary fixed native background panel,
+        # before any canonical scene panels, so live and captured targets agree.
+        if self.panel_bounds not in (None, (0.0, 0.0, 1.0, 1.0)) and callable(
+            getattr(self.dvz, "dvz_panel_set_background_color", None)
+        ):
+            self.figure_background_panel = _create_panel(
+                self.dvz, self.figure, (0.0, 0.0, 1.0, 1.0)
+            )
+            _set_panel_background_color(
+                self.dvz, self.figure_background_panel, self.background_rgba8
+            )
         self.panel = _create_panel(self.dvz, self.figure, self.panel_bounds)
         _set_panel_background_color(self.dvz, self.panel, self.background_rgba8)
         _configure_ndc_panel_view2d(self.dvz, self.panel)

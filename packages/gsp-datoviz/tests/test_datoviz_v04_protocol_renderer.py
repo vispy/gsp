@@ -309,6 +309,23 @@ class FakeDatovizV04:
         self.calls.append(("pixel", scene, flags))
         return "pixel-visual"
 
+    def dvz_light_desc(self, kind):
+        return SimpleNamespace(type=kind, intensity=0.0, direction=[0.0, 0.0, 1.0])
+
+    def dvz_light(self, scene, desc):
+        handle = f"light:{len(_calls(self, 'light'))}"
+        self.calls.append(
+            ("light", scene, desc.type, desc.intensity, tuple(desc.direction), handle)
+        )
+        return handle
+
+    def dvz_light_destroy(self, light):
+        self.calls.append(("light_destroy", light))
+
+    def dvz_panel_set_lights(self, panel, lights, count=None):
+        self.calls.append(("panel_set_lights", panel, tuple(lights)))
+        return 0
+
     def dvz_sphere(self, scene, flags):
         self.calls.append(("sphere", scene, flags))
         return "sphere-visual"
@@ -1844,7 +1861,10 @@ def test_renderer_can_create_custom_panel_bounds_for_review_layout():
 
     DatovizV04ProtocolRenderer(dvz=fake, panel_bounds=(0.0, 0.07, 1.0, 0.93))
 
-    assert _calls(fake, "panel") == [("panel", "figure", 0.0, 0.07, 1.0, 0.93)]
+    assert _calls(fake, "panel") == [
+        ("panel", "figure", 0.0, 0.0, 1.0, 1.0),
+        ("panel", "figure", 0.0, 0.07, 1.0, 0.93),
+    ]
     assert _calls(fake, "panel_full") == []
 
 
@@ -1868,7 +1888,11 @@ def test_renderer_consumes_plot_viewport_and_retains_outer_panel_layout():
         consumed_layout_snapshot=layout,
     )
 
-    assert _calls(fake, "panel") == [("panel", "figure", 0.25, 0.25, 0.5, pytest.approx(1.0 / 3.0))]
+    assert _calls(fake, "panel") == [
+        ("panel", "figure", 0.0, 0.0, 1.0, 1.0),
+        ("panel", "figure", 0.25, 0.25, 0.5, pytest.approx(1.0 / 3.0)),
+    ]
+    assert renderer.figure_background_panel is not None
     assert renderer.authoritative_layout_snapshot() is layout
     assert renderer.resolve_partial_layout_snapshot() is layout
     assert renderer._query_plot_bounds() == (200.0, 600.0, 150.0, 350.0)
@@ -1892,6 +1916,7 @@ def test_renderer_consumed_bottom_left_layout_converts_native_panel_and_query_y(
     )
 
     assert _calls(fake, "panel") == [
+        ("panel", "figure", 0.0, 0.0, 1.0, 1.0),
         (
             "panel",
             "figure",
@@ -1899,7 +1924,7 @@ def test_renderer_consumed_bottom_left_layout_converts_native_panel_and_query_y(
             pytest.approx(1.0 - 250.0 / 600.0),
             0.5,
             pytest.approx(1.0 / 3.0),
-        )
+        ),
     ]
     assert renderer._native_query_coordinate((400.0, 50.0)) == (200.0, 200.0)
     assert renderer._native_query_coordinate((400.0, 250.0)) == (200.0, 0.0)
@@ -2693,7 +2718,8 @@ def test_retained_multi_panel_query_uses_requested_native_panel():
     assert result.status is QueryStatus.DROPPED
     assert renderer.panel_id == "panel:right"
     assert renderer.view == View2D("view:right", "panel:right")
-    assert _calls(fake, "panel_query_px")[0][1] == "panel-2"
+    assert _calls(fake, "panel_query_px")[0][1] == "panel-3"
+    assert renderer.panel == "panel-3"  # background panel precedes the two canonical panels
 
 
 def test_query_panel_renders_offscreen_frame_before_poll_when_available():
@@ -7794,4 +7820,37 @@ def test_live_view3d_up_drag_grabs_object_and_rotates_camera_up_vector(monkeypat
     assert renderer.view3d.camera.eye[1] < view.camera.eye[1]
     assert renderer.view3d.camera.up != view.camera.up
     assert renderer.view3d.camera.basis().true_up[1] > 0
+    renderer.close()
+
+
+def test_spheres_bind_explicit_world_lights_once_per_panel():
+    from dataclasses import replace
+
+    fake = FakeDatovizV04WithRetainedView3D()
+    view = replace(
+        _canonical_view3d_for_datoviz_query(),
+        ambient_light_intensity=0.35,
+        directional_light=DirectionalLight3D(direction_to_light=(0.3, -0.8, 0.5), intensity=0.7),
+    )
+    renderer = DatovizV04ProtocolRenderer(dvz=fake, view3d=view)
+    for suffix in ("a", "b"):
+        renderer.add_sphere_visual(
+            SphereVisual(
+                id=f"sphere:{suffix}",
+                positions=np.array([[0, 0, 0]], dtype=np.float32),
+                radii=0.25,
+                colors=np.array([255, 0, 0, 255], dtype=np.uint8),
+            )
+        )
+    lights = _calls(fake, "light")
+    assert len(lights) == 2
+    assert lights[0][2:4] == (0, 0.35)
+    assert lights[1][2:5] == (1, 0.7, (0.3, -0.8, 0.5))
+    assert _calls(fake, "panel_set_lights") == [
+        ("panel_set_lights", "panel", tuple(light[-1] for light in lights))
+    ]
+    renderer.apply_retained_view3d_navigation(
+        replace(view, camera=Camera3D(eye=(1, 1, 1), target=(0, 0, 0), up=(0, 1, 0)), revision=1)
+    )
+    assert len(_calls(fake, "light")) == 2
     renderer.close()

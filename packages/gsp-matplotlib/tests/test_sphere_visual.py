@@ -94,3 +94,42 @@ def test_matplotlib_sphere_capability_is_adapted_without_analytic_depth() -> Non
     assert "analytic surface depth is not claimed" in metadata
     assert "center-depth painter ordering" in metadata
     assert "view-plane approximation" in metadata
+
+
+def _lit_sphere_pixels(direction, alpha=255):
+    from dataclasses import replace
+    from gsp.protocol import DirectionalLight3D
+
+    figure, axes = plt.subplots(figsize=(4, 4), dpi=100)
+    try:
+        figure.subplots_adjust(left=0, right=1, bottom=0, top=1)
+        visual = SphereVisual(
+            id="sphere:lit",
+            positions=np.array([[0, 0, 0]], dtype=np.float32),
+            radii=1.0,
+            colors=np.array([255, 0, 0, alpha], dtype=np.uint8),
+        )
+        view = replace(
+            _view3d(),
+            ambient_light_intensity=0.2,
+            directional_light=DirectionalLight3D(direction_to_light=direction, intensity=0.7),
+        )
+        render_sphere_visual(axes, visual, view3d=view)
+        figure.canvas.draw()
+        assert len(axes.collections) == 1
+        assert len(axes.images) == 0  # shaded stamps share their collection's draw/lifetime
+        return np.asarray(figure.canvas.buffer_rgba()).copy()
+    finally:
+        plt.close(figure)
+
+
+def test_sphere_reference_lighting_follows_world_direction_and_preserves_alpha():
+    right = _lit_sphere_pixels((1, 0, 1))
+    left = _lit_sphere_pixels((-1, 0, 1))
+    assert int(right[200, 250, 0]) > int(right[200, 150, 0]) + 30
+    assert int(left[200, 150, 0]) > int(left[200, 250, 0]) + 30
+    translucent = _lit_sphere_pixels((1, 0, 1), 128)
+    np.testing.assert_allclose(
+        translucent[200, 200, :3], (right[200, 200, :3].astype(float) + 255) / 2, atol=2
+    )
+    np.testing.assert_array_equal(right[10, 10], (255, 255, 255, 255))
