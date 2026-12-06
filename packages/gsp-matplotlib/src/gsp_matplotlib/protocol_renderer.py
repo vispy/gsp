@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 from typing import Any, cast
 
@@ -71,6 +71,7 @@ from gsp.protocol.visuals import (
     PrimitiveVisual,
     SegmentVisual,
     SphereVisual,
+    SphereShading,
     StrokeCap,
     StrokeJoin,
     TextAnchorX,
@@ -494,8 +495,10 @@ def _consumed_canvas_size(snapshot: ResolvedLayoutSnapshot) -> CanvasSize:
         raise ValueError(
             "Matplotlib layout consumption requires integer logical render-target dimensions"
         )
-    return CanvasSize.host_logical_px(int(width), int(height)).with_requested_device_scale(
-        target.device_scale
+    return replace(
+        CanvasSize.host_logical_px(int(width), int(height)),
+        requested_device_scale=target.device_scale,
+        reference_dpi=target.dpi / target.device_scale if target.dpi is not None else 96.0,
     )
 
 
@@ -783,6 +786,10 @@ def _configure_matplotlib_canvas(
             metrics_source=CanvasMetricsSource.EXPLICIT,
         )
         figure.set_dpi(dpi)
+        # GUI backends multiply this base DPI when their device ratio changes.
+        # Keep it aligned with the explicit canvas policy, rather than the
+        # rcParams value captured when pyplot created the figure.
+        setattr(figure, "_original_dpi", dpi / resolved.device_scale_x)
         figure.set_size_inches(
             resolved.framebuffer_width / dpi,
             resolved.framebuffer_height / dpi,
@@ -890,12 +897,11 @@ def render_sphere_visual(
     *,
     view3d: View3D | None = None,
 ) -> matplotlib.collections.PathCollection:
-    """Project DATA-space spheres to Lambert-shaded screen-circle references.
+    """Render independent sphere references with center-depth painter ordering.
 
-    This reference adaptation preserves projected centers, DATA-radius scaling, colors, and
-    deterministic center-depth painter ordering. Perspective radii use a camera-right,
-    view-plane approximation rather than an exact projected silhouette. It does not claim
-    analytic per-fragment sphere depth.
+    Legacy/unlit circles use camera-right, view-plane radius projection. Opt-in Lambert
+    stamps use analytic camera-ray intersections and projected tangent bounds, including
+    perspective. No mode supplies shared per-fragment depth across visuals.
     """
     if view3d is None:
         raise NotImplementedError("Matplotlib SphereVisual DATA positions3d require View3D")
@@ -935,8 +941,12 @@ def render_sphere_visual(
     if colors.ndim == 1:
         colors = np.broadcast_to(colors, (visual.positions.shape[0], 4))
     areas = _marker_areas_from_pixel_diameters(axes, diameters_px[order])
-    if view3d.directional_light is None and view3d.ambient_light_intensity == 0.0:
-        # Preserve the original unlit reference when S039 light state is absent.
+    if visual.shading is SphereShading.UNLIT_RGBA or (
+        visual.shading is SphereShading.LEGACY
+        and view3d.directional_light is None
+        and view3d.ambient_light_intensity == 0.0
+    ):
+        # Legacy v1 renders unlit only when light state is absent.
         collection = axes.scatter(
             offsets[:, 0],
             offsets[:, 1],
@@ -948,7 +958,14 @@ def render_sphere_visual(
         )
     else:
         collection = SphereReferenceCollection(
-            axes, offsets, areas, colors[order], diameters_px[order] / axes_width_px, view3d
+            axes,
+            offsets,
+            areas,
+            colors[order],
+            diameters_px[order] / axes_width_px,
+            view3d,
+            centers=visual.positions[order] if visual.shading is SphereShading.LAMBERT else None,
+            radii=radii[order] if visual.shading is SphereShading.LAMBERT else None,
         )
         axes.add_collection(collection)
     collection.set_gid(visual.id)

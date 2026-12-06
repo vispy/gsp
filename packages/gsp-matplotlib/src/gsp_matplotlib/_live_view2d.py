@@ -37,6 +37,7 @@ class _MatplotlibLiveView2DBinding:
         self._applying_canonical_view = False
         self.home = view
         self.layout_stale = False
+        self._device_scale = float(getattr(result.figure.canvas, "device_pixel_ratio", 1.0))
         self._drag: tuple[float, float] | None = None
         self._canvas_size = tuple(result.figure.canvas.get_width_height())
         self._closed = False
@@ -141,10 +142,17 @@ class _MatplotlibLiveView2DBinding:
 
     def _resize(self, event: Any) -> None:
         size = tuple(self.result.figure.canvas.get_width_height())
-        if size != self._canvas_size and self.result.layout_was_consumed:
+        scale = float(getattr(self.result.figure.canvas, "device_pixel_ratio", 1.0))
+        if (
+            size != self._canvas_size or scale != self._device_scale or self.layout_stale
+        ) and self.result.layout_was_consumed:
             self.layout_stale = True
+            refresh = getattr(self, "layout_refresh", None)
+            if refresh is not None:
+                refresh()
             self._drag = None
         self._canvas_size = size
+        self._device_scale = scale
 
     def _close_event(self, event: Any) -> None:
         self.close()

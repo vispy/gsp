@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -38,6 +40,7 @@ from ._panel_state import (
     _scene_panel_ids,
     _snapshot_for_panel,
     _validate_consumed_layout_scene,
+    _assert_consumed_axis_fit,
 )
 from .capabilities import capability_snapshot
 from .layout_query import query_resolved_layout_guides
@@ -157,6 +160,9 @@ class MatplotlibSession:
                 panel_results.append(panel_result)
 
             result = _combine_panel_results(panel_results, consumed=layout_snapshot is not None)
+            if layout_snapshot is not None:
+                figure.canvas.draw()
+                _assert_consumed_axis_fit(result, scene, layout_snapshot)
             for view2d in scene.views2d:
                 axes = result.axes_for_panel(view2d.panel_id)
                 bindings[axes] = _MatplotlibLiveView2DBinding(
@@ -226,9 +232,15 @@ class MatplotlibSession:
         scene: Scene,
         *,
         layout_snapshot: ResolvedLayoutSnapshot | None = None,
+        layout_provider: Callable[[Scene], ResolvedLayoutSnapshot] | None = None,
         **kwargs: Any,
     ) -> MatplotlibProtocolRenderResult:
-        return self.render(scene, layout_snapshot=layout_snapshot, **kwargs)
+        result = self.render(scene, layout_snapshot=layout_snapshot, **kwargs)
+        if layout_provider is not None:
+            from ._live_layout import install_live_layout_provider
+
+            install_live_layout_provider(self, result, scene, layout_provider)
+        return result
 
     def query(
         self,

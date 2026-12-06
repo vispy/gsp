@@ -3,7 +3,15 @@
 from __future__ import annotations
 
 from gsp import Scene
-from gsp.protocol import CanvasSize, ResolvedLayoutSnapshot, resolve_panel_layout_intent
+from gsp.protocol import (
+    AxisDimension,
+    CanvasSize,
+    GuideQueryPolicy,
+    PixelOrigin,
+    ResolvedLayoutSnapshot,
+    View2D,
+    resolve_panel_layout_intent,
+)
 
 from .protocol_renderer import MatplotlibProtocolRenderResult
 
@@ -130,10 +138,21 @@ def _validate_consumed_layout_scene(
         for panel in scene.panels
     ):
         raise ValueError("layout_snapshot panel_rect_px does not match the scene panel allocation")
-    if scene.axis_guides or scene.colorbar_guides:
-        raise ValueError(
-            "consumed Matplotlib layout does not prove native axis/colorbar guide geometry"
-        )
+    if scene.colorbar_guides:
+        raise ValueError("consumed Matplotlib layout does not prove colorbar guide geometry")
+    for view in scene.views2d:
+        guides = tuple(g for g in scene.axis_guides if g.view_id == view.id)
+        if guides and (
+            len(guides) != 2 or {g.dimension for g in guides} != {AxisDimension.X, AxisDimension.Y}
+        ):
+            raise ValueError("consumed axes require exactly one X and one Y guide")
+        if any(
+            not g.visible or g.label_text or g.query_policy is not GuideQueryPolicy.NON_QUERYABLE
+            for g in guides
+        ):
+            raise ValueError(
+                "consumed axes support visible non-queryable X/Y guides with empty axis labels"
+            )
     for panel in scene.panels:
         panel_guides = tuple(
             guide for guide in scene.panel_text_guides if guide.panel_id == panel.id
@@ -167,3 +186,38 @@ def _validate_scene_canvas_target(
         raise ValueError(
             "scene canvas policy does not resolve to the consumed layout render target"
         )
+
+
+def _assert_consumed_axis_fit(
+    result: MatplotlibProtocolRenderResult, scene: Scene, snapshot: ResolvedLayoutSnapshot
+) -> None:
+    """Check actual drawn tick labels against accepted outer bands without relayout."""
+    target = snapshot.render_target
+    scale = target.device_scale
+    renderer = getattr(result.figure.canvas, "get_renderer")()
+    for panel in scene.panels:
+        view = scene.primary_view_for_panel(panel.id)
+        if not isinstance(view, View2D) or not any(g.view_id == view.id for g in scene.axis_guides):
+            continue
+        axes = result.axes_for_panel(panel.id)
+        outer = snapshot.panel(panel.id).panel_rect_px
+        top = (
+            outer.y
+            if target.pixel_origin is PixelOrigin.TOP_LEFT
+            else target.logical_height_px - outer.y - outer.height
+        )
+        for label in (*axes.get_xticklabels(), *axes.get_yticklabels()):
+            if not label.get_visible() or not label.get_text():
+                continue
+            box = label.get_window_extent(renderer)
+            x, y = box.x0 / scale, target.logical_height_px - box.y1 / scale
+            width, height = box.width / scale, box.height / scale
+            if (
+                x < outer.x - 0.01
+                or y < top - 0.01
+                or x + width > outer.x + outer.width + 0.01
+                or y + height > top + outer.height + 0.01
+            ):
+                raise ValueError(
+                    "consumed Matplotlib axis guide does not fit authoritative outer panel"
+                )

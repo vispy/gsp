@@ -33,6 +33,7 @@ class _MatplotlibLiveView3DBinding:
         self.home = view
         self.closed = False
         self.layout_stale = False
+        self._device_scale = float(getattr(result.figure.canvas, "device_pixel_ratio", 1.0))
         self._drag: tuple[float, float, Any] | None = None
         self._size = tuple(result.figure.canvas.get_width_height())
         canvas = result.figure.canvas
@@ -122,12 +123,19 @@ class _MatplotlibLiveView3DBinding:
 
     def _resize(self, event: Any) -> None:
         size = tuple(self.result.figure.canvas.get_width_height())
-        if size == self._size or self.closed:
+        scale = float(getattr(self.result.figure.canvas, "device_pixel_ratio", 1.0))
+        if self.closed or (
+            size == self._size and scale == self._device_scale and not self.layout_stale
+        ):
             return
         self._size = size
+        self._device_scale = scale
         self._drag = None
         if self.result.layout_was_consumed:
             self.layout_stale = True
+            refresh = getattr(self, "layout_refresh", None)
+            if refresh is not None:
+                refresh()
         else:
             self._accept(self.view)
 

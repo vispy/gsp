@@ -152,6 +152,14 @@ class MeshNormalGeneration(str, Enum):
     FACE_FLAT = "face_flat"
 
 
+class SphereShading(str, Enum):
+    """Versioned opt-in sphere material semantics; legacy preserves v1 rendering."""
+
+    LEGACY = "legacy"
+    UNLIT_RGBA = "unlit_rgba"
+    LAMBERT = "lambert"
+
+
 class MeshShading(str, Enum):
     """Mesh shading semantics."""
 
@@ -214,6 +222,8 @@ PIXEL_VISUAL_CAPABILITY = "pixelvisual.v1"
 PIXEL_VISUAL_POSITIONS3D_DATA_VIEW3D_CAPABILITY = "pixelvisual.positions3d.data.view3d.v1"
 PIXEL_VISUAL_EXACT_LOGICAL_SIZE_CAPABILITY = "pixelvisual.exact_logical_size.v1"
 SPHERE_VISUAL_CAPABILITY = "spherevisual.v1"
+SPHERE_VISUAL_SHADING_UNLIT_RGBA_CAPABILITY = "spherevisual.shading.unlit_rgba.v1"
+SPHERE_VISUAL_SHADING_LAMBERT_CAPABILITY = "spherevisual.shading.lambert.v1"
 SPHERE_VISUAL_ANALYTIC_SURFACE_DEPTH_CAPABILITY = "spherevisual.analytic_surface_depth.v1"
 VECTOR_VISUAL_STRAIGHT_CAPABILITY = "vectorvisual.straight.v1"
 VECTOR_VISUAL_POSITIONS3D_DATA_VIEW3D_CAPABILITY = "vectorvisual.positions3d.data.view3d.v1"
@@ -334,8 +344,11 @@ class SphereVisual:
     radii: FloatArray | float
     colors: ColorArray
     coordinate_space: CoordinateSpace = CoordinateSpace.DATA
+    shading: SphereShading = SphereShading.LEGACY
 
     def __post_init__(self) -> None:
+        if not isinstance(self.shading, SphereShading):
+            raise TypeError("shading must be a SphereShading")
         validate_id(self.id)
         item_count = _validate_positions(self.positions)
         if self.positions.shape[1] != 3:

@@ -7854,3 +7854,38 @@ def test_spheres_bind_explicit_world_lights_once_per_panel():
     )
     assert len(_calls(fake, "light")) == 2
     renderer.close()
+
+
+@pytest.mark.parametrize("origin", [PixelOrigin.TOP_LEFT, PixelOrigin.BOTTOM_LEFT])
+def test_consumed_layout_live_drag_validates_the_same_projection_snapshot(origin, monkeypatch):
+    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
+    fake = FakeDatovizV04WithInteractiveRetainedView3D()
+    initial = _canonical_view3d_for_datoviz_query()
+    layout = resolved_single_panel_fixture(
+        snapshot_id="layout:live-consumed",
+        render_target=RenderTarget(800, 600, pixel_origin=origin),
+        panel_rect_px=LogicalPixelRect(0, 0, 800, 600),
+        plot_rect_px=LogicalPixelRect(100, 72, 620, 462),
+        view_id=initial.id,
+    )
+    renderer = DatovizV04ProtocolRenderer(dvz=fake, view3d=initial, consumed_layout_snapshot=layout)
+    binding = renderer.enable_gsp_view3d_navigation()
+    _emit_fake_datoviz_pointer(
+        fake,
+        fake.DvzPointerEventType.DVZ_POINTER_EVENT_PRESS,
+        400,
+        300,
+        button=fake.DvzPointerButton.DVZ_POINTER_BUTTON_LEFT,
+    )
+    _emit_fake_datoviz_pointer(
+        fake,
+        fake.DvzPointerEventType.DVZ_POINTER_EVENT_DRAG,
+        448,
+        270,
+    )
+    assert binding.view3d.revision == initial.revision + 1
+    assert binding.view3d.camera != initial.camera
+    assert renderer.view3d == binding.view3d
+    assert not binding.layout_stale
+    assert len(_calls(fake, "request_frame")) == 1
+    renderer.close()

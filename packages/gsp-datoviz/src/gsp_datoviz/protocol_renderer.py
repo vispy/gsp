@@ -909,6 +909,7 @@ class DatovizV04ProtocolRenderer:
     panel_id: str = "panel:default"
     panel_layout: PanelLayoutIntent | None = None
     consumed_layout_snapshot: ResolvedLayoutSnapshot | None = None
+    consumed_axes: bool = False
     scene: Any = field(init=False)
     figure: Any = field(init=False)
     panel: Any = field(init=False)
@@ -955,6 +956,10 @@ class DatovizV04ProtocolRenderer:
     _cpu_map_data_visuals_to_view: bool = field(default=False, init=False)
     figure_background_panel: Any = field(default=None, init=False)
     canonical_panel_lights: dict[str, tuple[Any, ...]] = field(default_factory=dict, init=False)
+    live_layout_refresh: Any | None = field(default=None, init=False)
+    live_layout_flush: Any | None = field(default=None, init=False)
+    live_layout_stale: bool = field(default=False, init=False)
+    live_layout_diagnostics: tuple[str, ...] = field(default=(), init=False)
     _closed: bool = field(default=False, init=False)
 
     def __post_init__(self) -> None:
@@ -975,7 +980,9 @@ class DatovizV04ProtocolRenderer:
                 view3d=self.view3d,
             )
             _validate_consumed_perspective_aspect(self.consumed_layout_snapshot, self.view3d)
-            expected_bounds = _consumed_layout_native_panel_bounds(self.consumed_layout_snapshot)
+            expected_bounds = _consumed_layout_native_panel_bounds(
+                self.consumed_layout_snapshot, outer=self.consumed_axes
+            )
             if self.panel_bounds is None:
                 self.panel_bounds = expected_bounds
             elif not all(
@@ -1064,6 +1071,7 @@ class DatovizV04ProtocolRenderer:
         view3d: View3D | None,
         panel_layout: PanelLayoutIntent,
         consumed_layout_snapshot: ResolvedLayoutSnapshot | None = None,
+        consumed_axes: bool = False,
     ) -> Any:
         """Create another typed panel in this renderer's retained figure."""
         return _panels.add_retained_panel(
@@ -1073,6 +1081,7 @@ class DatovizV04ProtocolRenderer:
             view3d=view3d,
             panel_layout=panel_layout,
             consumed_layout_snapshot=consumed_layout_snapshot,
+            consumed_axes=consumed_axes,
         )
 
     def set_authoritative_scene_layout_snapshot(
@@ -1131,6 +1140,8 @@ class DatovizV04ProtocolRenderer:
         self.live_view3d_navigations.clear()
         self.live_navigation = None
         self.live_view3d_navigation = None
+        self.live_layout_refresh = None
+        self.live_layout_flush = None
         destroy_app = getattr(self.dvz, "dvz_app_destroy", None)
         if destroy_app is not None and self.app is not None:
             destroy_app(self.app)
@@ -1321,6 +1332,8 @@ class DatovizV04ProtocolRenderer:
             )
         if frame_count:
             app_run(self.app, frame_count)
+            if self.live_layout_flush is not None and self.live_layout_flush():
+                app_run(self.app, 1)
             return
         should_exit = getattr(self.dvz, "dvz_app_should_exit", None)
         if should_exit is None:
@@ -1332,6 +1345,8 @@ class DatovizV04ProtocolRenderer:
         while not should_exit(self.app):
             started = time.monotonic()
             app_run(self.app, 1)
+            if self.live_layout_flush is not None:
+                self.live_layout_flush()
             if not should_exit(self.app):
                 time.sleep(max(0.0, 1.0 / 60.0 - (time.monotonic() - started)))
 
@@ -1717,7 +1732,10 @@ class DatovizV04ProtocolRenderer:
                 layout_snapshot_id=action.base_layout_snapshot_id,
             )
         result = apply_view3d_navigation_action(
-            self.view3d, action, layout_snapshot_id=layout_snapshot_id
+            self.view3d,
+            action,
+            layout_snapshot=self.consumed_layout_snapshot,
+            layout_snapshot_id=layout_snapshot_id,
         )
         if not result.accepted or result.view is None:
             return result

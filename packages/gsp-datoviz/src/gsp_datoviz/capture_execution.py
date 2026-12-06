@@ -20,6 +20,9 @@ from .capture import (
     _encode_rgba8_png,
 )
 from .native_api import (
+    _ctypes_pointer_arg,
+    _datoviz_view_kind_value,
+    _datoviz_view_size_desc,
     _is_null_handle,
     _require_datoviz_success,
 )
@@ -77,15 +80,52 @@ def _ensure_offscreen_view(self: DatovizV04ProtocolRenderer) -> Any:
         return self.offscreen_view
 
     self._ensure_app("offscreen")
-    self.offscreen_view = self.dvz.dvz_view_offscreen(
-        self.app,
-        self.figure,
-        self.resolved_canvas.framebuffer_width,
-        self.resolved_canvas.framebuffer_height,
-    )
+    # Preserve logical pixels separately from the framebuffer. The convenience
+    # offscreen factory treats its dimensions as framebuffer pixels at scale 1.
+    size = _datoviz_view_size_desc(self.dvz, self.resolved_canvas.requested_size)
+    if size is not None and all(
+        callable(getattr(self.dvz, name, None)) for name in ("dvz_view_desc", "dvz_view")
+    ):
+        desc = self.dvz.dvz_view_desc(_datoviz_view_kind_value(self.dvz, "offscreen"))
+        for field in (
+            "policy",
+            "width",
+            "height",
+            "reference_dpi",
+            "requested_device_scale",
+            "monitor_dpi_x_override",
+            "monitor_dpi_y_override",
+            "strict_framebuffer_size",
+        ):
+            setattr(desc, f"size_{field}", getattr(size, field))
+        self.offscreen_view = self.dvz.dvz_view(self.app, self.figure, _ctypes_pointer_arg(desc))
+    else:
+        if self.resolved_canvas.framebuffer_per_canvas_px != 1.0:
+            raise DatovizV04Unavailable(
+                "scaled offscreen capture requires the public Datoviz view size descriptor"
+            )
+        self.offscreen_view = self.dvz.dvz_view_offscreen(
+            self.app,
+            self.figure,
+            self.resolved_canvas.framebuffer_width,
+            self.resolved_canvas.framebuffer_height,
+        )
     if _is_null_handle(self.offscreen_view):
         raise DatovizV04Unavailable("Datoviz offscreen view creation failed")
+    _validate_consumed_axis_frames(self)
     return self.offscreen_view
+
+
+def _validate_consumed_axis_frames(self: DatovizV04ProtocolRenderer) -> None:
+    from ._consumed_axes import assert_consumed_axes_geometry
+
+    saved = self.panel_id
+    try:
+        for panel_id in self._panel_states:
+            self.activate_panel(panel_id)
+            assert_consumed_axes_geometry(self)
+    finally:
+        self.activate_panel(saved)
 
 
 def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
@@ -105,6 +145,7 @@ def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
         )
         if _is_null_handle(self.live_view):
             raise DatovizV04Unavailable("Datoviz interactive window view creation failed")
+        _validate_consumed_axis_frames(self)
         return self.live_view
 
     view_glfw = getattr(self.dvz, "dvz_view_glfw", None)
@@ -118,6 +159,7 @@ def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
         )
         if _is_null_handle(self.live_view):
             raise DatovizV04Unavailable("Datoviz interactive GLFW view creation failed")
+        _validate_consumed_axis_frames(self)
         return self.live_view
 
     view = getattr(self.dvz, "dvz_view", None)
@@ -126,6 +168,7 @@ def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
     self.live_view = view(self.app, self.figure, None)
     if _is_null_handle(self.live_view):
         raise DatovizV04Unavailable("Datoviz interactive view creation failed")
+    _validate_consumed_axis_frames(self)
     return self.live_view
 
 

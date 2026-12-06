@@ -183,12 +183,17 @@ def _native_query_coordinate(
     snapshot = self.consumed_layout_snapshot
     if classify_logical_coordinate(snapshot, coordinate) is not LogicalCoordinateRegion.DATA_PLOT:
         return None
-    plot = snapshot.only_panel().plot_rect_px
+    # Native query coordinates are relative to the actual native outer panel.
+    # Consumed axes use the supplied outer allocation; guide-free panels use plot.
+    resolved = snapshot.only_panel()
+    native_panel = (
+        resolved.panel_rect_px if self.view2d_axis_state is not None else resolved.plot_rect_px
+    )
     x, y = coordinate
-    local_y = y - plot.y
+    local_y = y - native_panel.y
     if snapshot.render_target.pixel_origin is PixelOrigin.BOTTOM_LEFT:
-        local_y = plot.height - local_y
-    return (float(x - plot.x), float(local_y))
+        local_y = native_panel.height - local_y
+    return (float(x - native_panel.x), float(local_y))
 
 
 def _stale_consumed_layout_result(

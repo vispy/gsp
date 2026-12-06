@@ -88,6 +88,7 @@ def add_retained_panel(
     view3d: View3D | None,
     panel_layout: PanelLayoutIntent,
     consumed_layout_snapshot: ResolvedLayoutSnapshot | None = None,
+    consumed_axes: bool = False,
 ) -> Any:
     """Create another typed panel in this renderer's retained figure."""
     if panel_id in self._panel_states:
@@ -102,7 +103,9 @@ def add_retained_panel(
         _preflight_consumed_layout_panel_api(self.dvz)
         _validate_renderer_consumed_layout_view(consumed_layout_snapshot, view=view, view3d=view3d)
         _validate_consumed_perspective_aspect(consumed_layout_snapshot, view3d)
-        panel_bounds = _consumed_layout_native_panel_bounds(consumed_layout_snapshot)
+        panel_bounds = _consumed_layout_native_panel_bounds(
+            consumed_layout_snapshot, outer=consumed_axes
+        )
     else:
         target = RenderTarget(
             logical_width_px=self.resolved_canvas.canvas_width_px,

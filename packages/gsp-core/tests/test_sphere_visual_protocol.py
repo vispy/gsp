@@ -90,3 +90,50 @@ def _scene(**kwargs: object) -> Scene:
         ),
         **kwargs,  # type: ignore[arg-type]
     )
+
+
+def test_sphere_shading_default_and_opt_in_are_explicit() -> None:
+    import json
+    from gsp.protocol import SphereShading
+
+    assert _sphere().shading is SphereShading.LEGACY
+    for shading in SphereShading:
+        visual = _sphere(shading=shading)
+        assert json.loads(json.dumps({"shading": visual.shading}))["shading"] == shading.value
+    with pytest.raises(TypeError, match="SphereShading"):
+        _sphere(shading="lambert")
+
+
+def test_sphere_lambert_numerical_contract() -> None:
+    from dataclasses import replace
+    from gsp.protocol import DirectionalLight3D
+    from gsp.protocol.sphere_shading import sphere_lambert_rgba
+
+    rgba = np.array([0.6, 0.3, 0.15, 0.4])
+    normals = np.array([[0, 0, 20], [0, 0, -9], [3, 0, 0]], dtype=float)
+    zero = _view3d()
+    np.testing.assert_array_equal(
+        sphere_lambert_rgba(rgba, normals, zero), np.tile([0, 0, 0, 0.4], (3, 1))
+    )
+    ambient = replace(zero, ambient_light_intensity=0.25)
+    np.testing.assert_allclose(
+        sphere_lambert_rgba(rgba, normals, ambient), np.tile([0.15, 0.075, 0.0375, 0.4], (3, 1))
+    )
+    lit = replace(
+        ambient,
+        ambient_light_intensity=0.6,
+        directional_light=DirectionalLight3D(direction_to_light=(0, 0, 8), intensity=0.8),
+    )
+    result = sphere_lambert_rgba(rgba, normals, lit)
+    np.testing.assert_allclose(result[0], rgba)  # factor clamps before multiplying RGB
+    np.testing.assert_allclose(result[1:, :3], np.tile(rgba[:3] * 0.6, (2, 1)))
+    np.testing.assert_array_equal(result[:, 3], [0.4, 0.4, 0.4])
+    moved = replace(lit, camera=Camera3D(eye=(7, -2, 1), target=(0, 0, 0), up=(0, 0, 1)))
+    np.testing.assert_array_equal(sphere_lambert_rgba(rgba, normals, moved), result)
+    np.testing.assert_allclose(
+        sphere_lambert_rgba(np.array([153, 102, 51, 128], dtype=np.uint8), [0, 0, 1e300], lit),
+        np.array([153, 102, 51, 128]) / 255,
+    )
+    for normal in ([0, 0, 0], [np.nan, 0, 1]):
+        with pytest.raises(ValueError, match="normals"):
+            sphere_lambert_rgba(rgba, normal, lit)

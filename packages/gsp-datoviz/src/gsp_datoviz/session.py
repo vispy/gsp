@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from pathlib import Path
 from typing import Any
 
@@ -44,6 +46,12 @@ from gsp.protocol import (
     resolve_panel_layout_intent,
 )
 
+from ._consumed_axes import (
+    configure_consumed_axes,
+    validate_consumed_axes,
+    assert_consumed_axes_geometry,
+    require_consumed_axes_api,
+)
 from ._titles import TITLE_ADAPTATION, TITLE_UNSUPPORTED, add_panel_title, title_api_ready
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
@@ -82,6 +90,8 @@ class DatovizSession:
     @property
     def diagnostics(self) -> tuple[str, ...]:
         diagnostics = list(self._diagnostics)
+        for renderer in self._renderers:
+            diagnostics.extend(getattr(renderer, "live_layout_diagnostics", ()))
         if any(
             getattr(navigation, "layout_stale", False)
             for renderer in self._renderers
@@ -130,7 +140,16 @@ class DatovizSession:
         )
         try:
             if target is not None:
-                Path(target).write_bytes(renderer.capture_png_bytes())
+                png = renderer.capture_png_bytes()
+                if layout_snapshot is not None and scene.axis_guides:
+                    active = renderer.panel_id
+                    try:
+                        for panel_id in renderer._panel_states:
+                            renderer.activate_panel(panel_id)
+                            assert_consumed_axes_geometry(renderer)
+                    finally:
+                        renderer.activate_panel(active)
+                Path(target).write_bytes(png)
         except Exception:
             renderer.close()
             raise
@@ -172,6 +191,7 @@ class DatovizSession:
         block: bool = True,
         frame_count: int = 1,
         layout_snapshot: ResolvedLayoutSnapshot | None = None,
+        layout_provider: Callable[[Scene], ResolvedLayoutSnapshot] | None = None,
         **kwargs: Any,
     ) -> DatovizV04ProtocolRenderer:
         if kwargs:
@@ -179,6 +199,10 @@ class DatovizSession:
         if frame_count < 1:
             raise ValueError("frame_count must be positive")
         renderer = self.render(scene, layout_snapshot=layout_snapshot)
+        if layout_provider is not None:
+            from .live_layout import install_live_layout_provider
+
+            install_live_layout_provider(renderer, scene, layout_provider)
         self._enable_interactive_view2d(renderer, scene)
         self._enable_interactive_view3d(renderer, scene)
         if block:
@@ -202,6 +226,14 @@ class DatovizSession:
                 f"panel {request.panel_id!r} is not present in scene {scene.id!r}",
             )
 
+        if getattr(renderer, "live_layout_stale", False):
+            return QueryResult(
+                request_id=request.id,
+                status=QueryStatus.STALE,
+                hit=False,
+                panel_coordinate=request.coordinate,
+                diagnostic="consumed layout refresh has not been accepted",
+            )
         for navigations in (
             getattr(renderer, "live_navigations", {}),
             getattr(renderer, "live_view3d_navigations", {}),
@@ -271,6 +303,16 @@ class DatovizSession:
                     View3DMeshPickDiagnosticCode.INVALID_VIEW_ID,
                     "mesh pick view_id does not identify a scene View3D",
                 )
+        navigation = getattr(renderer, "live_view3d_navigations", {}).get(panel_id)
+        if getattr(renderer, "live_layout_stale", False) or (
+            navigation is not None and navigation.layout_stale
+        ):
+            return _mesh_pick_rejection(
+                request,
+                QueryStatus.STALE,
+                View3DMeshPickDiagnosticCode.STALE_LAYOUT_SNAPSHOT,
+                "consumed layout refresh has not been accepted",
+            )
         if panel_id not in _scene_panel_ids(scene):
             return _mesh_pick_rejection(
                 request,
@@ -405,6 +447,8 @@ class DatovizSession:
         *,
         layout_snapshot: ResolvedLayoutSnapshot | None = None,
     ) -> DatovizV04ProtocolRenderer:
+        if layout_snapshot is not None and scene.axis_guides:
+            require_consumed_axes_api(self._dvz)
         first_panel = scene.panels[0]
         first_view = scene.primary_view_for_panel(first_panel.id)
         first_layout = (
@@ -412,7 +456,7 @@ class DatovizSession:
             if layout_snapshot is not None
             else None
         )
-        panel_bounds = _normalized_plot_bounds(first_layout) if first_layout is not None else None
+        panel_bounds = None
         renderer = DatovizV04ProtocolRenderer(
             dvz=self._dvz,
             color_scales={item.id: item for item in scene.color_scales},
@@ -422,15 +466,14 @@ class DatovizSession:
                 if layout_snapshot is not None
                 else scene.canvas_size
             ),
-            view=first_view
-            if isinstance(first_view, View2D) and not _panel_has_axes(scene, first_panel.id)
-            else None,
+            view=first_view if isinstance(first_view, View2D) else None,
             view3d=first_view if isinstance(first_view, View3D) else None,
             transform_resources={item.id: item for item in scene.transforms},
             panel_bounds=panel_bounds,
             panel_id=first_panel.id,
             panel_layout=scene.panel_layout,
             consumed_layout_snapshot=first_layout,
+            consumed_axes=first_layout is not None and _panel_has_axes(scene, first_panel.id),
         )
         try:
             for index, panel in enumerate(scene.panels):
@@ -443,14 +486,11 @@ class DatovizSession:
                 if index:
                     renderer.add_retained_panel(
                         panel_id=panel.id,
-                        view=(
-                            view
-                            if isinstance(view, View2D) and not _panel_has_axes(scene, panel.id)
-                            else None
-                        ),
+                        view=(view if isinstance(view, View2D) else None),
                         view3d=view if isinstance(view, View3D) else None,
                         panel_layout=scene.panel_layout,
                         consumed_layout_snapshot=panel_layout,
+                        consumed_axes=panel_layout is not None and _panel_has_axes(scene, panel.id),
                     )
                 self._configure_guides(renderer, scene, panel.id)
                 titles = [guide for guide in scene.panel_text_guides if guide.panel_id == panel.id]
@@ -514,6 +554,9 @@ class DatovizSession:
             y_tick_values=y_guide.tick_spec.explicit_values,
             y_tick_labels=y_guide.tick_spec.explicit_labels,
         )
+        if renderer.consumed_layout_snapshot is not None:
+            configure_consumed_axes(renderer, guides)
+            renderer._store_active_panel_state()
 
 
 def _add_visual(renderer: DatovizV04ProtocolRenderer, visual: object) -> None:
@@ -660,11 +703,10 @@ def _validate_consumed_layout_scene(
         for guide in scene.panel_text_guides
     ):
         raise ValueError("consumed Datoviz layout may omit only non-queryable title guides")
-    if scene.axis_guides or scene.colorbar_guides:
-        raise ValueError(
-            "consumed Datoviz layout does not prove native guide geometry; "
-            "axis and colorbar guide geometry remains unproven"
-        )
+    if scene.colorbar_guides:
+        raise ValueError("consumed Datoviz layout does not prove colorbar guide geometry")
+    for view in scene.views2d:
+        validate_consumed_axes(tuple(g for g in scene.axis_guides if g.view_id == view.id))
 
 
 def _validate_scene_canvas_target(

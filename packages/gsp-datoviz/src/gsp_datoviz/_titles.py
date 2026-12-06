@@ -44,32 +44,8 @@ def add_panel_title(
     font_size = guide.style.title_font_size_px
     gap = guide.style.guide_margin_px
     if layout is not None:
-        resolved = layout.only_panel()
-        boxes = tuple(box for box in resolved.title_boxes if box.guide_id == guide.id)
-        if len(boxes) != 1:
-            raise DatovizV04Unsupported("consumed layout requires one matching title box")
-        box = boxes[0].rect_px
-        target = layout.render_target
-        font_size = font_size if font_size is not None else box.height / 1.2
-        # Native title construction starts with an 18px font. Leave room for it
-        # before applying the final style, without changing the plot panel.
-        height = max(23.0, 1.2 * font_size + 1.0)
-        width = max(box.width, resolved.panel_rect_px.width)
-        width = min(width, target.logical_width_px)
-        x = max(0.0, min(box.x + box.width / 2 - width / 2, target.logical_width_px - width))
-        y = box.y
-        if target.pixel_origin.value != "top-left":
-            y = target.logical_height_px - box.y - box.height
-        panel = _create_panel(
-            dvz,
-            renderer.figure,
-            (
-                x / target.logical_width_px,
-                y / target.logical_height_px,
-                width / target.logical_width_px,
-                height / target.logical_height_px,
-            ),
-        )
+        bounds, font_size = _consumed_title_geometry(guide, layout)
+        panel = _create_panel(dvz, renderer.figure, bounds)
         gap = 0.0
     desc = dvz.dvz_panel_title_desc()
     text = guide.text.encode("utf-8")
@@ -89,3 +65,51 @@ def add_panel_title(
     )
     # Native scene owns the objects; retain Python handles for inspection only.
     renderer.panel_title_handles[guide.id] = (panel, title)
+
+
+def _consumed_title_geometry(guide: PanelTextGuide, layout: ResolvedLayoutSnapshot) -> Any:
+    from ._state import DatovizV04Unsupported
+
+    font_size = guide.style.title_font_size_px
+    resolved = layout.only_panel()
+    boxes = tuple(box for box in resolved.title_boxes if box.guide_id == guide.id)
+    if len(boxes) != 1:
+        raise DatovizV04Unsupported("consumed layout requires one matching title box")
+    box = boxes[0].rect_px
+    target = layout.render_target
+    font_size = font_size if font_size is not None else box.height / 1.2
+    # Native title construction starts with an 18px font. Leave room for it
+    # before applying the final style, without changing the plot panel.
+    height = max(23.0, 1.2 * font_size + 1.0)
+    width = max(box.width, resolved.panel_rect_px.width)
+    width = min(width, target.logical_width_px)
+    x = max(0.0, min(box.x + box.width / 2 - width / 2, target.logical_width_px - width))
+    y = box.y
+    if target.pixel_origin.value != "top-left":
+        y = target.logical_height_px - box.y - box.height
+    return (
+        x / target.logical_width_px,
+        y / target.logical_height_px,
+        width / target.logical_width_px,
+        height / target.logical_height_px,
+    ), font_size
+
+
+def refresh_consumed_titles(
+    renderer: Any, guides: tuple[PanelTextGuide, ...], layout: ResolvedLayoutSnapshot
+) -> None:
+    from dataclasses import replace
+    from .native_api import _ctypes_pointer_arg, _require_datoviz_success
+
+    for guide in guides:
+        handles = renderer.panel_title_handles.get(guide.id)
+        if handles is None:
+            continue
+        one = replace(layout, panels=(layout.panel(guide.panel_id),))
+        bounds, _ = _consumed_title_geometry(guide, one)
+        desc = renderer.dvz.dvz_panel_desc()
+        desc.x, desc.y, desc.width, desc.height = bounds
+        _require_datoviz_success(
+            renderer.dvz.dvz_panel_set_desc(handles[0], _ctypes_pointer_arg(desc)),
+            "live consumed title placement failed",
+        )

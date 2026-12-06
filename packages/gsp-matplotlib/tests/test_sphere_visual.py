@@ -133,3 +133,37 @@ def test_sphere_reference_lighting_follows_world_direction_and_preserves_alpha()
         translucent[200, 200, :3], (right[200, 200, :3].astype(float) + 255) / 2, atol=2
     )
     np.testing.assert_array_equal(right[10, 10], (255, 255, 255, 255))
+
+
+def test_opt_in_lambert_uses_ray_sphere_normals_under_perspective() -> None:
+    from dataclasses import replace
+    from gsp.protocol import DirectionalLight3D
+    from gsp_matplotlib._sphere_reference import sphere_ray_stamp
+
+    view = replace(
+        _view3d(),
+        projection=PerspectiveProjection3D(near_far=(0.1, 20)),
+        directional_light=DirectionalLight3D(direction_to_light=(0, 0, 9), intensity=1),
+    )
+    rgba, extent = sphere_ray_stamp([0, 0, 0], 1, [0.6, 0.3, 0.15, 0.4], view, 1, 101)
+    np.testing.assert_allclose(rgba[50, 50], [0.6, 0.3, 0.15, 0.4])
+    # The tangent ray has zero z-normal contribution at the projected limb.
+    assert rgba[50, 1, 0] < rgba[50, 50, 0] * 0.5
+    np.testing.assert_allclose(extent[0], 1 - extent[1])
+    # A view-plane hemisphere would point +z at the off-axis sphere stamp center.
+    offaxis, _ = sphere_ray_stamp([1.5, 0, 0], 1, [1, 1, 1, 1], view, 1, 101)
+    assert 0.8 < offaxis[50, 50, 0] < 0.99
+    assert offaxis[0, 0, 3] == 0
+
+
+def test_opt_in_sphere_material_capabilities_do_not_add_depth_claim() -> None:
+    from gsp.protocol import (
+        SPHERE_VISUAL_SHADING_LAMBERT_CAPABILITY,
+        SPHERE_VISUAL_SHADING_UNLIT_RGBA_CAPABILITY,
+        SPHERE_VISUAL_ANALYTIC_SURFACE_DEPTH_CAPABILITY,
+    )
+
+    snapshot = capability_snapshot()
+    assert SPHERE_VISUAL_SHADING_LAMBERT_CAPABILITY in snapshot.view3d_capabilities
+    assert SPHERE_VISUAL_SHADING_UNLIT_RGBA_CAPABILITY in snapshot.view3d_capabilities
+    assert SPHERE_VISUAL_ANALYTIC_SURFACE_DEPTH_CAPABILITY not in snapshot.view3d_capabilities

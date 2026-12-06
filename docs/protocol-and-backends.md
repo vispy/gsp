@@ -117,8 +117,9 @@ preserving semantic panel titles. Published Datoviz RC3 bindings report
 `panel_text_title_unsupported_no_public_renderer_path`. When the retained RC4 title API is
 available, the adapter reports adapted support: native layout adds a title reserve, while a
 consumed layout places the title in its resolved box without changing the plot viewport.
-Subtitle, title queries and strict font/layout parity remain unsupported. Consumed native axis
-and colorbar geometry still requires separate proof.
+Subtitle, title queries and strict font/layout parity remain unsupported. Both adapters can consume a bounded X/Y axis pair with visible, non-queryable axes and empty axis labels. Colorbar consumption remains unsupported. Native public frame readback checks the outer, plot and grid rectangles and verifies that guide boxes fit inside the panel; this is partial layout consumption, not `layout_strict` support.
+
+For live consumed layouts, `session.display(scene, layout_snapshot=initial, layout_provider=resolve)` opts into resize recovery. The provider receives a `Scene` containing the current canonical views and the observed host canvas size and device scale. It returns a fresh `ResolvedLayoutSnapshot` with matching metrics and a new identity when geometry changes. The caller chooses the layout engine; neither adapter imports another adapter to resolve layout. Datoviz waits until native polling has resolved the new view size before calling the provider. Both adapters keep navigation and queries stale until panel geometry, guides and projection state have been updated and checked. Failed refreshes remain stale and can retry on a subsequent resize notification, including at the same size. Without a provider, resizing a consumed layout keeps the existing explicit stale-result behavior.
 
 ## Evidence
 

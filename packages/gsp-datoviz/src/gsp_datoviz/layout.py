@@ -806,9 +806,11 @@ def _validate_consumed_perspective_aspect(
 
 def _consumed_layout_native_panel_bounds(
     snapshot: ResolvedLayoutSnapshot,
+    *,
+    outer: bool = False,
 ) -> tuple[float, float, float, float]:
     target = snapshot.render_target
-    plot = snapshot.only_panel().plot_rect_px
+    plot = snapshot.only_panel().panel_rect_px if outer else snapshot.only_panel().plot_rect_px
     native_y = (
         plot.y / target.logical_height_px
         if target.pixel_origin is PixelOrigin.TOP_LEFT

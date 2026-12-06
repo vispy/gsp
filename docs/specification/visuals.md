@@ -57,8 +57,11 @@ Screen-space widths and sizes are logical pixels unless a specific contract stat
 | `radii` | positive finite float | scalar or `(N,)` DATA-unit radius
 | `colors` | RGBA | uniform `(4,)` or per-item `(N,4)`
 | `coordinate_space` | coordinate-space enum | fixed `data` |
+| `shading` | `SphereShading` | `legacy` (default), `unlit_rgba`, or `lambert` |
 
 `GSP-VIS-016`: `spherevisual.v1` preserves sphere centers, DATA-unit radii, and RGBA association. Analytic per-fragment surface depth is a separate `spherevisual.analytic_surface_depth.v1` capability. A center-depth painter ordering or a view-plane projected-circle approximation must be advertised as adapted behavior and does not satisfy the analytic-depth capability.
+
+The default `legacy` shading preserves existing v1 backend appearance and does not promise material parity. Explicit `unlit_rgba` and `lambert` require `spherevisual.shading.unlit_rgba.v1` and `spherevisual.shading.lambert.v1`, respectively. Lambert normalizes the analytic outward DATA-space normal and the world-fixed direction to the light, then computes `L = clamp(ambient + intensity * max(0, dot(n,l)), 0, 1)` and multiplies normalized protocol RGB by `L`. Alpha is unchanged; absent directional light contributes zero. This uses protocol channel arithmetic without a color-space conversion claim. See repository ADR-0038 (`adrs/ADR-0038-sphere-shading-v1.md`) for compatibility and backend limits.
 
 ### VectorVisual
 

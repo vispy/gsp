@@ -34,6 +34,8 @@ The machine registry is `specs/requirements/registries.json`. Important accepted
 | `pixelvisual.v1` | screen-aligned square PixelVisual
 | `pixelvisual.positions3d.data.view3d.v1` | DATA-space 3D PixelVisual mapping
 | `pixelvisual.exact_logical_size.v1` | exact logical-pixel square width
+| `spherevisual.shading.unlit_rgba.v1` | explicit unlit sphere protocol RGBA
+| `spherevisual.shading.lambert.v1` | explicit sphere Lambert with factor clamp and unchanged alpha
 | `spherevisual.v1` | DATA-space sphere centers, radii, and colors
 | `spherevisual.analytic_surface_depth.v1` | analytic per-fragment sphere surface depth
 | `vectorvisual.straight.v1` | straight vectors with canonical resolved endpoints

@@ -80,7 +80,9 @@ def _native_live_panel_rect(renderer: Any, panel_id: str) -> LogicalPixelRect | 
 
 
 def _invalidate_consumed_layout(navigation: Any, event: Any, *, scale_only: bool = False) -> None:
-    snapshot = getattr(navigation.renderer, "consumed_layout_snapshot", None)
+    snapshot = getattr(navigation.renderer, "_authoritative_scene_layout_snapshot", None)
+    if snapshot is None:
+        snapshot = getattr(navigation.renderer, "consumed_layout_snapshot", None)
     if snapshot is None:
         return
     target = snapshot.render_target
@@ -94,8 +96,15 @@ def _invalidate_consumed_layout(navigation: Any, event: Any, *, scale_only: bool
             and height > 0
             and (width != target.logical_width_px or height != target.logical_height_px)
         )
-    if changed:
+    if (
+        changed
+        or navigation.layout_stale
+        or getattr(navigation.renderer, "live_layout_stale", False)
+    ):
         navigation.layout_stale = True
+        refresh = getattr(navigation.renderer, "live_layout_refresh", None)
+        if refresh is not None:
+            refresh(event)
 
 
 class _DatovizLiveView2DNavigation:

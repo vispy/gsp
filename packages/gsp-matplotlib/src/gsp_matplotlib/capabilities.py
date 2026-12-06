@@ -23,6 +23,8 @@ from gsp.protocol import (
     PRIMITIVE_VISUAL_TRIANGLE_LIST_CAPABILITY,
     PRIMITIVE_VISUAL_TRIANGLE_STRIP_CAPABILITY,
     SPHERE_VISUAL_CAPABILITY,
+    SPHERE_VISUAL_SHADING_UNLIT_RGBA_CAPABILITY,
+    SPHERE_VISUAL_SHADING_LAMBERT_CAPABILITY,
     TEXT_VISUAL_BILLBOARD3D_CAPABILITY,
     VECTOR_VISUAL_POSITIONS3D_DATA_VIEW3D_CAPABILITY,
     VECTOR_VISUAL_STRAIGHT_CAPABILITY,
@@ -142,6 +144,8 @@ def capability_snapshot() -> CapabilitySnapshot:
             PIXEL_VISUAL_EXACT_LOGICAL_SIZE_CAPABILITY,
             PIXEL_VISUAL_POSITIONS3D_DATA_VIEW3D_CAPABILITY,
             SPHERE_VISUAL_CAPABILITY,
+            SPHERE_VISUAL_SHADING_UNLIT_RGBA_CAPABILITY,
+            SPHERE_VISUAL_SHADING_LAMBERT_CAPABILITY,
             TEXT_VISUAL_BILLBOARD3D_CAPABILITY,
             VECTOR_VISUAL_STRAIGHT_CAPABILITY,
             VECTOR_VISUAL_POSITIONS3D_DATA_VIEW3D_CAPABILITY,
@@ -175,9 +179,10 @@ def capability_snapshot() -> CapabilitySnapshot:
                 "are preserved, GPU depth occlusion is not claimed"
             ),
             "spherevisual": (
-                "adapted projected circles from DATA radii, with Lambert shading for declared S039 "
-                "ambient/directional lights, and deterministic center-depth "
-                "painter ordering; perspective size is a camera-right view-plane approximation; "
+                "legacy projected circles; opt-in Lambert uses analytic ray/sphere normals and "
+                "projected tangent bounds for spheres wholly ahead of the camera, with "
+                "deterministic center-depth painter ordering; legacy perspective size "
+                "is a camera-right view-plane approximation; "
                 "analytic surface depth is not claimed"
             ),
             "vectorvisual": (
@@ -204,6 +209,7 @@ def capability_snapshot() -> CapabilitySnapshot:
             layout_strict=False,
             diagnostics=(
                 "resolved_layout_consumption_plot_and_bounded_title_proven",
+                "consumed_axes_visible_xy_empty_labels_fit_checked_colorbar_excluded",
                 "layout_strict-awaits-readback-snapshot-contract",
             ),
         ),

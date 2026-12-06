@@ -20,6 +20,7 @@ from gsp.protocol import (
     ScalarColorSlot,
     SegmentVisual,
     SphereVisual,
+    SphereShading,
     TextureFilter,
     TextVisual,
     VectorVisual,
@@ -39,7 +40,7 @@ from gsp_datoviz.latest_api_contract import (
     datoviz_primitive_api_diagnostics,
 )
 
-from ._lighting import configure_sphere_panel_lights
+from ._lighting import configure_sphere_panel_lights, configure_sphere_material
 from ._state import (
     _PRIMITIVE_TOPOLOGY_NAMES,
     DVZ_ALPHA_BLENDED,
@@ -266,7 +267,9 @@ def add_sphere_visual(self: DatovizV04ProtocolRenderer, visual: SphereVisual) ->
         raise DatovizV04Unsupported(
             "Datoviz SphereVisual requires DVZ_SPHERE_MODE_RAYCAST_IMPOSTOR"
         )
-    configure_sphere_panel_lights(self)
+    if visual.shading is not SphereShading.LEGACY and self.color_pipeline != "legacy_srgb_blend":
+        raise DatovizV04Unsupported("sphere shading v1 requires color_pipeline='legacy_srgb_blend'")
+    configure_sphere_panel_lights(self, explicit=visual.shading is SphereShading.LAMBERT)
     positions = np.ascontiguousarray(visual.positions, dtype=np.float32)
     colors = _rgba8_broadcast(visual.colors, positions.shape[0])
     radii = visual.radius_values()
@@ -277,6 +280,7 @@ def add_sphere_visual(self: DatovizV04ProtocolRenderer, visual: SphereVisual) ->
         self.dvz.dvz_sphere_set_mode(dvz_visual, self.dvz.DVZ_SPHERE_MODE_RAYCAST_IMPOSTOR),
         "Datoviz accurate sphere raycast mode setup failed",
     )
+    configure_sphere_material(self, dvz_visual, visual.shading)
     _set_alpha_mode_if_translucent(self.dvz, dvz_visual, colors)
     _set_query_capabilities(self.dvz, dvz_visual, DVZ_QUERY_CAPABILITY_ITEM)
     _set_visual_data(self.dvz, dvz_visual, "position", positions)

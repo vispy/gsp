@@ -34,6 +34,8 @@ from gsp.protocol import (
     QUERY_VIEW3D_RAY_READBACK_CAPABILITY,
     SPHERE_VISUAL_ANALYTIC_SURFACE_DEPTH_CAPABILITY,
     SPHERE_VISUAL_CAPABILITY,
+    SPHERE_VISUAL_SHADING_UNLIT_RGBA_CAPABILITY,
+    SPHERE_VISUAL_SHADING_LAMBERT_CAPABILITY,
     TEXT_VISUAL_BILLBOARD3D_CAPABILITY,
     VECTOR_VISUAL_POSITIONS3D_DATA_VIEW3D_CAPABILITY,
     VECTOR_VISUAL_STRAIGHT_CAPABILITY,
@@ -574,6 +576,23 @@ def gsp_capability_snapshot_from_datoviz(
         )
     )
     sphere_ready = not sphere_missing and not view3d_diagnostics
+    sphere_material_ready = (
+        sphere_ready
+        and dvz is not None
+        and all(
+            callable(getattr(dvz, name, None))
+            for name in ("dvz_material_desc", "dvz_visual_set_material")
+        )
+        and hasattr(dvz, "DVZ_MATERIAL_MODEL_UNLIT")
+    )
+    sphere_lambert_ready = (
+        sphere_material_ready
+        and all(
+            callable(getattr(dvz, name, None))
+            for name in ("dvz_light_desc", "dvz_light", "dvz_light_destroy", "dvz_panel_set_lights")
+        )
+        and hasattr(dvz, "DVZ_MATERIAL_MODEL_LAMBERT")
+    )
     text_diagnostics = datoviz_text_api_diagnostics(dvz)
     text_ready = not text_diagnostics
     text_billboard_ready = text_ready and not view3d_diagnostics
@@ -676,6 +695,14 @@ def gsp_capability_snapshot_from_datoviz(
                 *view3d_capabilities,
                 SPHERE_VISUAL_CAPABILITY,
                 SPHERE_VISUAL_ANALYTIC_SURFACE_DEPTH_CAPABILITY,
+            )
+            if sphere_material_ready:
+                view3d_capabilities += (SPHERE_VISUAL_SHADING_UNLIT_RGBA_CAPABILITY,)
+            if sphere_lambert_ready:
+                view3d_capabilities += (SPHERE_VISUAL_SHADING_LAMBERT_CAPABILITY,)
+            metadata["sphere_shading_v1"] = (
+                "opt-in normalized protocol RGB on legacy_srgb_blend only; "
+                "Lambert clamps illumination before color multiplication, alpha unchanged"
             )
             metadata["s065_spherevisual"] = (
                 "public dvz_sphere with dense position/color/radius DATA attributes and "
@@ -841,6 +868,7 @@ def gsp_capability_snapshot_from_datoviz(
                 ),
                 *frame_snapshot_audit_diagnostics,
                 "layout_strict_false",
+                "consumed_axes_visible_xy_empty_labels_fit_checked_colorbar_excluded",
             ),
         ),
         guide_layout_capability=GuideLayoutCapability(
