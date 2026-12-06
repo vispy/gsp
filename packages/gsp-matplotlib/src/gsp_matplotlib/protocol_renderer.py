@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 import math
 from typing import Any, cast
@@ -92,8 +92,37 @@ _MARKER_SHAPES_MPL = {
     MarkerShape.DISC: "o",
     MarkerShape.SQUARE: "s",
     MarkerShape.TRIANGLE: "^",
-    MarkerShape.CROSS: "+",
 }
+
+# Datoviz draws CROSS as a filled plus with finite arm width, not a stroke-only
+# line cross.  Arm width is a fraction of the marker diameter, matching Datoviz
+# marker.frag shape 4: min(sdBox(p, vec2(0.28, 1)), sdBox(p, vec2(1, 0.28))) on a
+# [-1, 1] marker square, i.e. full arm width 0.56 / 2 = 0.28 of the diameter.
+_CROSS_ARM_FRACTION = 0.28
+
+
+def _filled_cross_path() -> matplotlib.path.Path:
+    h = 0.5
+    t = _CROSS_ARM_FRACTION / 2.0
+    vertices = [
+        (-t, -h),
+        (t, -h),
+        (t, -t),
+        (h, -t),
+        (h, t),
+        (t, t),
+        (t, h),
+        (-t, h),
+        (-t, t),
+        (-h, t),
+        (-h, -t),
+        (-t, -t),
+        (-t, -h),
+    ]
+    codes = [matplotlib.path.Path.MOVETO] + [matplotlib.path.Path.LINETO] * 11
+    codes.append(matplotlib.path.Path.CLOSEPOLY)
+    return matplotlib.path.Path(np.asarray(vertices, dtype=np.float32), codes)
+
 
 _DIAMOND_PATH = matplotlib.path.Path(
     np.array([[0.0, 0.5], [0.5, 0.0], [0.0, -0.5], [-0.5, 0.0], [0.0, 0.5]], dtype=np.float32)
@@ -385,10 +414,13 @@ def _render_protocol_scene_with_layout(
     render_panel_text_guides(axes, panel_text_guide_tuple)
     if layout_snapshot is not None:
         _place_consumed_title_artists(figure, axes, panel_text_guide_tuple, layout_snapshot)
-    for guide in colorbar_guide_tuple:
-        render_colorbar_guide(axes, guide, color_scales=color_scale_map)
+    colorbars = [
+        (guide, render_colorbar_guide(axes, guide, color_scales=color_scale_map).ax)
+        for guide in colorbar_guide_tuple
+    ]
 
     if layout_snapshot is None:
+        _fit_guides_inside_panel(axes, colorbars, resolved_panel_rect, target)
         snapshot = resolve_matplotlib_layout_snapshot(
             figure,
             axes,
@@ -1076,16 +1108,296 @@ def render_primitive_visual(
         triangle_colors = ordered_colors[triangle_indices].mean(axis=1)
         triangle_depths = ordered_depths[triangle_indices].mean(axis=1)
         order = np.argsort(triangle_depths, kind="stable")[::-1]
-        collection = matplotlib.collections.PolyCollection(
-            triangles[order].tolist(),
-            facecolors=triangle_colors[order],
-            edgecolors="none",
-            linewidths=0.0,
-            transform=transform,
+        merged_paths: tuple[list[npt.NDArray[np.float64]], list[npt.NDArray[np.uint8]]] | None = (
+            None
         )
+        uniform_color: npt.NDArray[Any] | None = None
+        if visual.positions.shape[1] == 2 and triangle_indices.shape[0] > 1:
+            used_colors = np.asarray(ordered_colors[triangle_indices.reshape(-1)], dtype=np.float64)
+            first_color = used_colors[0]
+            # Only a single translucent color: same-color "over" compositing commutes,
+            # so regrouping triangles cannot change painter results.  Opaque meshes are
+            # already seam-free without antialiasing and keep their per-triangle paths.
+            if 0.0 < first_color[3] < 1.0 and bool(np.all(used_colors == first_color)):
+                uniform_color = first_color
+                merged_paths = _seam_free_triangle_paths(
+                    np.asarray(ordered_offsets, dtype=np.float64)[triangle_indices]
+                )
+        if merged_paths is not None and uniform_color is not None:
+            verts, codes = merged_paths
+            collection = matplotlib.collections.PolyCollection(
+                [],
+                facecolors=[uniform_color],
+                edgecolors="none",
+                linewidths=0.0,
+                antialiaseds=False,
+                transform=transform,
+            )
+            # Matplotlib accepts one code array per path; its stub says Sequence[int].
+            collection.set_verts_and_codes(verts, cast(Any, codes))
+        else:
+            collection = matplotlib.collections.PolyCollection(
+                triangles[order].tolist(),
+                facecolors=triangle_colors[order],
+                edgecolors="none",
+                linewidths=0.0,
+                # Adjacent antialiased triangles each blend partial coverage with the
+                # background along shared edges, producing visible seams.
+                antialiaseds=False,
+                transform=transform,
+            )
         axes.add_collection(collection)
     collection.set_gid(visual.id)
     return (collection,)
+
+
+# Bounds for the conservative seam-free regrouping of translucent 2D triangles.
+_SEAM_FREE_MAX_TRIANGLES = 100_000
+_SEAM_FREE_MAX_COMPONENT_BOUNDARY_EDGES = 4096
+_SEAM_FREE_PAIR_CHUNK = 256
+_SEAM_FREE_RELATIVE_EPS = 1e-12
+
+
+def _seam_free_triangle_paths(
+    triangles: npt.NDArray[np.float64],
+) -> tuple[list[npt.NDArray[np.float64]], list[npt.NDArray[np.uint8]]] | None:
+    """Regroup edge-connected, non-overlapping 2D triangles into boundary paths.
+
+    Without antialiasing, Agg rasterizes a shared edge of two translucent triangles
+    into both of them, so pixels along internal edges receive the alpha twice (dark
+    stripes).  An edge-connected component is replaced by one compound boundary path
+    only when its triangles provably cover their union exactly once:
+
+    * triangles are non-degenerate and finite, normalized to counter-clockwise;
+    * connectivity uses exact shared vertex coordinates;
+    * every internal edge is shared by exactly two triangles lying on opposite sides
+      (no non-manifold or same-side folded edges);
+    * boundary edges form simple loops with in/out degree one per vertex, and no two
+      non-consecutive boundary segments intersect or touch;
+    * the boundary winding number is 0 outside and 1 inside every loop.
+
+    Since the triangle indicator sum equals the boundary winding number, the last
+    condition rules out any overlap within the component.  Every other triangle keeps
+    its own path, so distinct overlapping components still blend once per covering
+    triangle.  Returns None when no component qualifies (caller keeps triangles).
+    """
+    count = triangles.shape[0]
+    if count < 2 or count > _SEAM_FREE_MAX_TRIANGLES:
+        return None
+    a, b, c = triangles[:, 0], triangles[:, 1], triangles[:, 2]
+    with np.errstate(invalid="ignore", over="ignore"):
+        area2 = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (
+            c[:, 0] - a[:, 0]
+        )
+    usable = np.all(np.isfinite(triangles.reshape(count, 6)), axis=1) & np.isfinite(area2)
+    usable &= area2 != 0.0
+    used = np.flatnonzero(usable)
+    if used.shape[0] < 2:
+        return None
+    oriented = triangles[used].copy()
+    flip = area2[used] < 0.0
+    oriented[flip, 1] = triangles[used[flip], 2]
+    oriented[flip, 2] = triangles[used[flip], 1]
+    # "+ 0.0" folds -0.0 into 0.0 so byte-wise unique rows match numeric equality.
+    points, inverse = np.unique(oriented.reshape(-1, 2) + 0.0, axis=0, return_inverse=True)
+    vertex_ids = np.asarray(inverse, dtype=np.int64).reshape(-1, 3)
+    tri_count = vertex_ids.shape[0]
+    starts = vertex_ids.reshape(-1)
+    ends = vertex_ids[:, [1, 2, 0]].reshape(-1)
+    edge_tri = np.repeat(np.arange(tri_count), 3)
+    edge_key = np.minimum(starts, ends) * points.shape[0] + np.maximum(starts, ends)
+    _, edge_group, edge_counts = np.unique(edge_key, return_inverse=True, return_counts=True)
+    edge_group = np.asarray(edge_group).reshape(-1)
+    by_group = np.argsort(edge_group, kind="stable")
+    group_start = np.concatenate(([0], np.cumsum(edge_counts)[:-1]))
+
+    parent = list(range(tri_count))
+
+    def find(node: int) -> int:
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    rejected = np.zeros(tri_count, dtype=bool)
+    for group in np.flatnonzero(edge_counts >= 2).tolist():
+        members = by_group[group_start[group] : group_start[group] + edge_counts[group]]
+        member_tris = edge_tri[members].tolist()
+        root = find(member_tris[0])
+        for tri in member_tris[1:]:
+            other = find(tri)
+            if other != root:
+                parent[other] = root
+        # Non-manifold edge, or both triangles on the same side (same direction).
+        if edge_counts[group] != 2 or starts[members[0]] == starts[members[1]]:
+            rejected[member_tris] = True
+
+    roots = np.asarray([find(tri) for tri in range(tri_count)], dtype=np.int64)
+    component_sizes = np.bincount(roots, minlength=tri_count)
+    component_rejected = np.zeros(tri_count, dtype=bool)
+    component_rejected[roots[rejected]] = True
+    boundary_edges: dict[int, list[int]] = {}
+    for edge in np.flatnonzero(edge_counts[edge_group] == 1).tolist():
+        boundary_edges.setdefault(int(roots[edge_tri[edge]]), []).append(edge)
+
+    merged: dict[int, tuple[npt.NDArray[np.float64], npt.NDArray[np.uint8]]] = {}
+    for root, edges in boundary_edges.items():
+        if component_sizes[root] < 2 or component_rejected[root]:
+            continue
+        edge_array = np.asarray(edges, dtype=np.int64)
+        loops = _triangle_boundary_loops(starts[edge_array], ends[edge_array])
+        if loops is None or not _boundary_loops_cover_once(loops, points):
+            continue
+        loop_verts = [points[np.append(loop, loop[0])] for loop in loops]
+        loop_codes: list[npt.NDArray[np.uint8]] = []
+        for loop in loops:
+            codes = np.full(loop.shape[0] + 1, matplotlib.path.Path.LINETO, dtype=np.uint8)
+            codes[0] = matplotlib.path.Path.MOVETO
+            codes[-1] = matplotlib.path.Path.CLOSEPOLY
+            loop_codes.append(codes)
+        merged[root] = (np.concatenate(loop_verts), np.concatenate(loop_codes))
+    if not merged:
+        return None
+
+    triangle_codes = np.array(
+        [
+            matplotlib.path.Path.MOVETO,
+            matplotlib.path.Path.LINETO,
+            matplotlib.path.Path.LINETO,
+            matplotlib.path.Path.CLOSEPOLY,
+        ],
+        dtype=np.uint8,
+    )
+    used_position = np.full(count, -1, dtype=np.int64)
+    used_position[used] = np.arange(tri_count)
+    verts: list[npt.NDArray[np.float64]] = []
+    codes_out: list[npt.NDArray[np.uint8]] = []
+    emitted: set[int] = set()
+    for index in range(count):
+        position = int(used_position[index])
+        root = int(roots[position]) if position >= 0 else -1
+        if root in merged:
+            if root not in emitted:
+                emitted.add(root)
+                verts.append(merged[root][0])
+                codes_out.append(merged[root][1])
+            continue
+        verts.append(np.vstack((triangles[index], triangles[index][:1])))
+        codes_out.append(triangle_codes)
+    return verts, codes_out
+
+
+def _triangle_boundary_loops(
+    starts: npt.NDArray[np.int64],
+    ends: npt.NDArray[np.int64],
+) -> list[npt.NDArray[np.int64]] | None:
+    """Chain directed boundary edges into loops; None unless every vertex is 1-in/1-out."""
+    edge_count = starts.shape[0]
+    if edge_count < 3 or edge_count > _SEAM_FREE_MAX_COMPONENT_BOUNDARY_EDGES:
+        return None
+    successor: dict[int, int] = {}
+    for start, end in zip(starts.tolist(), ends.tolist(), strict=True):
+        if start in successor:
+            return None
+        successor[start] = end
+    end_set = set(ends.tolist())
+    if len(end_set) != edge_count or end_set != set(successor):
+        return None
+    loops: list[npt.NDArray[np.int64]] = []
+    visited: set[int] = set()
+    for start in successor:
+        if start in visited:
+            continue
+        loop = [start]
+        visited.add(start)
+        current = successor[start]
+        while current != start:
+            if current in visited:
+                return None
+            visited.add(current)
+            loop.append(current)
+            current = successor[current]
+        if len(loop) < 3:
+            return None
+        loops.append(np.asarray(loop, dtype=np.int64))
+    return loops
+
+
+def _boundary_loops_cover_once(
+    loops: list[npt.NDArray[np.int64]],
+    points: npt.NDArray[np.float64],
+) -> bool:
+    """Return whether loops are simple, pairwise disjoint and wind exactly 0/1."""
+    ids_a = np.concatenate(loops)
+    ids_b = np.concatenate([np.roll(loop, -1) for loop in loops])
+    loop_of = np.concatenate(
+        [np.full(loop.shape[0], index, dtype=np.int64) for index, loop in enumerate(loops)]
+    )
+    seg_a = points[ids_a]
+    seg_b = points[ids_b]
+    scale = float(np.max(np.abs(points[ids_a]))) or 1.0
+    eps = _SEAM_FREE_RELATIVE_EPS * scale * scale
+
+    def orient(
+        p: npt.NDArray[np.float64], q: npt.NDArray[np.float64], r: npt.NDArray[np.float64]
+    ) -> npt.NDArray[np.float64]:
+        value = (q[..., 0] - p[..., 0]) * (r[..., 1] - p[..., 1]) - (q[..., 1] - p[..., 1]) * (
+            r[..., 0] - p[..., 0]
+        )
+        # Near-zero determinants count as touching: conservative for disjointness.
+        return np.where(np.abs(value) <= eps, 0.0, np.sign(value))
+
+    segment_count = ids_a.shape[0]
+    p3, p4 = seg_a[np.newaxis], seg_b[np.newaxis]
+    for lo in range(0, segment_count, _SEAM_FREE_PAIR_CHUNK):
+        hi = min(segment_count, lo + _SEAM_FREE_PAIR_CHUNK)
+        p1, p2 = seg_a[lo:hi, np.newaxis], seg_b[lo:hi, np.newaxis]
+        o1, o2 = orient(p1, p2, p3), orient(p1, p2, p4)
+        o3, o4 = orient(p3, p4, p1), orient(p3, p4, p2)
+        boxes = np.ones(o1.shape, dtype=bool)
+        for axis in (0, 1):
+            boxes &= np.minimum(p1[..., axis], p2[..., axis]) <= np.maximum(
+                p3[..., axis], p4[..., axis]
+            )
+            boxes &= np.minimum(p3[..., axis], p4[..., axis]) <= np.maximum(
+                p1[..., axis], p2[..., axis]
+            )
+        hit = (o1 * o2 <= 0.0) & (o3 * o4 <= 0.0) & boxes
+        a1, b1 = ids_a[lo:hi, np.newaxis], ids_b[lo:hi, np.newaxis]
+        a2, b2 = ids_a[np.newaxis], ids_b[np.newaxis]
+        shares = (a1 == a2) | (a1 == b2) | (b1 == a2) | (b1 == b2)
+        if bool(np.any(hit & ~shares)):
+            return False
+        # Consecutive boundary segments must not fold back over each other.
+        direction_dot = ((p2 - p1) * (p4 - p3)).sum(axis=-1)
+        if bool(np.any(shares & (o1 == 0.0) & (o2 == 0.0) & (direction_dot < 0.0))):
+            return False
+
+    loop_areas = np.zeros(len(loops), dtype=np.float64)
+    np.add.at(
+        loop_areas,
+        loop_of,
+        0.5 * (seg_a[:, 0] * seg_b[:, 1] - seg_b[:, 0] * seg_a[:, 1]),
+    )
+    if bool(np.any(np.abs(loop_areas) <= eps)):
+        return False
+    loop_signs = np.where(loop_areas > 0.0, 1, -1)
+    for index, loop in enumerate(loops):
+        # Triangles lie left of their boundary edges; just right of loop `index` the
+        # winding must be zero.  Loops are disjoint, so one vertex represents them all.
+        x, y = points[loop[0]]
+        straddles = (seg_a[:, 1] > y) != (seg_b[:, 1] > y)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            crossing_x = seg_a[:, 0] + (y - seg_a[:, 1]) * (seg_b[:, 0] - seg_a[:, 0]) / (
+                seg_b[:, 1] - seg_a[:, 1]
+            )
+        crossings = np.bincount(loop_of[straddles & (x < crossing_x)], minlength=len(loops))
+        inside = (crossings % 2) == 1
+        inside[index] = False
+        winding = int(np.sum(loop_signs[inside])) + (-1 if loop_signs[index] < 0 else 0)
+        if winding != 0:
+            return False
+    return True
 
 
 def _render_vector_cap(
@@ -1414,42 +1726,7 @@ def render_colorbar_guide(
         norm=norm,
         cmap=listed_colormap_for_scale(scale),
     )
-    axes_box = axes.get_position()
-    canvas_width_px, canvas_height_px = _figure_canvas_size_px(axes.figure)
-    if guide.orientation.value == "vertical":
-        width = guide.style.ramp_width_px / canvas_width_px
-        height = min(
-            axes_box.height,
-            max(
-                guide.style.min_length_px / canvas_height_px,
-                axes_box.height * guide.style.length_fraction,
-            ),
-        )
-        gap = guide.style.label_gap_px / canvas_width_px
-        y0 = axes_box.y0 + max(0.0, (axes_box.height - height) / 2.0)
-        cax_bounds = (
-            min(0.965 - width, axes_box.x1 + gap),
-            y0,
-            width,
-            height,
-        )
-    else:
-        height = guide.style.ramp_width_px / canvas_height_px
-        width = min(
-            axes_box.width,
-            max(
-                guide.style.min_length_px / canvas_width_px,
-                axes_box.width * guide.style.length_fraction,
-            ),
-        )
-        gap = guide.style.label_gap_px / canvas_height_px
-        x0 = axes_box.x0 + max(0.0, (axes_box.width - width) / 2.0)
-        cax_bounds = (
-            x0,
-            max(0.035, axes_box.y0 - gap - height),
-            width,
-            height,
-        )
+    cax_bounds = _colorbar_bounds(axes, guide)
     cax = axes.figure.add_axes(cax_bounds)
     colorbar = axes.figure.colorbar(
         mappable,
@@ -1466,6 +1743,98 @@ def render_colorbar_guide(
     colorbar.ax.yaxis.label.set_fontsize(8)
     colorbar.ax.set_gid(guide.id)
     return colorbar
+
+
+def _colorbar_bounds(
+    axes: matplotlib.axes.Axes, guide: ColorbarGuide
+) -> tuple[float, float, float, float]:
+    """Return figure-fraction bounds for a colorbar placed next to ``axes``."""
+    axes_box = axes.get_position()
+    canvas_width_px, canvas_height_px = _figure_canvas_size_px(axes.figure)
+    if guide.orientation.value == "vertical":
+        width = guide.style.ramp_width_px / canvas_width_px
+        height = min(
+            axes_box.height,
+            max(
+                guide.style.min_length_px / canvas_height_px,
+                axes_box.height * guide.style.length_fraction,
+            ),
+        )
+        gap = guide.style.label_gap_px / canvas_width_px
+        y0 = axes_box.y0 + max(0.0, (axes_box.height - height) / 2.0)
+        return (
+            min(0.965 - width, axes_box.x1 + gap),
+            y0,
+            width,
+            height,
+        )
+    else:
+        height = guide.style.ramp_width_px / canvas_height_px
+        width = min(
+            axes_box.width,
+            max(
+                guide.style.min_length_px / canvas_width_px,
+                axes_box.width * guide.style.length_fraction,
+            ),
+        )
+        gap = guide.style.label_gap_px / canvas_height_px
+        x0 = axes_box.x0 + max(0.0, (axes_box.width - width) / 2.0)
+        return (
+            x0,
+            max(0.035, axes_box.y0 - gap - height),
+            width,
+            height,
+        )
+
+
+def _fit_guides_inside_panel(
+    axes: matplotlib.axes.Axes,
+    colorbars: Sequence[tuple[ColorbarGuide, matplotlib.axes.Axes]],
+    panel_rect: LogicalPixelRect,
+    target: RenderTarget,
+    *,
+    pad_px: float = 2.0,
+) -> None:
+    """Shrink native axes just enough that guides/labels/colorbars fit in the panel.
+
+    Only applies to adapter-owned (non-consumed) layout; no-op when nothing overflows.
+    """
+    figure = cast(matplotlib.figure.Figure, axes.figure)
+    for _ in range(4):
+        renderer = cast(
+            matplotlib.backend_bases.RendererBase,
+            getattr(figure.canvas, "get_renderer")(),
+        )
+        boxes = [axes.get_tightbbox(renderer)]
+        boxes.extend(cax.get_tightbbox(renderer) for _, cax in colorbars)
+        union = matplotlib.transforms.Bbox.union([box for box in boxes if box is not None])
+        fig_w = float(figure.bbox.width)
+        fig_h = float(figure.bbox.height)
+        sx = fig_w / target.logical_width_px
+        sy = fig_h / target.logical_height_px
+        pad_x = pad_px * sx
+        pad_y = pad_px * sy
+        left = panel_rect.x * sx + pad_x
+        right = (panel_rect.x + panel_rect.width) * sx - pad_x
+        top = fig_h - panel_rect.y * sy - pad_y
+        bottom = fig_h - (panel_rect.y + panel_rect.height) * sy + pad_y
+        over_l = max(0.0, left - float(union.x0))
+        over_r = max(0.0, float(union.x1) - right)
+        over_b = max(0.0, bottom - float(union.y0))
+        over_t = max(0.0, float(union.y1) - top)
+        if max(over_l, over_r, over_b, over_t) < 0.5:
+            return
+        pos = axes.get_position(original=True)
+        new_w = pos.width - (over_l + over_r) / fig_w
+        new_h = pos.height - (over_b + over_t) / fig_h
+        if new_w <= 0.05 or new_h <= 0.05:
+            return
+        axes.set_position(
+            (pos.x0 + over_l / fig_w, pos.y0 + over_b / fig_h, new_w, new_h),
+            which="both",
+        )
+        for guide, cax in colorbars:
+            cax.set_position(_colorbar_bounds(axes, guide))
 
 
 def _figure_canvas_size_px(figure: Any) -> tuple[float, float]:
@@ -1827,6 +2196,8 @@ def _logical_figure_dpi(figure: object) -> float:
 def _marker_path(shape: MarkerShape, angle: float) -> matplotlib.path.Path:
     if shape == MarkerShape.DIAMOND:
         path = _DIAMOND_PATH
+    elif shape == MarkerShape.CROSS:
+        path = _filled_cross_path()
     else:
         marker = matplotlib.markers.MarkerStyle(_MARKER_SHAPES_MPL[shape])
         path = marker.get_path().transformed(marker.get_transform())
