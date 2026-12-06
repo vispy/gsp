@@ -44,6 +44,7 @@ from gsp.protocol import (
     resolve_panel_layout_intent,
 )
 
+from ._titles import TITLE_ADAPTATION, TITLE_UNSUPPORTED, add_panel_title, title_api_ready
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
 
@@ -117,7 +118,9 @@ class DatovizSession:
             )
         _validate_consumed_layout_scene(scene, layout_snapshot)
         if scene.panel_text_guides:
-            self._diagnostics.append("panel_text_title_unsupported_no_public_renderer_path")
+            self._diagnostics.append(
+                TITLE_ADAPTATION if title_api_ready(self._dvz) else TITLE_UNSUPPORTED
+            )
         if kwargs:
             raise TypeError(f"unsupported Datoviz render options: {sorted(kwargs)!r}")
         renderer = (
@@ -450,6 +453,11 @@ class DatovizSession:
                         consumed_layout_snapshot=panel_layout,
                     )
                 self._configure_guides(renderer, scene, panel.id)
+                titles = [guide for guide in scene.panel_text_guides if guide.panel_id == panel.id]
+                if titles and title_api_ready(self._dvz):
+                    if len(titles) != 1:
+                        raise ValueError("Datoviz supports one panel title per panel")
+                    add_panel_title(renderer, titles[0], panel_layout)
                 for visual in _canonical_visual_emission_order(scene.visuals_for_panel(panel.id)):
                     _add_visual(renderer, visual)
                 for guide in scene.colorbar_guides:

@@ -1,14 +1,14 @@
 # Datoviz requests for RC4 review
 
-These are requests for maintainer review after RC3 publication. No Datoviz files were changed during downstream preparation. The first GSP/VisPy2 alpha targets the agreed bounded plotting scope; new engine features below are not silently added to its requirements.
+These requests track integration after RC3 publication. Native startup and panel-title implementation are now maintainer-approved RC4 work. The first GSP/VisPy2 alpha targets the agreed bounded plotting scope; new engine features below are not silently added to its requirements.
 
 ## Requested before the coordinated launch: panel titles
 
-VisPy2 can author a title, but `gsp-datoviz` reports `panel_text_title_unsupported_no_public_renderer_path`. Scientists cannot use the same titled figure with both backends. Launch examples currently omit titles and retain explicit text annotations.
+Published Datoviz RC3 has no retained title API and keeps the explicit unsupported diagnostic. RC4 source now implements the title API; GSP probes its bindings and enables adapted title rendering when available.
 
-The existing Datoviz design in `spec/api/GSP_VISPY2_FUTURE_WORK.md` proposes a retained title using annotation and panel-layout machinery. Please review that bounded slice for RC4. It needs copied text lifetime, stable identity, additive top reserve, resize and visibility updates, frame snapshot participation, guide hit behavior and clean destruction. Refresh bindings before downstream integration. GSP should initially advertise adapted title support, with no promise of identical fonts or layout.
+The implementation follows `spec/api/GSP_VISPY2_FUTURE_WORK.md`: copied text, stable identity, additive top reserve, resize and visibility updates, frame snapshots, guide hit behavior and clean destruction. Bindings are regenerated before downstream validation. GSP advertises adapted support, without title queries or identical font/layout metrics.
 
-Acceptance: a titled multi-panel VisPy2 figure renders visible titles through an exact Datoviz wheel; axes and colorbar reserves coexist; text, visibility and resize changes update geometry; teardown is clean. Until accepted, titles remain explicitly unsupported on Datoviz and supported through Matplotlib.
+Acceptance: a titled multi-panel VisPy2 figure renders visible titles through an exact Datoviz wheel; axes and colorbar reserves coexist; text, visibility and resize changes update geometry; teardown is clean. Exact-wheel and visual acceptance remain required before release promotion.
 
 ## Existing final-v0.4 requirement: scientific 3D profile
 

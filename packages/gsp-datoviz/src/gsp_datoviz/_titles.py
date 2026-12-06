@@ -1,0 +1,91 @@
+"""Optional RC4 retained titles, including resolved-layout placement."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+from gsp.protocol import PanelTextGuide, PanelTextRole, ResolvedLayoutSnapshot
+
+if TYPE_CHECKING:
+    from .protocol_renderer import DatovizV04ProtocolRenderer
+
+TITLE_ADAPTATION = "panel_text_title_adapted_native_reserve_or_consumed_title_box"
+TITLE_UNSUPPORTED = "panel_text_title_unsupported_no_public_renderer_path"
+
+
+def title_api_ready(dvz: Any) -> bool:
+    """Probe optional bindings without importing Datoviz or creating resources."""
+    return dvz is not None and all(
+        callable(getattr(dvz, name, None))
+        for name in (
+            "dvz_panel_title_desc",
+            "dvz_panel_title",
+            "dvz_panel_title_set_style",
+            "dvz_text_style",
+        )
+    )
+
+
+def add_panel_title(
+    renderer: DatovizV04ProtocolRenderer,
+    guide: PanelTextGuide,
+    layout: ResolvedLayoutSnapshot | None,
+) -> None:
+    """Attach one retained title, preserving consumed plot geometry."""
+    from ._state import DatovizV04Unsupported
+    from .text import _text_renderer_value
+    from .layout import _create_panel
+    from .native_api import _ctypes_pointer_arg, _require_datoviz_success
+
+    if guide.role is not PanelTextRole.TITLE:
+        raise DatovizV04Unsupported("Datoviz panel subtitles are unsupported")
+    dvz = renderer.dvz
+    panel = renderer.panel
+    font_size = guide.style.title_font_size_px
+    gap = guide.style.guide_margin_px
+    if layout is not None:
+        resolved = layout.only_panel()
+        boxes = tuple(box for box in resolved.title_boxes if box.guide_id == guide.id)
+        if len(boxes) != 1:
+            raise DatovizV04Unsupported("consumed layout requires one matching title box")
+        box = boxes[0].rect_px
+        target = layout.render_target
+        font_size = font_size if font_size is not None else box.height / 1.2
+        # Native title construction starts with an 18px font. Leave room for it
+        # before applying the final style, without changing the plot panel.
+        height = max(23.0, 1.2 * font_size + 1.0)
+        width = max(box.width, resolved.panel_rect_px.width)
+        width = min(width, target.logical_width_px)
+        x = max(0.0, min(box.x + box.width / 2 - width / 2, target.logical_width_px - width))
+        y = box.y
+        if target.pixel_origin.value != "top-left":
+            y = target.logical_height_px - box.y - box.height
+        panel = _create_panel(
+            dvz,
+            renderer.figure,
+            (
+                x / target.logical_width_px,
+                y / target.logical_height_px,
+                width / target.logical_width_px,
+                height / target.logical_height_px,
+            ),
+        )
+        gap = 0.0
+    desc = dvz.dvz_panel_title_desc()
+    text = guide.text.encode("utf-8")
+    desc.text = text
+    if gap is not None:
+        desc.gap_px = gap
+    title = dvz.dvz_panel_title(panel, _ctypes_pointer_arg(desc))
+    if not title:
+        raise DatovizV04Unsupported("Datoviz rejected the panel title")
+    style = dvz.dvz_text_style()
+    style.size_px = font_size if font_size is not None else 18.0
+    style.color[:] = (32, 32, 32, 255)
+    style.renderer = _text_renderer_value(dvz)
+    _require_datoviz_success(
+        dvz.dvz_panel_title_set_style(title, _ctypes_pointer_arg(style)),
+        "Datoviz title style configuration failed",
+    )
+    # Native scene owns the objects; retain Python handles for inspection only.
+    renderer.panel_title_handles[guide.id] = (panel, title)

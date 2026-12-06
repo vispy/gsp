@@ -105,17 +105,20 @@ per-glyph picking remain unsupported. View3D ray construction is separate from i
 | Vector | Deterministic line/marker-cap adaptation | Public dense vector visual |
 | Primitive | Collection adaptation; no GPU raster parity | Public primitive topology/index binding |
 | Billboard text | Projected overlay; backend fonts | Projected retained overlay; default backend font |
-| Titles and guides | Native semantic axes/title layout | Native/adapted axes; panel title unsupported |
+| Titles and guides | Native semantic axes/title layout | Native/adapted axes; optional RC4 adapted titles |
 | Query | Bounded reference paths and structured unsupported results | Qualified native item identities and separate ray context |
-| Live View3D | Programmatic camera snapshots only | Experimental opt-in; human review required |
+| Live View3D | Direct trackball, pan, zoom and reset | Direct trackball, pan, zoom and reset; human review required |
 
 Titles, tick layout, fonts, glyph metrics, and antialiasing remain backend-specific rather than
 pixel-parity contracts. The M285 gallery requests one pixel-exact 800×600 canvas for both
 backends, and its installed-wheel validator rejects any other PNG dimensions. Matplotlib
 suppresses its default native 2D frame for View3D scenes without semantic axis guides while
-preserving semantic panel titles. The qualified Datoviz binding has no public adapter path for
-`PanelTextGuide`, so the capability snapshot reports
-`panel_text_title_unsupported_no_public_renderer_path` instead of claiming a title adaptation.
+preserving semantic panel titles. Published Datoviz RC3 bindings report
+`panel_text_title_unsupported_no_public_renderer_path`. When the retained RC4 title API is
+available, the adapter reports adapted support: native layout adds a title reserve, while a
+consumed layout places the title in its resolved box without changing the plot viewport.
+Subtitle, title queries and strict font/layout parity remain unsupported. Consumed native axis
+and colorbar geometry still requires separate proof.
 
 ## Evidence
 

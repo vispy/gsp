@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from ._titles import TITLE_ADAPTATION, TITLE_UNSUPPORTED, title_api_ready
+
 import ctypes
 import os
 import subprocess
@@ -362,7 +364,7 @@ def gsp_capability_snapshot_from_datoviz(
         else ("resolved_layout_snapshot_unsupported", *frame_snapshot_diagnostics)
     )
     guide_layout_diagnostics = (
-        "panel_text_title_unsupported_no_public_renderer_path",
+        TITLE_ADAPTATION if title_api_ready(dvz) else TITLE_UNSUPPORTED,
         "axis_style_mapping_partial",
         *grid_clip_audit_diagnostics,
         *frame_snapshot_audit_diagnostics,
@@ -410,7 +412,7 @@ def gsp_capability_snapshot_from_datoviz(
             "resolved_layout_produce": frame_snapshot_status,
             "resolved_layout_consume": layout_consume_status,
             "layout_strict": False,
-            "panel_text_title": "unsupported",
+            "panel_text_title": "adapted" if title_api_ready(dvz) else "unsupported",
             "axis_style_mapping": "partial"
             if dvz is not None and hasattr(dvz, "dvz_axis_set_style")
             else "unsupported",
@@ -422,7 +424,7 @@ def gsp_capability_snapshot_from_datoviz(
             "guide_query": guide_query_supported,
             "all_rendered_guides": guide_query_supported,
             "diagnostics": (
-                "panel_text_title_unsupported_no_public_renderer_path",
+                TITLE_ADAPTATION if title_api_ready(dvz) else TITLE_UNSUPPORTED,
                 "axis_style_mapping_partial",
                 *grid_clip_audit_diagnostics,
                 *frame_snapshot_audit_diagnostics,
@@ -830,7 +832,7 @@ def gsp_capability_snapshot_from_datoviz(
             resolved_layout_consume=layout_consume_status,
             layout_strict=False,
             diagnostics=(
-                "panel_text_title_unsupported_no_public_renderer_path",
+                TITLE_ADAPTATION if title_api_ready(dvz) else TITLE_UNSUPPORTED,
                 "axis_style_mapping_partial",
                 (
                     "resolved_layout_plot_viewport_consumption_proven"
@@ -849,7 +851,7 @@ def gsp_capability_snapshot_from_datoviz(
             axis_grid=True,
             axis_grid_clip_to_plot_rect=grid_clip_supported,
             axis_query=guide_query_supported,
-            panel_text_title="unsupported",
+            panel_text_title="adapted" if title_api_ready(dvz) else "unsupported",
             panel_text_participates_in_layout=False,
             panel_text_query=False,
             colorbar="adapted",

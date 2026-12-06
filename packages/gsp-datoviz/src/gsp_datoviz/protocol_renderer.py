@@ -893,6 +893,7 @@ from .text import (
 class DatovizV04ProtocolRenderer:
     """Minimal point/image renderer using Datoviz v0.4 top-level functions."""
 
+    panel_title_handles: dict[str, tuple[Any, Any]] = field(default_factory=dict, init=False)
     dvz: Any = None
     color_scales: Mapping[str, ColorScale] | None = None
     texture_resources: Mapping[str, Texture2D] | None = None
