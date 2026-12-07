@@ -88,7 +88,8 @@ def test_native_frame_commit_retains_or_retires_fields_after_completion(monkeypa
                 ),
             )
 
-        session.on_prepare_frame(prepare)
+        outcomes = []
+        session.on_prepare_frame(prepare, on_outcome=outcomes.append)
         before = len(fake.calls)
         if failure == "second-upload":
             fake.fail_at = fake.uploads + 2
@@ -120,7 +121,10 @@ def test_native_frame_commit_retains_or_retires_fields_after_completion(monkeypa
                 retired = [i for i, c in enumerate(fake.calls) if c[0] == "sampled_field_destroy"]
                 assert len(retired) == 2 and min(retired) > complete
         if failure:
-            assert session._scene_revisions[scene.id] == 0
+            # Resume failure follows canonical acceptance and its single outcome.
+            committed = failure == "completion"
+            assert session._scene_revisions[scene.id] == int(committed)
+            assert outcomes[-1].status.value == ("committed" if committed else "failed")
             assert result.figure_layers_held
             assert not any(c[0] == "sampled_field_destroy" for c in fake.calls[before:])
             assert [c for c in fake.calls if c[0] == "render_enabled"][-1][2] is False

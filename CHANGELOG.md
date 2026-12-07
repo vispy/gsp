@@ -7,6 +7,8 @@ the current experimental candidate rather than a package-index release.
 
 ### Rendering and interaction
 
+- Add paired synchronous frame outcomes and owned hosted subscriptions; notify producers before presentation resumes and resize resources retire.
+
 - Render protocol points as circles without an implicit Matplotlib edge stroke, preserving
   their declared pixel diameters independently of global Matplotlib styling.
 

@@ -225,3 +225,16 @@ Datoviz's unsupported data-space query is accepted adaptation evidence, not a si
 also proved public DATA-space scalar images and linked colorbars through retained Datoviz View2D,
 including pan, zoom, reversed-x, multiple canvas sizes, and clean lifecycle. Native evidence
 remains exact-runtime evidence rather than a universal backend claim.
+
+## Paired frame outcomes
+
+Consumers supporting `scene.frame_outcomes.v1` accept
+`on_prepare_frame(prepare, on_outcome=observe, scene_id=...)`. The observer receives
+one committed, cancelled or failed outcome for each preparer invocation. It runs
+before presentation resumes, while session mutation remains guarded. Producers
+can publish foreign source state on the matching committed receipt without
+inferring success from revision numbers. A committed outcome does not guarantee
+physical presentation. Close the returned subscription to release both callbacks.
+Hosted `display(frame_preparer=prepare, frame_outcome=observe)` returns that token
+as `result.frame_subscription`; failed initialization detaches it automatically.
+The caller still owns the session and window.

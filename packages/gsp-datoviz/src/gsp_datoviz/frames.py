@@ -98,7 +98,33 @@ def install(session: Any, scene: Scene, renderer: Any) -> FrameCoordinator:
                 d.dvz_view_set_render_enabled(view, False), "frame render suspension failed"
             )
 
+    pending_retirements: list[Any] = []
+
     def resume() -> None:
+        if pending_retirements:
+            # Drain the coherent resized frame only after canonical acceptance
+            # and producer outcome publication. Keep the frontend guard closed.
+            canvas = renderer.resolved_canvas
+            for view in views():
+                _require_datoviz_success(
+                    d.dvz_view_set_render_enabled(view, True), "frame resize drain failed"
+                )
+                status = d.dvz_view_render_once(view)
+                if status != d.DVZ_CANVAS_FRAME_READY:
+                    raise RuntimeError("frame resize completion failed")
+                pixels = d.dvz_view_capture_rgba(view)
+                if pixels is None or pixels.shape[:2] != (
+                    canvas.framebuffer_height,
+                    canvas.framebuffer_width,
+                ):
+                    raise RuntimeError("frame resize completed capture failed")
+                _require_datoviz_success(
+                    d.dvz_view_set_render_enabled(view, False),
+                    "frame resize drain suspension failed",
+                )
+            for field in pending_retirements:
+                d.dvz_sampled_field_destroy(field)
+            pending_retirements.clear()
         for view in views():
             _require_datoviz_success(
                 d.dvz_view_set_render_enabled(view, True), "frame render resume failed"
@@ -203,28 +229,7 @@ def install(session: Any, scene: Scene, renderer: Any) -> FrameCoordinator:
                 )
         renderer.figure_layers = updated.figure_layers
         renderer.set_authoritative_scene_layout_snapshot(fresh)
-        if retired:
-            # Only resize pays for completion/readback. All newly drawn components
-            # already form one coherent frame; records remain inaccessible until acceptance.
-            for view in views():
-                _require_datoviz_success(
-                    d.dvz_view_set_render_enabled(view, True), "frame resize drain failed"
-                )
-                status = d.dvz_view_render_once(view)
-                if status != d.DVZ_CANVAS_FRAME_READY:
-                    raise RuntimeError("frame resize completion failed")
-                pixels = d.dvz_view_capture_rgba(view)
-                if pixels is None or pixels.shape[:2] != (
-                    canvas.framebuffer_height,
-                    canvas.framebuffer_width,
-                ):
-                    raise RuntimeError("frame resize completed capture failed")
-                _require_datoviz_success(
-                    d.dvz_view_set_render_enabled(view, False),
-                    "frame resize drain suspension failed",
-                )
-            for field in retired:
-                d.dvz_sampled_field_destroy(field)
+        pending_retirements.extend(retired)
         layout = fresh
 
     def accept(updated: Scene) -> int:

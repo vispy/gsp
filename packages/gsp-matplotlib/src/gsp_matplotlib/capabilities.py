@@ -164,6 +164,7 @@ def capability_snapshot() -> CapabilitySnapshot:
             "scene.update.points.v1",
             "scene.figure_image_layers.v1",
             "scene.frame_updates.v1",
+            "scene.frame_outcomes.v1",
         ),
         supports_extension_manifests=True,
         supports_virtual_data_sources=True,

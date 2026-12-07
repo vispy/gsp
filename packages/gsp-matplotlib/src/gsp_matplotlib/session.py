@@ -13,6 +13,7 @@ from gsp.backends import SessionRequest
 from gsp.frames import (
     FrameCoordinator,
     FramePreparer,
+    FrameOutcomeHandler,
     FrameReceipt,
     FrameReason,
     FrameSubscription,
@@ -294,13 +295,14 @@ class MatplotlibSession:
         self,
         handler: FramePreparer,
         *,
+        on_outcome: FrameOutcomeHandler | None = None,
         scene_id: str | None = None,
     ) -> FrameSubscription:
         self._require_open()
         scene, _ = self._query_target(scene_id)
         if not scene.figure_layers:
             raise ValueError("frame updates require figure layers")
-        return self._frame_coordinators[scene.id].subscribe(handler)
+        return self._frame_coordinators[scene.id].subscribe(handler, on_outcome=on_outcome)
 
     def refresh_frame(
         self,
@@ -383,11 +385,15 @@ class MatplotlibSession:
         self,
         scene: Scene,
         *,
+        block: bool = False,
         layout_snapshot: ResolvedLayoutSnapshot | None = None,
         layout_provider: Callable[[Scene], ResolvedLayoutSnapshot] | None = None,
         frame_preparer: FramePreparer | None = None,
+        frame_outcome: FrameOutcomeHandler | None = None,
         **kwargs: Any,
     ) -> MatplotlibProtocolRenderResult:
+        if frame_outcome is not None and (frame_preparer is None or not callable(frame_outcome)):
+            raise ValueError("frame_outcome requires a frame_preparer and callable observer")
         if scene.figure_layers and frame_preparer is None:
             raise ValueError("figure layers v1 are offscreen-only until coordinated frame updates")
         if frame_preparer is not None and (not callable(frame_preparer) or not scene.figure_layers):
@@ -400,15 +406,30 @@ class MatplotlibSession:
             interactive_frames=bool(scene.figure_layers),
             **kwargs,
         )
-        if frame_preparer is not None:
-            self.on_prepare_frame(frame_preparer, scene_id=scene.id)
-            from ._frames import install_input
+        try:
+            if frame_preparer is not None:
+                subscription = self.on_prepare_frame(
+                    frame_preparer, on_outcome=frame_outcome, scene_id=scene.id
+                )
+                object.__setattr__(result, "frame_subscription", subscription)
+                from ._frames import install_input
 
-            install_input(self, scene, result)
-        if layout_provider is not None:
-            from ._live_layout import install_live_layout_provider
+                install_input(self, scene, result)
+            if layout_provider is not None:
+                from ._live_layout import install_live_layout_provider
 
-            install_live_layout_provider(self, result, scene, layout_provider)
+                install_live_layout_provider(self, result, scene, layout_provider)
+            if frame_preparer is not None:
+                self._frame_coordinators[scene.id].require_ready()
+        except BaseException:
+            if result.frame_subscription is not None:
+                result.frame_subscription.close()
+            coordinator = self._frame_coordinators.get(scene.id)
+            if coordinator is not None and coordinator.state == "ready":
+                coordinator.invalidate()
+            raise
+        if block:
+            self.run()
         return result
 
     def query(

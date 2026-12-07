@@ -341,3 +341,64 @@ def test_pixel_exact_frame_keeps_marker_size_through_navigation_and_device_scale
             canvas_size=CanvasSize.host_logical_px(320, 240).with_requested_device_scale(1.25),
         )
         assert abs(diameter(pixels(result, backend)) - 20) <= 2
+
+
+def test_paired_outcome_observes_canonical_acceptance_before_resume(backend):
+    scene = snapshot()
+    outcomes = []
+    with gsp.open_session(backend=backend) as session:
+        result = session.render(scene)
+
+        def observe(outcome):
+            outcomes.append(outcome)
+            assert outcome.status is gsp.FrameOutcomeStatus.COMMITTED
+            assert session._scene_revisions[scene.id] == outcome.receipt.revision
+            with pytest.raises(RuntimeError, match="busy"):
+                session.scene_revision(scene.id)
+            with pytest.raises(RuntimeError):
+                session.render(scene)
+            with pytest.raises(RuntimeError):
+                token.close()
+            if backend == "datoviz":
+                with pytest.raises(RuntimeError, match="blocked"):
+                    result.capture_png_bytes()
+
+        token = session.on_prepare_frame(
+            lambda request: prepared(request, scene), on_outcome=observe
+        )
+        receipt = session.refresh_frame(
+            expected_revision=0,
+            source_generation=1,
+            canvas_size=CanvasSize.reference_px(317, 239).with_requested_device_scale(1.25),
+            reason=FrameReason.RESIZE,
+        )
+        assert len(outcomes) == 1 and outcomes[0].receipt is receipt
+        assert_generation(pixels(result, backend), 1, fraction=0.5)
+        token.close()
+        assert not session._frame_coordinators[scene.id].has_preparer
+
+
+def test_hosted_initialization_failure_detaches_both_callbacks(backend, monkeypatch):
+    from importlib import import_module
+
+    module = import_module(
+        "gsp_matplotlib._frames" if backend == "matplotlib" else "gsp_datoviz.frames"
+    )
+    failure = RuntimeError("input installation failed")
+
+    def fail(*args):
+        raise failure
+
+    monkeypatch.setattr(module, "install_input", fail)
+    scene = snapshot()
+    with gsp.open_session(backend=backend) as session:
+        with pytest.raises(RuntimeError, match="input installation failed") as caught:
+            session.display(
+                scene,
+                frame_preparer=lambda request: prepared(request, scene),
+                frame_outcome=lambda outcome: None,
+                block=False,
+            )
+        assert caught.value is failure
+        coordinator = session._frame_coordinators[scene.id]
+        assert not coordinator.has_preparer and coordinator.state == "held"

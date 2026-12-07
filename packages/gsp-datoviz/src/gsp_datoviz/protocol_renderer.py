@@ -11,6 +11,8 @@ from typing import Any
 
 import numpy as np
 import numpy.typing as npt
+from gsp.frames import FrameSubscription
+
 from gsp.protocol import (
     FigureImageLayer,
     FigureLayerPhase,
@@ -903,6 +905,7 @@ class DatovizV04ProtocolRenderer:
     frame_navigation: Callable[[View2D], bool] | None = field(default=None, init=False)
     frame_resize: Callable[[Any], None] | None = field(default=None, init=False)
     frame_live_enabled: bool = field(default=False, init=False)
+    frame_subscription: FrameSubscription | None = field(default=None, init=False)
     frame_input_cleanup: Callable[[], None] | None = field(default=None, init=False)
     frame_close: Callable[[], None] | None = field(default=None, init=False)
     dvz: Any = None

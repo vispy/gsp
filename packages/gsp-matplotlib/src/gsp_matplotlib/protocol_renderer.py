@@ -25,6 +25,8 @@ import numpy.typing as npt
 
 from ._sphere_reference import SphereReferenceCollection
 
+from gsp.frames import FrameSubscription
+
 from gsp.protocol import (
     AffineTransform2DResource,
     AxisGuide,
@@ -196,6 +198,7 @@ class MatplotlibProtocolRenderResult:
 
     figure_layer_images: tuple[tuple[str, matplotlib.image.FigureImage], ...] = ()
     frame_resize_callback_id: int | None = None
+    frame_subscription: FrameSubscription | None = None
 
     @property
     def layout_snapshot_id(self) -> str:
