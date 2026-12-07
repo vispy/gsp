@@ -252,8 +252,10 @@ def render_protocol_scene_with_layout(
     panel_id: str = "panel:default",
     panel_layout: PanelLayoutIntent | None = None,
     visual_z_orders: Mapping[str, int] | None = None,
+    depth_order: str = "legacy",
 ) -> MatplotlibProtocolRenderResult:
     """Render a scene, closing only internally allocated figures on failure."""
+    _validate_depth_order(depth_order)
     owns_figure = figure is None and axes is None
     if owns_figure:
         import matplotlib.pyplot as plt
@@ -280,6 +282,7 @@ def render_protocol_scene_with_layout(
             panel_id=panel_id,
             panel_layout=panel_layout,
             visual_z_orders=visual_z_orders,
+            depth_order=depth_order,
         )
     except BaseException:
         if owns_figure:
@@ -308,8 +311,10 @@ def _render_protocol_scene_with_layout(
     panel_id: str = "panel:default",
     panel_layout: PanelLayoutIntent | None = None,
     visual_z_orders: Mapping[str, int] | None = None,
+    depth_order: str = "legacy",
 ) -> MatplotlibProtocolRenderResult:
     """Render a protocol scene and report the resolved layout snapshot used."""
+    _validate_depth_order(depth_order)
     axis_guide_tuple = tuple(axis_guides)
     panel_text_guide_tuple = tuple(panel_text_guides)
     colorbar_guide_tuple = tuple(colorbar_guides)
@@ -389,21 +394,16 @@ def _render_protocol_scene_with_layout(
         _place_native_axes_inside_resolved_panel(axes, resolved_panel_rect, target)
 
     color_scale_map = color_scales if color_scales is not None else {}
-    for visual in visuals:
-        rendered = _render_protocol_visual(
-            axes,
-            visual,
-            view=view,
-            color_scales=color_scale_map,
-            transform_resources=transform_resources,
-            view3d=view3d,
-        )
-
-        if visual_z_orders is not None:
-            artists = rendered if isinstance(rendered, tuple) else (rendered,)
-            for artist in artists:
-                if isinstance(artist, matplotlib.artist.Artist):
-                    artist.set_zorder(visual_z_orders[visual.id])
+    _render_protocol_panel_visuals(
+        axes,
+        visuals,
+        view=view,
+        view3d=view3d,
+        color_scales=color_scale_map,
+        transform_resources=transform_resources,
+        visual_z_orders=visual_z_orders,
+        depth_order=depth_order,
+    )
 
     if view is not None:
         axes.set_xlim(view.x_range)
@@ -658,6 +658,55 @@ def _apply_plot_clip(axes: matplotlib.axes.Axes, rendered: object) -> None:
             artist.set_clip_path(axes.patch)
 
 
+def _validate_depth_order(depth_order: str) -> None:
+    if depth_order not in ("legacy", "approximate"):
+        raise ValueError("depth_order must be 'legacy' or 'approximate'")
+
+
+def _render_protocol_panel_visuals(
+    axes: matplotlib.axes.Axes,
+    visuals: Iterable[ProtocolVisual],
+    *,
+    view: View2D | None = None,
+    view3d: View3D | None = None,
+    color_scales: Mapping[str, ColorScale] | None = None,
+    transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
+    visual_z_orders: Mapping[str, int] | None = None,
+    depth_order: str = "legacy",
+) -> tuple[matplotlib.artist.Artist, ...]:
+    """Render one panel with a shared initial/live painter scheduling policy."""
+    _validate_depth_order(depth_order)
+    if depth_order == "approximate" and view3d is not None:
+        from ._projected_depth import render_projected_panel
+
+        return render_projected_panel(
+            axes,
+            visuals,
+            view=view,
+            view3d=view3d,
+            color_scales=color_scales,
+            transform_resources=transform_resources,
+            visual_z_orders=visual_z_orders,
+        )
+    result: list[matplotlib.artist.Artist] = []
+    for visual in visuals:
+        rendered = _render_protocol_visual(
+            axes,
+            visual,
+            view=view,
+            view3d=view3d,
+            color_scales=color_scales,
+            transform_resources=transform_resources,
+        )
+        artists = rendered if isinstance(rendered, tuple) else (rendered,)
+        for artist in artists:
+            if isinstance(artist, matplotlib.artist.Artist):
+                if visual_z_orders is not None:
+                    artist.set_zorder(visual_z_orders[visual.id])
+                result.append(artist)
+    return tuple(result)
+
+
 def _render_protocol_visual(
     axes: matplotlib.axes.Axes,
     visual: ProtocolVisual,
@@ -888,6 +937,8 @@ def render_pixel_visual(
         transform=transform,
     )
     collection.set_gid(visual.id)
+    if visual.positions.shape[1] == 3:
+        setattr(collection, "_gsp_depths", projected[:, 2])
     return collection
 
 
@@ -969,6 +1020,8 @@ def render_sphere_visual(
         )
         axes.add_collection(collection)
     collection.set_gid(visual.id)
+    setattr(collection, "_gsp_depths", projected[order, 2])
+    setattr(collection, "_gsp_item_indices", order)
     return collection
 
 
@@ -1059,6 +1112,8 @@ def render_vector_visual(
             )
             if cap_artist is not None:
                 artists.append(cap_artist)
+    if visual.positions.shape[1] == 3:
+        setattr(lines, "_gsp_depths", (tails3[:, 2] + heads3[:, 2]) / 2.0)
     return tuple(artists)
 
 
@@ -1119,6 +1174,8 @@ def render_primitive_visual(
     collection: matplotlib.collections.Collection
 
     if visual.topology is PrimitiveTopology.POINT_LIST:
+        element_depths = ordered_depths
+        item_indices = np.arange(len(ordered_depths))
         collection = axes.scatter(
             ordered_offsets[:, 0],
             ordered_offsets[:, 1],
@@ -1142,6 +1199,8 @@ def render_primitive_visual(
                     np.arange(1, indices.shape[0]),
                 )
             )
+        element_depths = ordered_depths[segment_indices].mean(axis=1)
+        item_indices = np.arange(len(element_depths))
         segments = ordered_offsets[segment_indices]
         segment_colors = ordered_colors[segment_indices].mean(axis=1)
         collection = matplotlib.collections.LineCollection(
@@ -1169,6 +1228,8 @@ def render_primitive_visual(
         triangle_colors = ordered_colors[triangle_indices].mean(axis=1)
         triangle_depths = ordered_depths[triangle_indices].mean(axis=1)
         order = np.argsort(triangle_depths, kind="stable")[::-1]
+        element_depths = triangle_depths[order]
+        item_indices = order
         merged_paths: tuple[list[npt.NDArray[np.float64]], list[npt.NDArray[np.uint8]]] | None = (
             None
         )
@@ -1209,6 +1270,9 @@ def render_primitive_visual(
             )
         axes.add_collection(collection)
     collection.set_gid(visual.id)
+    if visual.positions.shape[1] == 3:
+        setattr(collection, "_gsp_depths", element_depths)
+        setattr(collection, "_gsp_item_indices", item_indices)
     return (collection,)
 
 
@@ -1630,6 +1694,7 @@ def render_mesh_visual(
         raise ValueError("MeshVisual color is required for Matplotlib rendering")
     mesh_color = visual.color
 
+    prepared_depths: list[float] = []
     vertex_depth: npt.NDArray[np.float64] | None = None
     if visual.positions.shape[1] == 3:
         positions, transform, vertex_depth = _render_mesh3d_positions(axes, visual, view3d=view3d)
@@ -1661,6 +1726,7 @@ def render_mesh_visual(
                 faces=visual.faces,
                 facecolors=facecolors,
                 vertex_depth=vertex_depth,
+                prepared_depths=prepared_depths,
             )
         else:
             polygons = [np.ascontiguousarray(triangle, dtype=np.float32) for triangle in triangles]
@@ -1678,6 +1744,8 @@ def render_mesh_visual(
     collection.set_transform(transform)
     collection.set_gid(visual.id)
     axes.add_collection(collection)
+    if prepared_depths:
+        setattr(collection, "_gsp_depths", np.asarray(prepared_depths))
     return collection
 
 
@@ -2007,6 +2075,7 @@ def _mesh3d_depth_polygons(
     faces: npt.NDArray[np.integer],
     facecolors: npt.NDArray[Any],
     vertex_depth: npt.NDArray[np.float64],
+    prepared_depths: list[float] | None = None,
 ) -> tuple[list[npt.NDArray[np.float32]], npt.NDArray[Any]]:
     """Return painter-sorted 3D polygons, merging simple triangulated quads.
 
@@ -2060,6 +2129,8 @@ def _mesh3d_depth_polygons(
         depths.append(depth)
 
     order = np.argsort(-np.asarray(depths, dtype=np.float64), kind="stable")
+    if prepared_depths is not None:
+        prepared_depths.extend(depths[int(index)] for index in order)
     sorted_polygons = [polygons[int(index)] for index in order]
     sorted_colors = np.asarray([colors[int(index)] for index in order], dtype=facecolors.dtype)
     return sorted_polygons, sorted_colors
