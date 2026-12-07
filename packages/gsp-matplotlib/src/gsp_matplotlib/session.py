@@ -12,6 +12,7 @@ from gsp import Scene
 from gsp.backends import SessionRequest
 from gsp.protocol import (
     AdaptationOutcome,
+    DepthMode,
     GUIDE_QUERY_PAYLOAD_KIND,
     ImageVisual,
     MarkerVisual,
@@ -102,11 +103,14 @@ class MatplotlibSession:
         target: str | Path | None = None,
         output_dpi: float | None = None,
         layout_snapshot: ResolvedLayoutSnapshot | None = None,
+        depth_order: str = "legacy",
         **savefig_kwargs: Any,
     ) -> MatplotlibProtocolRenderResult:
         self._require_open()
         if not isinstance(scene, Scene):
             raise TypeError("render() requires a gsp.Scene")
+        if depth_order not in ("legacy", "approximate"):
+            raise ValueError("depth_order must be 'legacy' or 'approximate'")
         unsupported_clip_scopes = {
             attachment.clip_scope
             for attachment in scene.attachments
@@ -155,6 +159,7 @@ class MatplotlibSession:
                     panel_layout=scene.panel_layout,
                     figure=figure,
                     visual_z_orders={item.visual_id: item.z_order for item in scene.attachments},
+                    depth_order=depth_order,
                 )
                 figure = panel_result.figure
                 panel_results.append(panel_result)
@@ -178,6 +183,7 @@ class MatplotlibSession:
                     scene=scene,
                     view=view3d,
                     axes=axes,
+                    depth_order=depth_order,
                 )
             if target is not None:
                 savefig_kwargs.setdefault("dpi", result.figure.dpi)
@@ -195,6 +201,26 @@ class MatplotlibSession:
         self._latest_scene_id = scene.id
         self._view2d_bindings.update(bindings)
         self._view3d_bindings.update(bindings3d)
+        if depth_order == "approximate" and scene.views3d:
+            diagnostic = (
+                "matplotlib_approximate_depth_order: cross-visual painter ordering uses "
+                "representative element depths; no per-fragment occlusion"
+            )
+            if diagnostic not in self._diagnostics:
+                self._diagnostics.append(diagnostic)
+            if any(
+                isinstance(visual, MeshVisual)
+                and visual.depth_test is not DepthMode.DISABLED
+                and visual.depth_write is DepthMode.DISABLED
+                for panel in scene.panels
+                for visual in scene.visuals_for_panel(panel.id)
+            ):
+                diagnostic = (
+                    "matplotlib_depth_write_disabled_adapted: painter ordering cannot "
+                    "reproduce depth testing without depth writes"
+                )
+                if diagnostic not in self._diagnostics:
+                    self._diagnostics.append(diagnostic)
         return result
 
     def scene_revision(self, scene_id: str | None = None) -> int:

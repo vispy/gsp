@@ -20,17 +20,24 @@ from gsp.protocol.view3d import trackball_camera3d
 
 from ._panel_state import _replace_resolved_panel, _set_panel_view_snapshot_id, _snapshot_for_panel
 from .layout import resolve_matplotlib_layout_snapshot
-from .protocol_renderer import MatplotlibProtocolRenderResult, _render_protocol_visual
+from .protocol_renderer import MatplotlibProtocolRenderResult, _render_protocol_panel_visuals
 
 
 class _MatplotlibLiveView3DBinding:
     """Keep mouse gestures, rendered artists and query camera snapshots together."""
 
     def __init__(
-        self, *, result: MatplotlibProtocolRenderResult, scene: Scene, view: View3D, axes: Any
+        self,
+        *,
+        result: MatplotlibProtocolRenderResult,
+        scene: Scene,
+        view: View3D,
+        axes: Any,
+        depth_order: str = "legacy",
     ) -> None:
         self.result, self.scene, self.view, self.axes = result, scene, view, axes
         self.home = view
+        self.depth_order = depth_order
         self.closed = False
         self.layout_stale = False
         self._device_scale = float(getattr(result.figure.canvas, "device_pixel_ratio", 1.0))
@@ -144,22 +151,17 @@ class _MatplotlibLiveView3DBinding:
         ids = {visual.id for visual in self.scene.visuals_for_panel(view.panel_id)}
         # Preserve panel guides and the native axes itself, including its event identity.
         for artist in tuple(self.axes.get_children()):
-            if artist.get_gid() in ids:
+            if artist.get_gid() in ids or ids.intersection(getattr(artist, "_gsp_visual_ids", ())):
                 artist.remove()
-        for visual in self.scene.visuals_for_panel(view.panel_id):
-            rendered = _render_protocol_visual(
-                self.axes,
-                visual,
-                view3d=view,
-                color_scales={scale.id: scale for scale in self.scene.color_scales},
-                transform_resources={resource.id: resource for resource in self.scene.transforms},
-            )
-            artists = rendered if isinstance(rendered, tuple) else (rendered,)
-            z_order = next(
-                item.z_order for item in self.scene.attachments if item.visual_id == visual.id
-            )
-            for artist in artists:
-                artist.set_zorder(z_order)
+        _render_protocol_panel_visuals(
+            self.axes,
+            self.scene.visuals_for_panel(view.panel_id),
+            view3d=view,
+            color_scales={scale.id: scale for scale in self.scene.color_scales},
+            transform_resources={resource.id: resource for resource in self.scene.transforms},
+            visual_z_orders={item.visual_id: item.z_order for item in self.scene.attachments},
+            depth_order=self.depth_order,
+        )
         if not self.result.layout_was_consumed:
             panel = resolve_matplotlib_layout_snapshot(
                 self.result.figure,
