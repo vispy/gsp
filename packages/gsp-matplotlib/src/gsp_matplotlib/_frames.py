@@ -17,6 +17,7 @@ from gsp.protocol import (
 )
 
 from ._figure_layers import update_figure_layers
+from . import _frame_data
 from ._panel_state import _snapshot_for_panel
 from .protocol_renderer import (
     MatplotlibProtocolRenderResult,
@@ -64,6 +65,14 @@ def install(session: Any, scene: Scene, result: MatplotlibProtocolRenderResult) 
         accepted, _ = session._scene_results[scene.id]
         return accepted, session._scene_revisions[scene.id], result.layout_snapshot
 
+    prepared: list[Any] = []
+
+    def preflight(updated: Scene) -> None:
+        nonlocal prepared
+        prepared = []
+        assert updated.canvas_size is not None
+        prepared = _frame_data.prepare(updated, current()[0], result, resolve(updated.canvas_size))
+
     def apply(updated: Scene, resolved: ResolvedCanvas, layout: ResolvedLayoutSnapshot) -> None:
         actual = _configure_matplotlib_canvas(
             result.figure,
@@ -73,6 +82,10 @@ def install(session: Any, scene: Scene, result: MatplotlibProtocolRenderResult) 
         )
         if actual != resolved:
             raise RuntimeError("Matplotlib frame resolved inconsistent canvas metrics")
+        try:
+            _frame_data.apply(prepared, coordinator.traffic)
+        finally:
+            prepared.clear()
         for panel in layout.panels:
             axes = result.axes_for_panel(panel.panel_id)
             _place_axes_at_consumed_plot_rect(
@@ -83,6 +96,7 @@ def install(session: Any, scene: Scene, result: MatplotlibProtocolRenderResult) 
                 axes.set_xlim(view.x_range, emit=False)
                 axes.set_ylim(view.y_range, emit=False)
         update_figure_layers(updated, result)
+        coordinator.traffic["layer_uploads"] += len(updated.figure_layers)
         object.__setattr__(result, "resolved_canvas", resolved)
         object.__setattr__(result, "layout_snapshot", layout)
         object.__setattr__(result, "layout_was_consumed", True)
@@ -135,6 +149,8 @@ def install(session: Any, scene: Scene, result: MatplotlibProtocolRenderResult) 
         pause=lambda: None,
         resume=lambda: None,
         cleanup=cleanup,
+        data_updates=True,
+        preflight=preflight,
     )
     draw = result.figure.canvas.draw
 

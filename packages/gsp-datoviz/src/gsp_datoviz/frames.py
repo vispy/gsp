@@ -12,6 +12,8 @@ from gsp import Scene
 from gsp.frames import FrameCoordinator, FrameReason, initial_frame_layout
 from gsp.protocol import CanvasSize, ResolvedCanvas, ResolvedLayoutSnapshot
 
+from . import frame_data
+
 from .native_api import (
     _ctypes_pointer_arg,
     _is_null_handle,
@@ -144,6 +146,14 @@ def install(session: Any, scene: Scene, renderer: Any) -> FrameCoordinator:
         renderer.live_navigations.clear()
         renderer.live_navigation = None
 
+    prepared: list[Any] = []
+
+    def preflight(updated: Scene) -> None:
+        nonlocal prepared
+        prepared = []
+        assert updated.canvas_size is not None
+        prepared = frame_data.prepare(updated, current()[0], renderer, resolve(updated.canvas_size))
+
     def apply(updated: Scene, canvas: ResolvedCanvas, fresh: ResolvedLayoutSnapshot) -> None:
         nonlocal layout
         old_canvas = renderer.resolved_canvas
@@ -176,6 +186,10 @@ def install(session: Any, scene: Scene, renderer: Any) -> FrameCoordinator:
         renderer.resolved_canvas = canvas
         renderer.canvas_size = updated.canvas_size
         renderer.width, renderer.height = canvas.framebuffer_width, canvas.framebuffer_height
+        try:
+            frame_data.apply(prepared, renderer, coordinator.traffic)
+        finally:
+            prepared.clear()
         active = renderer.panel_id
         for panel in fresh.panels:
             renderer.activate_panel(panel.panel_id)
@@ -217,6 +231,7 @@ def install(session: Any, scene: Scene, renderer: Any) -> FrameCoordinator:
                     raise RuntimeError("frame layer field binding failed")
                 renderer.figure_layer_handles[layer.id] = (field, visual)
                 retired.append(old_field)
+                coordinator.traffic["layer_replacements"] += 1
             else:
                 payload = d.dvz_field_data_view()
                 _set_data_view_payload(payload, layer.image)
@@ -227,6 +242,7 @@ def install(session: Any, scene: Scene, renderer: Any) -> FrameCoordinator:
                 _require_datoviz_success(
                     d.dvz_sampled_field_set_data(old_field, payload), "frame layer upload failed"
                 )
+                coordinator.traffic["layer_uploads"] += 1
         renderer.figure_layers = updated.figure_layers
         renderer.set_authoritative_scene_layout_snapshot(fresh)
         pending_retirements.extend(retired)
@@ -260,6 +276,8 @@ def install(session: Any, scene: Scene, renderer: Any) -> FrameCoordinator:
         pause=pause,
         resume=resume,
         cleanup=cleanup,
+        data_updates=callable(getattr(d, "dvz_visual_set_alpha_mode", None)),
+        preflight=preflight,
     )
     renderer.frame_draw_allowed = lambda: coordinator.can_draw
     renderer.frame_close = coordinator.close

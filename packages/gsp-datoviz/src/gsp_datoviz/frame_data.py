@@ -1,0 +1,142 @@
+"""Preflight native payloads before any coherent-frame mutation."""
+
+from __future__ import annotations
+
+from typing import Any
+import numpy as np
+from gsp import Scene
+from gsp.protocol import ImageVisual, PointVisual, ResolvedCanvas, View2D
+from .colors import _point_colors
+from .geometry import (
+    _adapt_visual_positions,
+    _diameters_from_pixel_diameters,
+    _image_positions,
+    _positions_3d,
+)
+from .native_api import (
+    _alpha_mode_value,
+    _require_datoviz_success,
+    _set_data_view_payload,
+    _set_visual_data,
+)
+from ._state import DVZ_ALPHA_BLENDED, _ScalarVisualData
+from gsp.protocol import ScalarColorSlot, VisualFamily
+from gsp.protocol.color_mapping import resolve_color_scale
+
+
+def prepare(scene: Scene, old: Scene, renderer: Any, canvas: ResolvedCanvas) -> list[Any]:
+    previous = {v.id: v for v in old.visuals}
+    plan: list[Any] = []
+    for visual in scene.visuals:
+        prior = previous[visual.id]
+        if visual is prior:
+            continue
+        attachment = scene.attachment_for_visual(visual.id)
+        native = renderer.visuals.get(visual.id)
+        if native is None:
+            raise ValueError(f"no retained native visual for {visual.id}")
+        attrs: list[tuple[str, Any]] = []
+        if isinstance(visual, PointVisual):
+            assert isinstance(prior, PointVisual)
+            if visual.positions is not prior.positions:
+                view = scene.primary_view_for_panel(attachment.panel_id)
+                positions = _positions_3d(
+                    _adapt_visual_positions(
+                        visual.id,
+                        visual.positions,
+                        visual.transform,
+                        visual.coordinate_space,
+                        view if isinstance(view, View2D) else None,
+                        renderer.transform_resources,
+                        cpu_map_data_to_view=renderer._cpu_map_data_visuals_to_view,
+                    )
+                )
+                attrs.append(("position", positions))
+            colors = _point_colors(visual, color_scales=renderer.color_scales)
+            if (
+                visual.colors is not prior.colors
+                or visual.color_encoding is not prior.color_encoding
+            ):
+                attrs.append(("color", colors))
+            if visual.sizes is not prior.sizes:
+                scale = 0.5 * (canvas.canvas_to_host_scale_x + canvas.canvas_to_host_scale_y)
+                diameters = _diameters_from_pixel_diameters(visual.sizes, len(visual.positions))
+                attrs.append(("diameter_px", np.ascontiguousarray(diameters * np.float32(scale))))
+            alpha = bool(np.any(colors[:, 3] < 255))
+            payload = None
+        elif isinstance(visual, ImageVisual):
+            assert isinstance(prior, ImageVisual)
+            if visual.id not in renderer.sampled_fields:
+                raise ValueError(f"no retained sampled field for {visual.id}")
+            if visual.extent != prior.extent:
+                attrs.append(("position", _image_positions(visual.extent)))
+            alpha = bool(np.any(visual.image[..., 3] < 255))
+            payload = None
+            if visual.image is not prior.image:
+                payload = renderer.dvz.dvz_field_data_view()
+                _set_data_view_payload(payload, np.asarray(visual.image, dtype=np.uint8))
+                payload.bytes_per_row = visual.image.shape[1] * 4
+                payload.rows_per_image = visual.image.shape[0]
+        else:
+            raise TypeError("unsupported frame visual replacement")
+        if not callable(getattr(renderer.dvz, "dvz_visual_set_alpha_mode", None)):
+            raise ValueError("frame data updates require an alpha-mode setter")
+        plan.append((visual, attachment.panel_id, native, attrs, alpha, payload))
+    return plan
+
+
+def apply(plan: list[Any], renderer: Any, counters: dict[str, int]) -> None:
+    d = renderer.dvz
+    active = renderer.panel_id
+    try:
+        for visual, panel, native, attrs, alpha, payload in plan:
+            renderer.activate_panel(panel)
+            many = getattr(d, "dvz_visual_set_data_many", None)
+            if attrs and callable(many):
+                _require_datoviz_success(many(native, attrs), "frame attribute update failed")
+            else:
+                for name, array in attrs:
+                    _set_visual_data(d, native, name, array)
+            _require_datoviz_success(
+                d.dvz_visual_set_alpha_mode(
+                    native,
+                    _alpha_mode_value(
+                        d,
+                        "DVZ_ALPHA_BLENDED" if alpha else "DVZ_ALPHA_OPAQUE",
+                        DVZ_ALPHA_BLENDED if alpha else 0,
+                    ),
+                ),
+                "frame alpha update failed",
+            )
+            if isinstance(visual, PointVisual):
+                for upload in renderer.retained_view2d_position_uploads:
+                    if upload.visual_id == visual.id:
+                        upload.positions = visual.positions
+                        break
+                if visual.color_encoding is not None:
+                    encoding = visual.color_encoding
+                    renderer.scalar_visuals[visual.id] = _ScalarVisualData(
+                        visual_id=visual.id,
+                        visual_family=VisualFamily.POINT,
+                        item_kind="point",
+                        color_slot=ScalarColorSlot.COLOR,
+                        values=np.asarray(encoding.values, dtype=np.float64),
+                        color_scale=resolve_color_scale(
+                            renderer.color_scales, encoding.color_scale_id
+                        ),
+                        alpha=float(encoding.alpha),
+                    )
+                counters["point_visual_updates"] += 1
+                counters["point_items_uploaded"] += len(visual.positions)
+            else:
+                if payload is not None:
+                    _require_datoviz_success(
+                        d.dvz_sampled_field_set_data(renderer.sampled_fields[visual.id], payload),
+                        "frame image upload failed",
+                    )
+                    counters["image_texels_uploaded"] += (
+                        visual.image.shape[0] * visual.image.shape[1]
+                    )
+                counters["image_visual_updates"] += 1
+    finally:
+        renderer.activate_panel(active)

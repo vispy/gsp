@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from threading import get_ident
+
 from collections.abc import Callable
 
 from dataclasses import replace
@@ -12,6 +14,7 @@ from gsp import Scene
 from gsp.backends import SessionRequest
 from gsp.frames import (
     FrameCoordinator,
+    FrameHeldError,
     FramePreparer,
     FrameOutcomeHandler,
     FrameReceipt,
@@ -80,6 +83,7 @@ class MatplotlibSession:
     backend_name = "matplotlib"
 
     def __init__(self, *, request: SessionRequest) -> None:
+        self._host_owner = get_ident()
         self.request = request
         self.capabilities = capability_snapshot()
         self._diagnostics: list[str] = []
@@ -250,6 +254,7 @@ class MatplotlibSession:
                 binding3d.close()
             plt.close(figure)
             raise
+        previous = self._scene_results.get(scene.id)
         self._results.append(result)
         self._scene_results[scene.id] = (scene, result)
         self._held_layer_scenes.discard(scene.id)
@@ -259,6 +264,20 @@ class MatplotlibSession:
         self._view3d_bindings.update(bindings3d)
         if scene.id in self._frame_coordinators:
             self._frame_coordinators.pop(scene.id).close()
+        if previous is not None and (scene.figure_layers or previous[0].figure_layers):
+            _, superseded = previous
+            for axes, retired2d in tuple(self._view2d_bindings.items()):
+                if retired2d.result is superseded:
+                    retired2d.close()
+                    del self._view2d_bindings[axes]
+            for axes, retired3d in tuple(self._view3d_bindings.items()):
+                if retired3d.result is superseded:
+                    retired3d.close()
+                    del self._view3d_bindings[axes]
+            superseded.figure.clear()
+            object.__setattr__(superseded, "figure_layer_images", ())
+            plt.close(superseded.figure)
+            self._results[:] = [r for r in self._results if r is not superseded]
         if scene.figure_layers:
             from ._frames import install
 
@@ -590,7 +609,9 @@ class MatplotlibSession:
     def _query_target(self, scene_id: str | None) -> tuple[Scene, MatplotlibProtocolRenderResult]:
         target = self._latest_scene_id if scene_id is None else scene_id
         if target in self._held_layer_scenes:
-            raise RuntimeError("figure layer update failed; close or render a new scene before use")
+            raise FrameHeldError(
+                "figure layer update failed; close or render a new scene before use"
+            )
         if target is None:
             raise RuntimeError("query() requires a rendered scene")
         try:
@@ -599,6 +620,64 @@ class MatplotlibSession:
             raise RuntimeError(
                 f"query() scene {target!r} has not been rendered by this session"
             ) from exc
+
+    def frame_update_stats(self, *, scene_id: str | None = None) -> dict[str, int]:
+        """Submitted logical operation counts for the current render epoch."""
+        self._require_open()
+        scene, _ = self._query_target(scene_id)
+        return dict(self._frame_coordinators[scene.id].traffic)
+
+    def capture(self, *, scene_id: str | None = None) -> bytes:
+        """Read back one accepted frame, including PNG encoding; not presentation."""
+        self._require_open()
+        if get_ident() != self._host_owner:
+            raise RuntimeError("capture requires the owning GUI thread")
+        from io import BytesIO
+
+        _, result = self._query_target(scene_id)
+        output = BytesIO()
+        from matplotlib import rc_context
+
+        with rc_context({"savefig.bbox": None}):
+            result.figure.savefig(
+                output,
+                format="png",
+                dpi=result.figure.dpi,
+                transparent=False,
+                facecolor=result.figure.get_facecolor(),
+            )
+        return output.getvalue()
+
+    def show(self, *, scene_id: str | None = None) -> MatplotlibProtocolRenderResult:
+        """Show an existing GUI-capable presentation without rebuilding data."""
+        self._require_open()
+        if get_ident() != self._host_owner:
+            raise RuntimeError("hosted operations require the owning GUI thread")
+        scene, result = self._query_target(scene_id)
+        if scene.figure_layers and not self._frame_coordinators[scene.id].has_preparer:
+            raise ValueError("hosted figure layers require a coordinated frame preparer")
+        manager = result.figure.canvas.manager
+        if manager is None:
+            raise ValueError("show requires a GUI-capable presentation; create it with display")
+        manager.show()
+        return result
+
+    def process_events(self) -> bool:
+        """Process pending GUI events without entering pyplot's global event loop."""
+        self._require_open()
+        if get_ident() != self._host_owner:
+            raise RuntimeError("hosted operations require the owning GUI thread")
+        from matplotlib._pylab_helpers import Gcf
+
+        active = False
+        for result in tuple(self._results):
+            manager = result.figure.canvas.manager
+            if manager is not None and manager in Gcf.get_all_fig_managers():
+                result.figure.canvas.flush_events()
+                active = manager in Gcf.get_all_fig_managers() or active
+        if any(c.state == "held" for c in self._frame_coordinators.values()):
+            raise FrameHeldError("frame presentation is held")
+        return active
 
     def run(self) -> None:
         self._require_open()

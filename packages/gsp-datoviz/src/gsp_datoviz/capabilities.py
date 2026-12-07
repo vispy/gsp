@@ -847,10 +847,25 @@ def gsp_capability_snapshot_from_datoviz(
         output_formats=output_formats,
         extensions=(
             "scene.update.points.v1",
+            *(("output.capture.png.v1",) if "png" in output_formats else ()),
+            *(
+                ("host.events.v1",)
+                if all(
+                    callable(getattr(dvz, name, None))
+                    for name in ("dvz_app_run", "dvz_app_should_exit")
+                )
+                else ()
+            ),
             *(("scene.figure_image_layers.v1",) if figure_layers_ready(dvz) else ()),
             *(
                 ("scene.frame_updates.v1", "scene.frame_outcomes.v1")
                 if frame_updates_ready(dvz)
+                else ()
+            ),
+            *(
+                ("scene.frame_data_updates.v1",)
+                if frame_updates_ready(dvz)
+                and callable(getattr(dvz, "dvz_visual_set_alpha_mode", None))
                 else ()
             ),
             *((SINGLE_MESH_PICK_CAPABILITY,) if datoviz_single_mesh_pick_ready(dvz) else ()),

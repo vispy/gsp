@@ -402,3 +402,119 @@ def test_hosted_initialization_failure_detaches_both_callbacks(backend, monkeypa
         assert caught.value is failure
         coordinator = session._frame_coordinators[scene.id]
         assert not coordinator.has_preparer and coordinator.state == "held"
+
+
+def test_data_frame_point_image_alpha_and_navigation_retention(backend):
+    from gsp.protocol import ImageVisual
+
+    base = snapshot()
+    image = ImageVisual(
+        "visual:image",
+        np.full((8, 8, 4), (30, 70, 220, 255), np.uint8),
+        extent=(-0.9, -0.3, -0.9, -0.3),
+        coordinate_space=base.visuals[0].coordinate_space,
+    )
+    scene = replace(
+        base,
+        visuals=(*base.visuals, image),
+        attachments=(
+            *base.attachments,
+            VisualAttachment(image.id, "panel:main", "view:main", z_order=-1),
+        ),
+    )
+    with gsp.open_session(backend=backend) as session:
+        assert gsp.FRAME_DATA_UPDATES_CAPABILITY in session.capabilities.extensions
+        result = session.render(scene)
+        point = replace(
+            scene.visuals[0],
+            positions=np.array([[0.6, 0.4]], np.float64),
+            colors=np.array([[40, 220, 70, 255]], np.uint8),
+            sizes=np.array([20], np.float32),
+        )
+        translucent = replace(
+            image,
+            image=np.full((8, 8, 4), (255, 200, 0, 128), np.uint8),
+            extent=(-0.95, -0.25, -0.95, -0.25),
+        )
+        replacements = (point, translucent)
+        session.on_prepare_frame(
+            lambda request: replace(
+                prepared(request, scene),
+                visuals=replacements if request.reason is FrameReason.SOURCE else (),
+            )
+        )
+        receipt = session.refresh_frame(
+            expected_revision=0, source_generation=1, reason=FrameReason.SOURCE
+        )
+        assert receipt.source_generation == 1
+        rgba = pixels(result, backend)
+        h, w = rgba.shape[:2]
+        np.testing.assert_allclose(rgba[round(0.3 * h), round(0.8 * w), :3], (40, 220, 70), atol=2)
+        np.testing.assert_allclose(rgba[round(0.8 * h), round(0.2 * w), :3], (138, 120, 40), atol=2)
+        before = session.frame_update_stats()
+        assert before["point_visual_updates"] == before["image_visual_updates"] == 1
+        assert before["image_texels_uploaded"] == 64
+        session.refresh_frame(
+            expected_revision=1,
+            source_generation=1,
+            reason=FrameReason.NAVIGATION,
+            views2d=(replace(scene.views2d[0], x_range=(-0.5, 1.5)),),
+        )
+        after = session.frame_update_stats()
+        for name in (
+            "point_visual_updates",
+            "point_items_uploaded",
+            "image_visual_updates",
+            "image_texels_uploaded",
+        ):
+            assert after[name] == before[name]
+        # Resetting opacity is a separate positive control after a blended update.
+        replacements = (
+            replace(translucent, image=np.full((8, 8, 4), (30, 200, 90, 255), np.uint8)),
+        )
+        session.refresh_frame(
+            expected_revision=2,
+            source_generation=2,
+            reason=FrameReason.SOURCE,
+            views2d=scene.views2d,
+        )
+        rgba = pixels(result, backend)
+        np.testing.assert_allclose(rgba[round(0.8 * h), round(0.2 * w), :3], (30, 200, 90), atol=2)
+        assert session.frame_update_stats()["image_visual_updates"] == 2
+        assert session.scene_revision() == 3
+
+
+def test_data_backend_failure_holds_and_new_layer_render_retires_old(backend, monkeypatch):
+    scene = snapshot()
+    with gsp.open_session(backend=backend) as session:
+        result = session.render(scene)
+        point = replace(scene.visuals[0], positions=np.array([[0.5, 0.5]], np.float32))
+        session.on_prepare_frame(
+            lambda request: replace(prepared(request, scene), visuals=(point,))
+        )
+        if backend == "matplotlib":
+            from gsp_matplotlib import _frame_data
+
+            def fail(*args):
+                raise RuntimeError("injected data execution failure")
+
+            monkeypatch.setattr(_frame_data, "apply", fail)
+        else:
+            from gsp_datoviz import frame_data
+
+            def fail(*args):
+                raise RuntimeError("injected data execution failure")
+
+            monkeypatch.setattr(frame_data, "apply", fail)
+        with pytest.raises(RuntimeError, match="data execution failure"):
+            session.refresh_frame(
+                expected_revision=0, source_generation=1, reason=FrameReason.SOURCE
+            )
+        assert not session._closed and session._scene_revisions[scene.id] == 0
+        assert session._frame_coordinators[scene.id].state == "held"
+        fresh = session.render(scene)
+        assert fresh is not result
+        if backend == "datoviz":
+            assert result._closed and len(session._renderers) == 1
+        else:
+            assert not result.figure.axes and len(session._results) == 1

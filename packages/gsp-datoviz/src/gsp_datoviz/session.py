@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from threading import get_ident
+
 from collections.abc import Callable
 
 from pathlib import Path
@@ -10,6 +12,7 @@ from typing import Any
 from gsp import Scene
 from gsp.frames import (
     FrameCoordinator,
+    FrameHeldError,
     FramePreparer,
     FrameOutcomeHandler,
     FrameReceipt,
@@ -86,6 +89,7 @@ class DatovizSession:
     backend_name = "datoviz"
 
     def __init__(self, *, request: SessionRequest) -> None:
+        self._host_owner = get_ident()
         self.request = request
         self._dvz = import_datoviz_v04()
         self.capabilities = datoviz_v04_capability_snapshot(self._dvz)
@@ -168,6 +172,7 @@ class DatovizSession:
         except Exception:
             renderer.close()
             raise
+        previous = self._scene_renderers.get(scene.id)
         self._renderers.append(renderer)
         self._renderer_scenes[id(renderer)] = scene
         self._scene_renderers[scene.id] = (scene, renderer)
@@ -175,6 +180,13 @@ class DatovizSession:
         self._latest_scene_id = scene.id
         if scene.id in self._frame_coordinators:
             self._frame_coordinators.pop(scene.id).close()
+        if previous is not None and (scene.figure_layers or previous[0].figure_layers):
+            _, superseded = previous
+            superseded.close()
+            self._renderers[:] = [r for r in self._renderers if r is not superseded]
+            self._renderer_scenes.pop(id(superseded), None)
+            self._interactive_view2d_renderers.discard(id(superseded))
+            self._interactive_view3d_renderers.discard(id(superseded))
         if scene.figure_layers and frame_updates_ready(self._dvz):
             from .frames import install
 
@@ -488,7 +500,7 @@ class DatovizSession:
             if getattr(renderer, "_closed", False):
                 raise RuntimeError("scene renderer is closed")
             if scene.figure_layers and renderer.figure_layers_held:
-                raise RuntimeError(
+                raise FrameHeldError(
                     "figure layer update failed; close or render a new scene before use"
                 )
             return scene, renderer
@@ -496,6 +508,63 @@ class DatovizSession:
             raise RuntimeError(
                 f"query() scene {target!r} has not been rendered by this session"
             ) from exc
+
+    def frame_update_stats(self, *, scene_id: str | None = None) -> dict[str, int]:
+        """Submitted logical operation counts for the current render epoch."""
+        self._require_open()
+        scene, _ = self._query_target(scene_id)
+        return dict(self._frame_coordinators[scene.id].traffic)
+
+    def capture(self, *, scene_id: str | None = None) -> bytes:
+        """Complete an accepted offscreen frame and encode its PNG screenshot."""
+        self._require_open()
+        if get_ident() != self._host_owner:
+            raise RuntimeError("capture requires the owning GUI thread")
+        _, renderer = self._query_target(scene_id)
+        return renderer.capture_png_bytes()
+
+    def show(self, *, scene_id: str | None = None) -> DatovizV04ProtocolRenderer:
+        """Expose an already rendered scene, retaining data and subscriptions."""
+        self._require_open()
+        if get_ident() != self._host_owner:
+            raise RuntimeError("hosted operations require the owning GUI thread")
+        scene, renderer = self._query_target(scene_id)
+        if scene.figure_layers:
+            coordinator = self._frame_coordinators.get(scene.id)
+            if coordinator is None or not coordinator.has_preparer:
+                raise ValueError("hosted figure layers require a coordinated frame preparer")
+            renderer.frame_live_enabled = True
+        renderer._ensure_live_view()
+        if scene.figure_layers:
+            from .frames import install_input
+
+            install_input(renderer)
+            if renderer.frame_resize is not None:
+                renderer.frame_resize(None)
+            self._frame_coordinators[scene.id].require_ready()
+        self._enable_interactive_view2d(renderer, scene)
+        self._enable_interactive_view3d(renderer, scene)
+        return renderer
+
+    def process_events(self) -> bool:
+        """Process one iteration per exposed app; report remaining open windows."""
+        self._require_open()
+        if get_ident() != self._host_owner:
+            raise RuntimeError("hosted operations require the owning GUI thread")
+        active = False
+        for _, renderer in tuple(self._scene_renderers.values()):
+            if renderer._closed or renderer.app is None or renderer.live_view is None:
+                continue
+            should_exit = renderer.dvz.dvz_app_should_exit
+            if should_exit(renderer.app):
+                continue
+            renderer.dvz.dvz_app_run(renderer.app, 1)
+            if renderer.live_layout_flush is not None:
+                renderer.live_layout_flush()
+            active = not should_exit(renderer.app) or active
+        if any(c.state == "held" for c in self._frame_coordinators.values()):
+            raise FrameHeldError("frame presentation is held")
+        return active
 
     def run(self) -> None:
         self._require_open()
