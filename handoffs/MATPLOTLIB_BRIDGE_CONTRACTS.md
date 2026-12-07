@@ -1,8 +1,12 @@
 # Proposed contracts for the bounded 2D bridge
 
-Status: feasibility established, contracts proposed, 7 December 2026. These are
-design requirements, not implemented APIs or advertised capabilities. Production
-implementation remains a separate task. Companion: [compatibility handoff](MATPLOTLIB_COMPAT.md).
+Status: first layer primitive implemented, 7 December 2026. ADR-0039 accepts the
+offscreen `FigureImageLayer` / `FigureLayerSession` profile in both adapters.
+Same-target updates retain resources and require an expected scene revision.
+Size changes still require a fresh render. Interactive display and picking are
+explicitly rejected until coordinated frame updates exist. The remaining
+contracts below are proposed requirements, not implemented capabilities.
+Companion: [compatibility handoff](MATPLOTLIB_COMPAT.md).
 
 ## Decision and ownership
 
@@ -13,8 +17,9 @@ source lifetime, routing and decoration rendering; adapters own native resources
 Core stays independent of Matplotlib, Datoviz and VisPy2.
 
 One integration owner accepts these contracts and their failure tests before
-production consumers depend on them. The work stops here at a runnable proof and
-the proposed contracts; no bridge session extension is installed by this change.
+production consumers depend on them. The initial adapter slice is independent
+of bridge extraction. It adds no Matplotlib source controller or coordinated
+navigation extension.
 
 ## G6: figure image layers
 
@@ -181,9 +186,10 @@ changed or rebuilt for this evidence.
 
 ## Implementation acceptance and next commits
 
-1. Accept the optional core records/session contracts; implement figure layers
-   and retained replacement in each adapter. Test alpha/order/origin, invalid
-   dimensions, resource identity, replacement teardown and disabled capabilities.
+1. Initial offscreen records and same-target retained updates are implemented
+   under ADR-0039, with alpha/order/origin, invalid dimensions, resource identity,
+   partial failure, teardown and disabled-capability tests. Resized storage
+   replacement still belongs to the coordinated update slice below.
 2. Implement synchronous preparation and commit guards in each adapter. Exercise
    pan/zoom/inversion, shared axes, resize/DPI, stale revisions, cancellation,
    partial failure/recovery, feedback suppression and callback teardown. Verify

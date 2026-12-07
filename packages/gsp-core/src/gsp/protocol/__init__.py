@@ -6,6 +6,8 @@ coexist with the legacy object graph while the protocol layer is introduced.
 
 PROTOCOL_VERSION = "0.2"
 
+from .figure_layers import FigureImageLayer, FigureLayerPhase
+
 from .capabilities import (
     AdaptationDecision,
     AdaptationOutcome,
@@ -373,6 +375,8 @@ from .visuals import (
 )
 
 __all__ = [
+    "FigureImageLayer",
+    "FigureLayerPhase",
     "PROTOCOL_VERSION",
     "AdaptationDecision",
     "AdaptationOutcome",

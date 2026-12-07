@@ -194,6 +194,8 @@ class MatplotlibProtocolRenderResult:
     panel_view_snapshot_ids: tuple[tuple[str, str | None], ...] = ()
     panel_view3d_projection_snapshots: tuple[tuple[str, View3DProjectionSnapshot | None], ...] = ()
 
+    figure_layer_images: tuple[tuple[str, matplotlib.image.FigureImage], ...] = ()
+
     @property
     def layout_snapshot_id(self) -> str:
         """Return the resolved layout snapshot id used by this render result."""
@@ -253,6 +255,7 @@ def render_protocol_scene_with_layout(
     panel_layout: PanelLayoutIntent | None = None,
     visual_z_orders: Mapping[str, int] | None = None,
     depth_order: str = "legacy",
+    decorations_owned_by_layers: bool = False,
 ) -> MatplotlibProtocolRenderResult:
     """Render a scene, closing only internally allocated figures on failure."""
     _validate_depth_order(depth_order)
@@ -283,6 +286,7 @@ def render_protocol_scene_with_layout(
             panel_layout=panel_layout,
             visual_z_orders=visual_z_orders,
             depth_order=depth_order,
+            decorations_owned_by_layers=decorations_owned_by_layers,
         )
     except BaseException:
         if owns_figure:
@@ -312,6 +316,7 @@ def _render_protocol_scene_with_layout(
     panel_layout: PanelLayoutIntent | None = None,
     visual_z_orders: Mapping[str, int] | None = None,
     depth_order: str = "legacy",
+    decorations_owned_by_layers: bool = False,
 ) -> MatplotlibProtocolRenderResult:
     """Render a protocol scene and report the resolved layout snapshot used."""
     _validate_depth_order(depth_order)
@@ -391,7 +396,19 @@ def _render_protocol_scene_with_layout(
         if len(matching_panels) != 1:
             raise ValueError("panel_layout must resolve the rendered panel exactly once")
         resolved_panel_rect = matching_panels[0].panel_rect_px
-        _place_native_axes_inside_resolved_panel(axes, resolved_panel_rect, target)
+        if decorations_owned_by_layers:
+            axes.set_position(
+                (
+                    resolved_panel_rect.x / target.logical_width_px,
+                    1
+                    - (resolved_panel_rect.y + resolved_panel_rect.height)
+                    / target.logical_height_px,
+                    resolved_panel_rect.width / target.logical_width_px,
+                    resolved_panel_rect.height / target.logical_height_px,
+                )
+            )
+        else:
+            _place_native_axes_inside_resolved_panel(axes, resolved_panel_rect, target)
 
     color_scale_map = color_scales if color_scales is not None else {}
     _render_protocol_panel_visuals(
@@ -422,8 +439,14 @@ def _render_protocol_scene_with_layout(
         for guide in colorbar_guide_tuple
     ]
 
+    if decorations_owned_by_layers:
+        if axis_guide_tuple or panel_text_guide_tuple or colorbar_guide_tuple or view3d is not None:
+            raise ValueError("figure layers require 2D panels without semantic guides")
+        axes.set_axis_off()
+        axes.patch.set_visible(False)
     if layout_snapshot is None:
-        _fit_guides_inside_panel(axes, colorbars, resolved_panel_rect, target)
+        if not decorations_owned_by_layers:
+            _fit_guides_inside_panel(axes, colorbars, resolved_panel_rect, target)
         snapshot = resolve_matplotlib_layout_snapshot(
             figure,
             axes,

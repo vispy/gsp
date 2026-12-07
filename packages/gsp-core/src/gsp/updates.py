@@ -9,9 +9,35 @@ from dataclasses import replace
 import numpy as np
 
 from .scene import Scene
-from .protocol import PointVisual, VisualTransformBinding
+from .protocol import FigureImageLayer, PointVisual, VisualTransformBinding
+from .protocol.figure_layers import validate_figure_layer_size
 
 POINT_UPDATE_CAPABILITY = "scene.update.points.v1"
+FIGURE_LAYERS_CAPABILITY = "scene.figure_image_layers.v1"
+
+
+def prepare_figure_layer_update(
+    scene: Scene,
+    layers: tuple[FigureImageLayer, ...],
+    *,
+    expected_revision: int,
+    current_revision: int,
+    width: int,
+    height: int,
+) -> Scene:
+    """Preflight a complete, same-target layer replacement with no side effects."""
+    if type(expected_revision) is not int or expected_revision != current_revision:
+        raise ValueError("figure layer update has a stale or invalid expected_revision")
+    if not scene.figure_layers:
+        raise ValueError("scene has no retained figure layers")
+    if not isinstance(layers, tuple) or any(not isinstance(x, FigureImageLayer) for x in layers):
+        raise TypeError("layers must be a tuple of FigureImageLayer values")
+    if [(x.id, x.phase, x.order) for x in layers] != [
+        (x.id, x.phase, x.order) for x in scene.figure_layers
+    ]:
+        raise ValueError("figure layer update cannot change layer topology or order")
+    validate_figure_layer_size(layers, width, height)
+    return replace(scene, figure_layers=layers)
 
 
 def _same_transform(a: VisualTransformBinding | None, b: VisualTransformBinding | None) -> bool:

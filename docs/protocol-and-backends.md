@@ -4,6 +4,14 @@ GSP is the semantic session layer beneath VisPy2. Producers create immutable `Sc
 caller-owned backend sessions select a renderer, validate capabilities, render, display, and
 answer queries. A figure or scene never owns a native backend object.
 
+The optional `scene.figure_image_layers.v1` profile adds full-target RGBA
+decorations below and above data through `Scene.figure_layers`. Its
+`FigureLayerSession.update_figure_layers(layers, expected_revision=revision)`
+reuses layer and data resources at the same target size. Check the session's
+capabilities before using it. The [scene contract](specification/scene.md#optional-figure-image-layers)
+defines alpha, ordering and failure behavior. This first profile is offscreen PNG
+only; interactive bridge navigation and resize transactions are still pending.
+
 ## Install and discover
 
 The workspace publishes no umbrella wheel. The first alpha targets `gsp-core`, `gsp-matplotlib` and `gsp-datoviz` alongside VisPy2 and final Datoviz v0.4. The Datoviz adapter declares a compatible RC3-or-later runtime dependency. Before publication, install the exact candidate wheels together. Ordinary execution uses the installed runtime; source development requires explicit `GSP_DATOVIZ_SOURCE=/path/to/datoviz`. See [release readiness](release-readiness.md) for current artifact evidence and remaining gates.

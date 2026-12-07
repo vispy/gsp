@@ -15,6 +15,7 @@ from gsp.protocol import (
     DepthMode,
     GUIDE_QUERY_PAYLOAD_KIND,
     ImageVisual,
+    FigureImageLayer,
     MarkerVisual,
     MeshVisual,
     PointVisual,
@@ -34,6 +35,8 @@ from gsp.protocol import (
 from ._live_view2d import _MatplotlibLiveView2DBinding
 from ._live_view3d import _MatplotlibLiveView3DBinding
 from ._point_update import update_point_collection
+from . import _figure_layers
+from gsp.updates import prepare_figure_layer_update
 from ._native_point_query import native_point_query
 from ._panel_state import (
     _combine_panel_results,
@@ -75,6 +78,7 @@ class MatplotlibSession:
         self._scene_results: dict[str, tuple[Scene, MatplotlibProtocolRenderResult]] = {}
         self._latest_scene_id: str | None = None
         self._scene_revisions: dict[str, int] = {}
+        self._held_layer_scenes: set[str] = set()
         self._view2d_bindings: dict[Any, _MatplotlibLiveView2DBinding] = {}
         self._view3d_bindings: dict[Any, _MatplotlibLiveView3DBinding] = {}
         self._closed = False
@@ -125,7 +129,14 @@ class MatplotlibSession:
         panel_results: list[MatplotlibProtocolRenderResult] = []
         import matplotlib.pyplot as plt
 
-        figure = plt.figure()
+        if scene.figure_layers:
+            from matplotlib.figure import Figure
+            from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+            figure = Figure()
+            FigureCanvasAgg(figure)
+        else:
+            figure = plt.figure()
         bindings: dict[Any, _MatplotlibLiveView2DBinding] = {}
         bindings3d: dict[Any, _MatplotlibLiveView3DBinding] = {}
         try:
@@ -160,15 +171,17 @@ class MatplotlibSession:
                     figure=figure,
                     visual_z_orders={item.visual_id: item.z_order for item in scene.attachments},
                     depth_order=depth_order,
+                    decorations_owned_by_layers=bool(scene.figure_layers),
                 )
                 figure = panel_result.figure
                 panel_results.append(panel_result)
 
             result = _combine_panel_results(panel_results, consumed=layout_snapshot is not None)
+            _figure_layers.install_figure_layers(scene, result)
             if layout_snapshot is not None:
                 figure.canvas.draw()
                 _assert_consumed_axis_fit(result, scene, layout_snapshot)
-            for view2d in scene.views2d:
+            for view2d in () if scene.figure_layers else scene.views2d:
                 axes = result.axes_for_panel(view2d.panel_id)
                 bindings[axes] = _MatplotlibLiveView2DBinding(
                     result=result,
@@ -186,8 +199,26 @@ class MatplotlibSession:
                     depth_order=depth_order,
                 )
             if target is not None:
+                if scene.figure_layers and (
+                    savefig_kwargs.get("bbox_inches") is not None
+                    or savefig_kwargs.get("dpi", result.figure.dpi) != result.figure.dpi
+                ):
+                    raise ValueError("figure layers require uncropped export at the resolved DPI")
                 savefig_kwargs.setdefault("dpi", result.figure.dpi)
-                result.figure.savefig(target, **savefig_kwargs)
+                if scene.figure_layers:
+                    from matplotlib import rc_context
+
+                    if Path(target).suffix.lower() != ".png" or savefig_kwargs.get(
+                        "format"
+                    ) not in (
+                        None,
+                        "png",
+                    ):
+                        raise ValueError("figure layers v1 support PNG export only")
+                    with rc_context({"savefig.bbox": None}):
+                        result.figure.savefig(target, **savefig_kwargs)
+                else:
+                    result.figure.savefig(target, **savefig_kwargs)
         except BaseException:
             for binding in bindings.values():
                 binding.close()
@@ -197,6 +228,7 @@ class MatplotlibSession:
             raise
         self._results.append(result)
         self._scene_results[scene.id] = (scene, result)
+        self._held_layer_scenes.discard(scene.id)
         self._scene_revisions[scene.id] = self._scene_revisions.get(scene.id, -1) + 1
         self._latest_scene_id = scene.id
         self._view2d_bindings.update(bindings)
@@ -227,6 +259,37 @@ class MatplotlibSession:
         """Return the revision of the latest successful render/update of a scene."""
         self._require_open()
         scene, _ = self._query_target(scene_id)
+        return self._scene_revisions[scene.id]
+
+    def update_figure_layers(
+        self,
+        layers: tuple[FigureImageLayer, ...],
+        *,
+        expected_revision: int,
+        scene_id: str | None = None,
+    ) -> int:
+        """Replace complete layer values at the unchanged physical target size."""
+        self._require_open()
+        scene, result = self._query_target(scene_id)
+        width, height = result.figure.canvas.get_width_height(physical=True)
+        canvas = result.resolved_canvas
+        if (width, height) != (canvas.framebuffer_width, canvas.framebuffer_height):
+            raise ValueError("figure layer target changed; render a new scene")
+        updated = prepare_figure_layer_update(
+            scene,
+            layers,
+            expected_revision=expected_revision,
+            current_revision=self._scene_revisions[scene.id],
+            width=width,
+            height=height,
+        )
+        try:
+            _figure_layers.update_figure_layers(updated, result)
+        except BaseException:
+            self._held_layer_scenes.add(scene.id)
+            raise
+        self._scene_results[scene.id] = (updated, result)
+        self._scene_revisions[scene.id] += 1
         return self._scene_revisions[scene.id]
 
     def update_point(self, visual: PointVisual, *, scene_id: str | None = None) -> int:
@@ -261,6 +324,8 @@ class MatplotlibSession:
         layout_provider: Callable[[Scene], ResolvedLayoutSnapshot] | None = None,
         **kwargs: Any,
     ) -> MatplotlibProtocolRenderResult:
+        if scene.figure_layers:
+            raise ValueError("figure layers v1 are offscreen-only until coordinated frame updates")
         result = self.render(scene, layout_snapshot=layout_snapshot, **kwargs)
         if layout_provider is not None:
             from ._live_layout import install_live_layout_provider
@@ -283,6 +348,11 @@ class MatplotlibSession:
             return unsupported_query_result(
                 request,
                 f"panel {request.panel_id!r} is not present in scene {scene.id!r}",
+            )
+
+        if scene.figure_layers:
+            return unsupported_query_result(
+                request, diagnostic="figure layer picking is unsupported"
             )
 
         layout_snapshot_id = result.layout_snapshot_id
@@ -420,6 +490,8 @@ class MatplotlibSession:
 
     def _query_target(self, scene_id: str | None) -> tuple[Scene, MatplotlibProtocolRenderResult]:
         target = self._latest_scene_id if scene_id is None else scene_id
+        if target in self._held_layer_scenes:
+            raise RuntimeError("figure layer update failed; close or render a new scene before use")
         if target is None:
             raise RuntimeError("query() requires a rendered scene")
         try:
@@ -431,6 +503,8 @@ class MatplotlibSession:
 
     def run(self) -> None:
         self._require_open()
+        if any(scene.figure_layers for scene, _ in self._scene_results.values()):
+            raise ValueError("figure layers v1 are offscreen-only until coordinated frame updates")
         import matplotlib.pyplot as plt
 
         plt.show()
@@ -445,6 +519,9 @@ class MatplotlibSession:
         for binding3d in self._view3d_bindings.values():
             binding3d.close()
         for result in self._results:
+            if result.figure_layer_images:
+                result.figure.clear()
+                object.__setattr__(result, "figure_layer_images", ())
             plt.close(result.figure)
         self._closed = True
 

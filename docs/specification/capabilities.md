@@ -92,3 +92,9 @@ Console logs may supplement diagnostics but do not replace them. A query miss is
 | mesh triangle pick | mesh render scope, query scope, identity payload, snapshot freshness; geometry/facing separately |
 
 `GSP-CAP-010`: support tables and backend profiles use the same separation as runtime planning: protocol acceptance, producer coverage, rendering, query/readback, output, and evidence are distinct.
+
+The optional `scene.figure_image_layers.v1` extension identifies the bounded
+offscreen profile in the [scene model](scene.md#optional-figure-image-layers).
+It does not imply coordinated navigation, resize, or layer-aware picking.
+Datoviz advertises it only when the required public image, field, attachment and
+render-suspension APIs are present. Matplotlib advertises its reference path.

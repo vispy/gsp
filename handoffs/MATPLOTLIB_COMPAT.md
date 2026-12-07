@@ -36,7 +36,10 @@ Do not relax raw protocol validation to admit non-finite vertices. Any later mis
 
 ## Minimum additions for the first 2D bridge
 
-These are proposed contracts, not existing APIs. Resolve and test them before production bridge code relies on them.
+The initial G6 offscreen layer primitive and same-target retained updates now
+exist under ADR-0039 (`scene.figure_image_layers.v1`). Navigation, resize/frame
+coordination and the remaining proposed contracts still need implementation
+before production bridge code relies on them.
 
 The [bounded bridge contracts and feasibility report](MATPLOTLIB_BRIDGE_CONTRACTS.md)
 now specify G6/G12/G13, ownership, failure handling and implementation acceptance.

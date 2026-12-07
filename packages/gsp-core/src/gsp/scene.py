@@ -12,6 +12,7 @@ from .protocol import (
     ColorbarGuide,
     CoordinateSpace,
     ExplicitPanelLayoutV1,
+    FigureImageLayer,
     ImageVisual,
     MarkerVisual,
     MeshVisual,
@@ -66,10 +67,32 @@ class Scene:
     textures: tuple[Texture2D, ...] = ()
     transforms: tuple[AffineTransform2DResource, ...] = ()
     canvas_size: CanvasSize | None = None
+    figure_layers: tuple[FigureImageLayer, ...] = ()
 
     def __post_init__(self) -> None:
         """Reject ambiguous panel, view, visual, attachment, and guide relationships."""
         validate_id(self.id)
+        object.__setattr__(self, "figure_layers", tuple(self.figure_layers))
+        if any(not isinstance(layer, FigureImageLayer) for layer in self.figure_layers):
+            raise TypeError("Scene.figure_layers must contain only FigureImageLayer values")
+        layer_ids = [layer.id for layer in self.figure_layers]
+        if len(set(layer_ids)) != len(layer_ids):
+            raise ValueError("figure layers must have unique ids")
+        if self.figure_layers:
+            if self.canvas_size is None:
+                raise ValueError("figure layers require an explicit canvas_size")
+            if self.views3d or self.axis_guides or self.panel_text_guides or self.colorbar_guides:
+                raise ValueError("figure layers v1 require 2D panels without semantic guides")
+            entities = (
+                *self.panels,
+                *self.views2d,
+                *self.visuals,
+                *self.textures,
+                *self.color_scales,
+                *self.transforms,
+            )
+            if set(layer_ids) & {self.id, *(item.id for item in entities)}:
+                raise ValueError("figure layer ids must not collide with scene entities")
         if not self.panels:
             raise ValueError("Scene requires at least one panel")
         if not isinstance(self.panel_layout, ExplicitPanelLayoutV1):

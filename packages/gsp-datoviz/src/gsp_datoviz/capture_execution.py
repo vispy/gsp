@@ -33,6 +33,8 @@ if TYPE_CHECKING:
 
 def capture_png_bytes(self: DatovizV04ProtocolRenderer) -> bytes:
     """Render one offscreen frame and return PNG screenshot/export bytes."""
+    if self.figure_layers_held:
+        raise RuntimeError("figure layer renderer is held after failure; close it")
     if not datoviz_v04_capture_ready(self.dvz):
         diagnostics = ", ".join(datoviz_v04_capture_diagnostics(self.dvz))
         raise DatovizV04Unavailable(f"Datoviz offscreen PNG capture is unavailable: {diagnostics}")

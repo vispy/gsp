@@ -1162,7 +1162,7 @@ def _create_rgba8_sampled_field(
     desc.depth = 1
 
     sampled_field = self.dvz.dvz_sampled_field(self.scene, desc)
-    if sampled_field is None:
+    if _is_null_handle(sampled_field):
         raise DatovizV04Unsupported("Datoviz sampled-field image allocation failed")
 
     view = self.dvz.dvz_field_data_view()

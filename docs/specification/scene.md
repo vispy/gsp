@@ -93,3 +93,31 @@ The dependency order for creation is resource → transform/view → visual/guid
 `GSP-SCENE-011`: an update validates the complete replacement semantic record. Patch operations are not field-by-field backend mutations; omitted fields retain their value only when the command schema explicitly defines patch semantics.
 
 `GSP-SCENE-012`: a renderer may retain or rebuild native objects, but identity, revision, ordering, query attribution, and diagnostics remain expressed through public semantic IDs.
+
+## Optional figure image layers
+
+`GSP-SCENE-013`: the in-process `scene.figure_image_layers.v1` extension adds
+`Scene.figure_layers`, a tuple of owned `FigureImageLayer` values. Each value has
+an ID, positive uint8 `(H, W, 4)` image, `FigureLayerPhase` and integer `order`.
+Pixels use encoded sRGB and straight alpha with row zero at the top, filling the
+resolved physical target at one source pixel per framebuffer pixel. An explicit
+canvas size is required. IDs are unique and do not collide with other scene
+entities. Underlays draw before all data panels and overlays after them; order
+is ascending within a phase and stable by tuple position for ties. This profile
+uses legacy sRGB blending, clears data-panel backgrounds and suppresses implicit
+axes/reserves. Semantic guides and View3D are rejected.
+
+`GSP-SCENE-014`: `FigureLayerSession.update_figure_layers` validates the complete
+replacement and required expected scene revision before mutating an adapter.
+IDs, tuple order, phases, ordering and target dimensions stay fixed. Success
+preserves layer storage and data visuals, installs owned accepted values and
+advances the scene revision once. Partial execution failure blocks further use
+of that renderer, including capture, until close or a fresh scene render. It
+never resumes native rendering after a partial upload failure.
+
+The v1 profile supports offscreen PNG composition and same-target retained
+updates. Interactive display/run and layered-scene picking are unsupported.
+Resize requires a new render; coordinated view/layout updates are a separate
+extension. Returned backend objects are escape hatches, not permission to mutate
+or draw a partially failed scene through GSP. This extension adds no remote
+transport or command-server contract.

@@ -12,6 +12,8 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 from gsp.protocol import (
+    FigureImageLayer,
+    FigureLayerPhase,
     AffineTransform2DResource,
     CanvasSize,
     CapabilitySnapshot,
@@ -894,6 +896,9 @@ class DatovizV04ProtocolRenderer:
     """Minimal point/image renderer using Datoviz v0.4 top-level functions."""
 
     panel_title_handles: dict[str, tuple[Any, Any]] = field(default_factory=dict, init=False)
+    figure_layers: tuple[FigureImageLayer, ...] = field(default=(), kw_only=True)
+    figure_layer_handles: dict[str, tuple[Any, Any]] = field(default_factory=dict, init=False)
+    figure_layers_held: bool = field(default=False, init=False)
     dvz: Any = None
     color_scales: Mapping[str, ColorScale] | None = None
     texture_resources: Mapping[str, Texture2D] | None = None
@@ -1029,32 +1034,56 @@ class DatovizV04ProtocolRenderer:
         self.width = self.resolved_canvas.framebuffer_width
         self.height = self.resolved_canvas.framebuffer_height
 
+        if self.figure_layers:
+            from .figure_layers import figure_layers_ready
+            from gsp.protocol.figure_layers import validate_figure_layer_size
+
+            if not figure_layers_ready(self.dvz) or self.color_pipeline != "legacy_srgb_blend":
+                raise DatovizV04Unsupported(
+                    "figure layers require the public RGBA API and legacy sRGB blending"
+                )
+            validate_figure_layer_size(self.figure_layers, self.width, self.height)
+
         self.scene = self.dvz.dvz_scene()
-        self.figure = self.dvz.dvz_figure(self.scene, self.width, self.height, 0)
-        _set_figure_color_pipeline(self.dvz, self.figure, self.color_pipeline)
-        # A consumed plot viewport leaves figure margins outside the main native panel.
-        # Paint the figure background through an ordinary fixed native background panel,
-        # before any canonical scene panels, so live and captured targets agree.
-        if self.panel_bounds not in (None, (0.0, 0.0, 1.0, 1.0)) and callable(
-            getattr(self.dvz, "dvz_panel_set_background_color", None)
-        ):
-            self.figure_background_panel = _create_panel(
-                self.dvz, self.figure, (0.0, 0.0, 1.0, 1.0)
-            )
-            _set_panel_background_color(
-                self.dvz, self.figure_background_panel, self.background_rgba8
-            )
-        self.panel = _create_panel(self.dvz, self.figure, self.panel_bounds)
-        _set_panel_background_color(self.dvz, self.panel, self.background_rgba8)
-        _configure_ndc_panel_view2d(self.dvz, self.panel)
-        if self.view is not None:
-            self.apply_datoviz_data_view2d(self.view)
-        if self.view3d is not None:
-            self.native_view3d_camera = _configure_datoviz_view3d_camera(
-                self.dvz, self.panel, self.view3d
-            )
-            self.retained_view3d_update_stats.view_projection_uniform_updates += 1
-        self._store_active_panel_state()
+        try:
+            self.figure = self.dvz.dvz_figure(self.scene, self.width, self.height, 0)
+            _set_figure_color_pipeline(self.dvz, self.figure, self.color_pipeline)
+            # A consumed plot viewport leaves figure margins outside the main native panel.
+            # Paint the figure background through an ordinary fixed native background panel,
+            # before any canonical scene panels, so live and captured targets agree.
+            if self.panel_bounds not in (None, (0.0, 0.0, 1.0, 1.0)) and callable(
+                getattr(self.dvz, "dvz_panel_set_background_color", None)
+            ):
+                self.figure_background_panel = _create_panel(
+                    self.dvz, self.figure, (0.0, 0.0, 1.0, 1.0)
+                )
+                _set_panel_background_color(
+                    self.dvz, self.figure_background_panel, self.background_rgba8
+                )
+            if self.figure_layers:
+                from .figure_layers import add_phase
+
+                add_phase(self, FigureLayerPhase.UNDERLAY)
+            self.panel = _create_panel(self.dvz, self.figure, self.panel_bounds)
+            if self.figure_layers:
+                _require_datoviz_success(
+                    self.dvz.dvz_panel_clear_background(self.panel),
+                    "figure layer data panel clear failed",
+                )
+            else:
+                _set_panel_background_color(self.dvz, self.panel, self.background_rgba8)
+            _configure_ndc_panel_view2d(self.dvz, self.panel)
+            if self.view is not None:
+                self.apply_datoviz_data_view2d(self.view)
+            if self.view3d is not None:
+                self.native_view3d_camera = _configure_datoviz_view3d_camera(
+                    self.dvz, self.panel, self.view3d
+                )
+                self.retained_view3d_update_stats.view_projection_uniform_updates += 1
+            self._store_active_panel_state()
+        except BaseException:
+            self.close()
+            raise
 
     def _store_active_panel_state(self) -> None:
         return _panels._store_active_panel_state(self)
@@ -1320,6 +1349,8 @@ class DatovizV04ProtocolRenderer:
         A ``frame_count`` of 0 follows Datoviz convention and runs until the user
         closes the window. Tests may set ``GSP_TEST=True`` to avoid blocking.
         """
+        if self.figure_layers:
+            raise ValueError("figure layers v1 are offscreen-only until coordinated frame updates")
         if os.environ.get("GSP_TEST") == "True":
             return
         if frame_count < 0:

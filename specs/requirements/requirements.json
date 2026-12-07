@@ -757,6 +757,34 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-013",
+      "notes": "Bounded in-process offscreen profile, ADR-0039; native pixel controls require an identified runtime.",
+      "source": "adrs/ADR-0039-figure-image-layers-v1.md",
+      "statement": "Owned full-target figure layers have explicit phase/order, alpha and physical dimensions.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_figure_layer_records.py",
+        "packages/gsp-matplotlib/tests/test_figure_layers.py",
+        "packages/gsp-datoviz/tests/test_datoviz_figure_layers.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-014",
+      "notes": "Bounded in-process offscreen profile, ADR-0039; native pixel controls require an identified runtime.",
+      "source": "adrs/ADR-0039-figure-image-layers-v1.md",
+      "statement": "Complete retained layer updates validate expected revision and preserve resources; partial failure blocks use.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_figure_layer_records.py",
+        "packages/gsp-matplotlib/tests/test_figure_layers.py",
+        "packages/gsp-datoviz/tests/test_datoviz_figure_layers.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",

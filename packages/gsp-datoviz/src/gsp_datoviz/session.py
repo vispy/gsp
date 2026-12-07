@@ -9,8 +9,11 @@ from typing import Any
 
 from gsp import Scene
 from gsp.backends import SessionRequest
-from gsp.updates import prepare_point_update
+from gsp.updates import prepare_point_update, prepare_figure_layer_update, FIGURE_LAYERS_CAPABILITY
+from .figure_layers import add_phase, update_layers
 from gsp.protocol import (
+    FigureImageLayer,
+    FigureLayerPhase,
     VIEW3D_NAVIGATION_ORBIT_PAN_ZOOM_CAPABILITY,
     VIEW3D_QUERY_PAYLOAD_KIND,
     AdaptationOutcome,
@@ -127,6 +130,8 @@ class DatovizSession:
                 f"{sorted(scope.value for scope in unsupported_clip_scopes)!r}"
             )
         _validate_consumed_layout_scene(scene, layout_snapshot)
+        if scene.figure_layers and FIGURE_LAYERS_CAPABILITY not in self.capabilities.extensions:
+            raise ValueError("Datoviz runtime does not support figure layers")
         if scene.panel_text_guides:
             self._diagnostics.append(
                 TITLE_ADAPTATION if title_api_ready(self._dvz) else TITLE_UNSUPPORTED
@@ -166,6 +171,31 @@ class DatovizSession:
         scene, _ = self._query_target(scene_id)
         return self._scene_revisions[scene.id]
 
+    def update_figure_layers(
+        self,
+        layers: tuple[FigureImageLayer, ...],
+        *,
+        expected_revision: int,
+        scene_id: str | None = None,
+    ) -> int:
+        """Replace complete layer values without replacing native visuals or fields."""
+        self._require_open()
+        scene, renderer = self._query_target(scene_id)
+        canvas = renderer.resolved_canvas
+        updated = prepare_figure_layer_update(
+            scene,
+            layers,
+            expected_revision=expected_revision,
+            current_revision=self._scene_revisions[scene.id],
+            width=canvas.framebuffer_width,
+            height=canvas.framebuffer_height,
+        )
+        update_layers(renderer, updated.figure_layers)
+        self._renderer_scenes[id(renderer)] = updated
+        self._scene_renderers[scene.id] = (updated, renderer)
+        self._scene_revisions[scene.id] += 1
+        return self._scene_revisions[scene.id]
+
     def update_point(self, visual: PointVisual, *, scene_id: str | None = None) -> int:
         """Replace bounded point values without recreating native resources."""
         self._require_open()
@@ -194,6 +224,8 @@ class DatovizSession:
         layout_provider: Callable[[Scene], ResolvedLayoutSnapshot] | None = None,
         **kwargs: Any,
     ) -> DatovizV04ProtocolRenderer:
+        if scene.figure_layers:
+            raise ValueError("figure layers v1 are offscreen-only until coordinated frame updates")
         if kwargs:
             raise TypeError(f"unsupported Datoviz display options: {sorted(kwargs)!r}")
         if frame_count < 1:
@@ -225,6 +257,9 @@ class DatovizSession:
                 request,
                 f"panel {request.panel_id!r} is not present in scene {scene.id!r}",
             )
+
+        if scene.figure_layers:
+            return _unsupported_query_result(request, "figure layer picking is unsupported")
 
         if getattr(renderer, "live_layout_stale", False):
             return QueryResult(
@@ -369,7 +404,12 @@ class DatovizSession:
         if target is None:
             raise RuntimeError("query() requires a rendered scene")
         try:
-            return self._scene_renderers[target]
+            scene, renderer = self._scene_renderers[target]
+            if scene.figure_layers and renderer.figure_layers_held:
+                raise RuntimeError(
+                    "figure layer update failed; close or render a new scene before use"
+                )
+            return scene, renderer
         except KeyError as exc:
             raise RuntimeError(
                 f"query() scene {target!r} has not been rendered by this session"
@@ -381,6 +421,8 @@ class DatovizSession:
             raise RuntimeError("run() requires a rendered scene")
         renderer = self._renderers[-1]
         scene = self._renderer_scenes[id(renderer)]
+        if scene.figure_layers:
+            raise ValueError("figure layers v1 are offscreen-only until coordinated frame updates")
         self._enable_interactive_view2d(renderer, scene)
         self._enable_interactive_view3d(renderer, scene)
         renderer.show(frame_count=0)
@@ -459,6 +501,7 @@ class DatovizSession:
         panel_bounds = None
         renderer = DatovizV04ProtocolRenderer(
             dvz=self._dvz,
+            figure_layers=scene.figure_layers,
             color_scales={item.id: item for item in scene.color_scales},
             texture_resources={item.id: item for item in scene.textures},
             canvas_size=(
@@ -503,6 +546,8 @@ class DatovizSession:
                 for guide in scene.colorbar_guides:
                     if guide.panel_id == panel.id:
                         renderer.add_colorbar_guide(guide)
+            if scene.figure_layers:
+                add_phase(renderer, FigureLayerPhase.OVERLAY)
             set_layout = getattr(renderer, "set_authoritative_scene_layout_snapshot", None)
             if set_layout is not None:
                 set_layout(layout_snapshot)

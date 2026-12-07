@@ -10,6 +10,7 @@ from typing import Any, Protocol, runtime_checkable
 from .protocol import (
     PROTOCOL_VERSION,
     CapabilitySnapshot,
+    FigureImageLayer,
     QueryRequest,
     QueryResult,
     PointVisual,
@@ -99,6 +100,20 @@ class BackendSession(Protocol):
     def close(self) -> None: ...
     def __enter__(self) -> "BackendSession": ...
     def __exit__(self, exc_type: object, exc: object, traceback: object) -> None: ...
+
+
+@runtime_checkable
+class FigureLayerSession(Protocol):
+    """Optional same-target layer update extension; no navigation transaction."""
+
+    def update_figure_layers(
+        self,
+        layers: tuple[FigureImageLayer, ...],
+        *,
+        expected_revision: int,
+        scene_id: str | None = None,
+    ) -> int: ...
+    def scene_revision(self, scene_id: str | None = None) -> int: ...
 
 
 @runtime_checkable

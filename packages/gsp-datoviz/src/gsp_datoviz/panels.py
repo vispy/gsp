@@ -30,6 +30,7 @@ from .native_api import (
     _configure_datoviz_view3d_camera,
     _configure_ndc_panel_view2d,
     _set_panel_background_color,
+    _require_datoviz_success,
 )
 
 if TYPE_CHECKING:
@@ -143,7 +144,12 @@ def add_retained_panel(
     self.view2d_axis_state = None
     self.native_view3d_camera = None
     self.panel = _create_panel(self.dvz, self.figure, panel_bounds)
-    _set_panel_background_color(self.dvz, self.panel, self.background_rgba8)
+    if self.figure_layers:
+        _require_datoviz_success(
+            self.dvz.dvz_panel_clear_background(self.panel), "figure layer data panel clear failed"
+        )
+    else:
+        _set_panel_background_color(self.dvz, self.panel, self.background_rgba8)
     _configure_ndc_panel_view2d(self.dvz, self.panel)
     if view is not None:
         self.apply_datoviz_data_view2d(view)
