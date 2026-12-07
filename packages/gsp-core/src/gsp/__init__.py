@@ -13,6 +13,7 @@ from .backends import (
     PointUpdateSession,
     FigureLayerSession,
     FrameUpdateSession,
+    FrameOutcomeSession,
     MeshPickSession,
     discover_backends,
     open_session,
@@ -20,6 +21,9 @@ from .backends import (
 from .scene import Scene
 from .frames import (
     FramePreparer,
+    FrameOutcome,
+    FrameOutcomeHandler,
+    FrameOutcomeStatus,
     FrameReason,
     FrameRequest,
     FrameUpdate,
@@ -30,6 +34,10 @@ from .frames import (
 __version__ = "0.2.0a1"
 
 __all__ = [
+    "FrameOutcomeSession",
+    "FrameOutcome",
+    "FrameOutcomeHandler",
+    "FrameOutcomeStatus",
     "__version__",
     "BackendCapabilityError",
     "BackendCompatibilityError",

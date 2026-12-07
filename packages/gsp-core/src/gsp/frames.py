@@ -25,6 +25,7 @@ from .protocol import (
 from .protocol.figure_layers import validate_figure_layer_size
 
 FRAME_UPDATES_CAPABILITY = "scene.frame_updates.v1"
+FRAME_OUTCOMES_CAPABILITY = "scene.frame_outcomes.v1"
 
 
 class FrameReason(str, Enum):
@@ -121,6 +122,46 @@ class FrameReceipt:
 FramePreparer = Callable[[FrameRequest], FrameUpdate | None]
 
 
+class FrameOutcomeStatus(str, Enum):
+    COMMITTED = "committed"
+    CANCELLED = "cancelled"
+    FAILED = "failed"
+
+
+@dataclass(frozen=True, slots=True)
+class FrameOutcome:
+    """One terminal producer notification, while presentation is still paused."""
+
+    request: FrameRequest
+    status: FrameOutcomeStatus
+    receipt: FrameReceipt | None = None
+    error: BaseException | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.request, FrameRequest) or not isinstance(
+            self.status, FrameOutcomeStatus
+        ):
+            raise TypeError("frame outcomes require a FrameRequest and FrameOutcomeStatus")
+        if self.status is FrameOutcomeStatus.COMMITTED:
+            if not isinstance(self.receipt, FrameReceipt) or self.error is not None:
+                raise ValueError("committed outcome requires a receipt and no error")
+            if (
+                self.receipt.scene_id != self.request.scene_id
+                or self.receipt.request_id != self.request.request_id
+                or self.receipt.source_generation != self.request.source_generation
+                or self.receipt.layout_snapshot_id != self.request.layout_snapshot.snapshot_id
+            ):
+                raise ValueError("committed receipt does not match the frame request")
+        elif self.status is FrameOutcomeStatus.CANCELLED:
+            if self.receipt is not None or self.error is not None:
+                raise ValueError("cancelled outcome cannot carry a receipt or error")
+        elif self.receipt is not None or not isinstance(self.error, BaseException):
+            raise ValueError("failed outcome requires an error and no receipt")
+
+
+FrameOutcomeHandler = Callable[[FrameOutcome], None]
+
+
 def initial_frame_layout(scene: Scene, canvas: ResolvedCanvas) -> ResolvedLayoutSnapshot:
     target = RenderTarget(
         canvas.canvas_width_px,
@@ -177,6 +218,8 @@ class FrameCoordinator:
         self._cleanup = cleanup
         self._owner = get_ident()
         self._handler: FramePreparer | None = None
+        self._on_outcome: FrameOutcomeHandler | None = None
+        self._notifying = False
         self._subscription_serial = 0
         self._serial = 0
         self.source_generation = 0
@@ -205,13 +248,18 @@ class FrameCoordinator:
         if get_ident() != self._owner:
             raise RuntimeError("frame updates require the owning GUI thread")
 
-    def subscribe(self, handler: FramePreparer) -> FrameSubscription:
+    def subscribe(
+        self, handler: FramePreparer, *, on_outcome: FrameOutcomeHandler | None = None
+    ) -> FrameSubscription:
         self.require_ready()
         if not callable(handler):
             raise TypeError("frame preparer must be callable")
+        if on_outcome is not None and not callable(on_outcome):
+            raise TypeError("frame outcome handler must be callable")
         if self._handler is not None:
             raise RuntimeError("scene already has a frame preparer")
         self._handler = handler
+        self._on_outcome = on_outcome
         self._subscription_serial += 1
         token = self._subscription_serial
 
@@ -219,10 +267,11 @@ class FrameCoordinator:
             if self.state == "closed":
                 return
             self.require_owner()
-            if self.state in ("preparing", "committing"):
+            if self._notifying or self.state in ("preparing", "committing"):
                 raise RuntimeError("cannot unsubscribe during a frame transaction")
             if self._subscription_serial == token:
                 self._handler = None
+                self._on_outcome = None
 
         return FrameSubscription(unsubscribe)
 
@@ -238,6 +287,7 @@ class FrameCoordinator:
         self.require_ready()
         if self._handler is None:
             raise RuntimeError("scene requires a frame preparer")
+        handler, on_outcome = self._handler, self._on_outcome
         scene, revision, old_layout = self._current()
         if type(expected_revision) is not int or expected_revision != revision:
             raise ValueError("frame update has a stale expected_revision")
@@ -301,9 +351,14 @@ class FrameCoordinator:
             layout,
         )
         self.state = "preparing"
+        attempted = False
+        receipt: FrameReceipt | None = None
+        failure: BaseException | None = None
+        backend_failure = False
         try:
             self._pause()
-            update = self._handler(request)
+            attempted = True
+            update = handler(request)
             if update is None:
                 return None
             if not isinstance(update, FrameUpdate) or update.request is not request:
@@ -355,27 +410,58 @@ class FrameCoordinator:
                 self._apply(updated, resolved, fresh)
                 accepted = self._accept(updated)
             except BaseException:
-                self.state = "held"
-                self._hold()
+                backend_failure = True
                 raise
             self.source_generation = source_generation
-            return FrameReceipt(
+            receipt = FrameReceipt(
                 scene.id, accepted, request.request_id, source_generation, fresh.snapshot_id
             )
+            return receipt
+        except BaseException as error:
+            failure = error
+            raise
         finally:
+            if attempted and on_outcome is not None:
+                outcome = FrameOutcome(
+                    request,
+                    FrameOutcomeStatus.FAILED
+                    if failure is not None
+                    else FrameOutcomeStatus.COMMITTED
+                    if receipt is not None
+                    else FrameOutcomeStatus.CANCELLED,
+                    receipt,
+                    failure,
+                )
+                self._notifying = True
+                try:
+                    on_outcome(outcome)
+                except BaseException as callback_error:
+                    self.state = "held"
+                    self._hold()
+                    if failure is not None:
+                        if not isinstance(callback_error, Exception):
+                            raise callback_error from failure
+                        failure.add_note(f"frame outcome observer failed: {callback_error!r}")
+                        raise failure
+                    raise
+                finally:
+                    self._notifying = False
+            if backend_failure:
+                self.state = "held"
+                self._hold()
             if self.state in ("preparing", "committing"):
-                self.state = "ready"
                 try:
                     self._resume()
                 except BaseException:
                     self.state = "held"
                     self._hold()
                     raise
+                self.state = "ready"
 
     def close(self) -> None:
         if get_ident() != self._owner:
             raise RuntimeError("frame close requires the owning GUI thread")
-        if self.state in ("preparing", "committing"):
+        if self._notifying or self.state in ("preparing", "committing"):
             raise RuntimeError("cannot close during a frame transaction")
         if self.state == "closed":
             return
@@ -383,6 +469,7 @@ class FrameCoordinator:
         if self._cleanup is not None:
             self._cleanup()
         self._handler = None
+        self._on_outcome = None
         self.state = "closed"
 
 

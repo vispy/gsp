@@ -151,3 +151,14 @@ The first profile uses host logical canvas units and uniform device scale;
 unsupported metrics are rejected. Reference DPI stays fixed while device scale
 may change. This is an in-process extension, not general rollback, asynchronous
 composition, remote commands or the Matplotlib extraction bridge.
+
+The optional `scene.frame_outcomes.v1` extension adds a paired `on_outcome`
+observer through `FrameOutcomeSession.on_prepare_frame`. Each invoked preparer
+receives one terminal `FrameOutcome`: committed with its receipt, cancelled, or
+failed with its exception. Preflight failures do not notify. Notification runs
+while the coordinator is busy, before presentation resumes or retired resize
+resources are released. Committed outcomes establish acceptance, not physical
+presentation. Observer failures hold presentation; an existing failure is
+preserved with the observer error noted (fatal observer cancellation propagates).
+Hosted `display(frame_outcome=...)` requires a preparer and exposes the owned
+`frame_subscription` for detaching both callbacks. See ADR-0041.

@@ -6,7 +6,7 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from importlib import metadata
 from typing import Any, Protocol, runtime_checkable
-from .frames import FramePreparer, FrameReceipt, FrameReason, FrameSubscription
+from .frames import FrameOutcomeHandler, FramePreparer, FrameReceipt, FrameReason, FrameSubscription
 
 from .protocol import (
     PROTOCOL_VERSION,
@@ -125,6 +125,19 @@ class FrameUpdateSession(Protocol):
         canvas_size: CanvasSize | None = None,
         reason: FrameReason | None = None,
     ) -> FrameReceipt | None: ...
+
+
+@runtime_checkable
+class FrameOutcomeSession(FrameUpdateSession, Protocol):
+    """Optional paired preparation/outcome subscription advertised separately."""
+
+    def on_prepare_frame(
+        self,
+        handler: FramePreparer,
+        *,
+        on_outcome: FrameOutcomeHandler | None = None,
+        scene_id: str | None = None,
+    ) -> FrameSubscription: ...
 
 
 @runtime_checkable

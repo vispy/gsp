@@ -103,3 +103,7 @@ render-suspension APIs are present. Matplotlib advertises its reference path.
 coordinated views/layers/resize. Hosted display requires a registered preparer
 and the backend's input/window path. Neither extension advertises layer-aware
 picking, asynchronous composition or general Matplotlib artist extraction.
+
+`scene.frame_outcomes.v1` identifies paired synchronous terminal notifications
+on coordinated frames. It requires `scene.frame_updates.v1`; neither capability
+implies physical presentation. Legacy frame sessions may omit outcomes.
