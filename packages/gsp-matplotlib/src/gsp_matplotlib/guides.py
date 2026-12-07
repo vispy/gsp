@@ -28,6 +28,15 @@ def render_axis_guides(
     y_guides = tuple(guide for guide in guides if guide.dimension == AxisDimension.Y)
     _render_x_guide(axes, view, x_guides[0] if x_guides else None)
     _render_y_guide(axes, view, y_guides[0] if y_guides else None)
+    # Attachments use semantic layers, including zero and negative orders. The
+    # Matplotlib default axis zorder (1.5) would cover those DATA artists.
+    # Keep grid guides below every attached visual without changing peer order.
+    data_orders = [
+        artist.get_zorder() for artist in axes.get_children() if artist.get_gid() is not None
+    ]
+    if data_orders and any(guide.grid_visible for guide in guides):
+        axes.xaxis.set_zorder(min(data_orders) - 1)
+        axes.yaxis.set_zorder(min(data_orders) - 1)
 
 
 def render_panel_text_guides(

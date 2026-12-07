@@ -744,6 +744,7 @@ def add_image_visual(self: DatovizV04ProtocolRenderer, visual: ImageVisual) -> A
     height, width = pixels.shape[:2]
 
     dvz_visual = self.dvz.dvz_image(self.scene, 0)
+    _set_alpha_mode_if_translucent(self.dvz, dvz_visual, pixels.reshape(-1, 4))
     _set_image_sampling(self.dvz, dvz_visual, visual.interpolation)
     _set_query_capabilities(
         self.dvz, dvz_visual, DVZ_QUERY_CAPABILITY_ITEM | DVZ_QUERY_CAPABILITY_PIXEL

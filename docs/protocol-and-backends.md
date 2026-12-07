@@ -129,6 +129,11 @@ per-glyph picking remain unsupported. View3D ray construction is separate from i
 
 ## Backend limitations
 
+Matplotlib grid guides draw below attached data, including zero and negative attachment
+orders. This keeps grid lines from obscuring data; it is not every Matplotlib `axisbelow`
+configuration's patch/image ordering. Native RGBA images enable blending when any uploaded
+texel is translucent, so transparent texels reveal underlying content.
+
 | Concern | Matplotlib | Datoviz v0.4 |
 |---|---|---|
 | Output | Deterministic PNG/SVG/PDF | Offscreen PNG, preferring direct RGBA readback when qualified |

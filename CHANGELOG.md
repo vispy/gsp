@@ -7,6 +7,8 @@ the current experimental candidate rather than a package-index release.
 
 ### Rendering and interaction
 
+- Enable native image alpha blending for translucent RGBA uploads, and keep Matplotlib
+  grid guides below semantic data attachments, including negative drawing layers.
 - Added opt-in Matplotlib `depth_order="approximate"` for ordering mesh faces, spheres,
   vectors, pixels and primitives across visuals. Legacy ordering remains the default;
   intersections and overlapping depth ranges retain documented approximation limits.

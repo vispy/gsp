@@ -4252,6 +4252,17 @@ def test_add_image_visual_uses_sampled_field_for_rgb_image():
     assert add_visual_call[3].coord_space == fake.DVZ_VISUAL_COORD_VIEW
 
 
+@pytest.mark.parametrize("alpha", [0, 128, 255])
+def test_add_rgba_image_configures_blending_without_changing_texels(alpha):
+    fake = FakeDatovizV04WithImageSampling()
+    renderer = DatovizV04ProtocolRenderer(dvz=fake)
+    pixels = np.full((2, 3, 4), [255, 0, 0, alpha], dtype=np.uint8)
+    renderer.add_image_visual(ImageVisual("visual:rgba", pixels, (-1, 1, -1, 1)))
+    assert bool(_calls(fake, "set_alpha_mode")) == (alpha < 255)
+    uploaded = _calls(fake, "sampled_field_set_data")[0][2]
+    np.testing.assert_array_equal(uploaded.data, pixels)
+
+
 def test_add_image_visual_attaches_data_extent_to_retained_view2d():
     fake = FakeDatovizV04WithImageSampling()
     view = View2D(
