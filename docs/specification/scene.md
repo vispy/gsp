@@ -115,9 +115,39 @@ advances the scene revision once. Partial execution failure blocks further use
 of that renderer, including capture, until close or a fresh scene render. It
 never resumes native rendering after a partial upload failure.
 
-The v1 profile supports offscreen PNG composition and same-target retained
-updates. Interactive display/run and layered-scene picking are unsupported.
-Resize requires a new render; coordinated view/layout updates are a separate
-extension. Returned backend objects are escape hatches, not permission to mutate
+The layer-only v1 profile supports offscreen PNG composition and same-target
+retained updates. Hosted use and resize require the separate frame-update
+extension below; layered-scene picking remains unsupported.
+Returned backend objects are escape hatches, not permission to mutate
 or draw a partially failed scene through GSP. This extension adds no remote
 transport or command-server contract.
+
+## Optional coordinated figure frames
+
+`GSP-SCENE-015`: `scene.frame_updates.v1` adds an exclusive synchronous preparation
+handler through `FrameUpdateSession.on_prepare_frame`. A `FrameRequest` carries
+scene/base revision, base layout identity, unique request ID, source generation,
+reason and complete candidate views/canvas/layout. The handler returns a complete
+`FrameUpdate` for that exact request or cancels with `None`. Stale revisions and
+source generations, reentrant mutation and cross-thread access are rejected.
+The producer owns synchronization/rollback of any foreign source figure.
+
+`GSP-SCENE-016`: complete frame preflight precedes backend mutation. Accepted
+views, plot geometry and RGBA layers become one scene revision while drawing is
+held; a partial execution failure stays held without advancing the revision.
+Same-shape updates preserve resources and resize retires old sampled fields only
+after completed use. A failed external resize also stays held. Recovery uses a
+new render or close. Receipts identify accepted state, not physical presentation.
+
+`refresh_frame` requires an expected revision and source generation and accepts
+optional complete views, canvas size and reason. `FrameUpdate.from_request`
+derives canonical transforms for optional synchronized views/plot rectangles.
+Layer/view identities and panel allocations stay fixed; semantic guides remain
+unsupported. Hosted `display(scene, frame_preparer=prepare)` uses this boundary
+for navigation and resize. A separate `layout_provider` cannot also own layout.
+Subscriptions and source callbacks are released on close/replacement.
+
+The first profile uses host logical canvas units and uniform device scale;
+unsupported metrics are rejected. Reference DPI stays fixed while device scale
+may change. This is an in-process extension, not general rollback, asynchronous
+composition, remote commands or the Matplotlib extraction bridge.

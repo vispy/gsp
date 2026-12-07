@@ -33,8 +33,12 @@ if TYPE_CHECKING:
 
 def capture_png_bytes(self: DatovizV04ProtocolRenderer) -> bytes:
     """Render one offscreen frame and return PNG screenshot/export bytes."""
+    if self._closed:
+        raise RuntimeError("renderer is closed")
     if self.figure_layers_held:
         raise RuntimeError("figure layer renderer is held after failure; close it")
+    if self.frame_draw_allowed is not None and not self.frame_draw_allowed():
+        raise RuntimeError("frame capture is blocked during preparation, commit or after close")
     if not datoviz_v04_capture_ready(self.dvz):
         diagnostics = ", ".join(datoviz_v04_capture_diagnostics(self.dvz))
         raise DatovizV04Unavailable(f"Datoviz offscreen PNG capture is unavailable: {diagnostics}")
@@ -132,6 +136,8 @@ def _validate_consumed_axis_frames(self: DatovizV04ProtocolRenderer) -> None:
 
 def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
     """Create the lazy interactive app/view pair used by show()."""
+    if self._closed:
+        raise RuntimeError("renderer is closed")
     if self.live_view is not None:
         return self.live_view
 

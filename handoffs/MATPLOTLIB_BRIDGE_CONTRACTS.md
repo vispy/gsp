@@ -1,11 +1,12 @@
 # Proposed contracts for the bounded 2D bridge
 
-Status: first layer primitive implemented, 7 December 2026. ADR-0039 accepts the
-offscreen `FigureImageLayer` / `FigureLayerSession` profile in both adapters.
-Same-target updates retain resources and require an expected scene revision.
-Size changes still require a fresh render. Interactive display and picking are
-explicitly rejected until coordinated frame updates exist. The remaining
-contracts below are proposed requirements, not implemented capabilities.
+Status: layers and coordinated frames implemented, 7 December 2026. ADR-0039
+accepts `FigureImageLayer` / `FigureLayerSession`; ADR-0040 adds
+`scene.frame_updates.v1`, synchronous preparation, retained view/layer commits,
+safe resize replacement and hosted navigation. Picking remains unsupported.
+The broader Matplotlib extraction bridge and performance qualification remain
+separate work. The original design requirements below describe that direction;
+the accepted bounded APIs and limits are authoritative in ADR-0039/0040.
 Companion: [compatibility handoff](MATPLOTLIB_COMPAT.md).
 
 ## Decision and ownership
@@ -18,8 +19,7 @@ Core stays independent of Matplotlib, Datoviz and VisPy2.
 
 One integration owner accepts these contracts and their failure tests before
 production consumers depend on them. The initial adapter slice is independent
-of bridge extraction. It adds no Matplotlib source controller or coordinated
-navigation extension.
+of bridge extraction. It adds no Matplotlib source-figure controller or extractor.
 
 ## G6: figure image layers
 
@@ -190,10 +190,11 @@ changed or rebuilt for this evidence.
    under ADR-0039, with alpha/order/origin, invalid dimensions, resource identity,
    partial failure, teardown and disabled-capability tests. Resized storage
    replacement still belongs to the coordinated update slice below.
-2. Implement synchronous preparation and commit guards in each adapter. Exercise
-   pan/zoom/inversion, shared axes, resize/DPI, stale revisions, cancellation,
-   partial failure/recovery, feedback suppression and callback teardown. Verify
-   actual hosted loop behavior in addition to this offscreen proof.
+2. Synchronous preparation and commit guards are implemented under ADR-0040.
+   Controls cover hosted navigation, shared axes/inversion, resize/device scale,
+   stale revisions/generations, cancellation, partial failure, feedback suppression
+   and callback teardown. Native resource retirement uses completed capture on
+   resize; ordinary navigation retains fields and data visuals.
 3. Then add lazy VisPy2 extraction/routing and the first scatter/image bridge.
    Validate installed wheels, source preservation, CPU fallback, completed-frame
    timings and real still/motion output before requesting maintainer review.

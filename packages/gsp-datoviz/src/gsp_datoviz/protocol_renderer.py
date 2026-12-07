@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import os
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -899,6 +899,12 @@ class DatovizV04ProtocolRenderer:
     figure_layers: tuple[FigureImageLayer, ...] = field(default=(), kw_only=True)
     figure_layer_handles: dict[str, tuple[Any, Any]] = field(default_factory=dict, init=False)
     figure_layers_held: bool = field(default=False, init=False)
+    frame_draw_allowed: Callable[[], bool] | None = field(default=None, init=False)
+    frame_navigation: Callable[[View2D], bool] | None = field(default=None, init=False)
+    frame_resize: Callable[[Any], None] | None = field(default=None, init=False)
+    frame_live_enabled: bool = field(default=False, init=False)
+    frame_input_cleanup: Callable[[], None] | None = field(default=None, init=False)
+    frame_close: Callable[[], None] | None = field(default=None, init=False)
     dvz: Any = None
     color_scales: Mapping[str, ColorScale] | None = None
     texture_resources: Mapping[str, Texture2D] | None = None
@@ -1161,6 +1167,8 @@ class DatovizV04ProtocolRenderer:
         """Destroy the scene when the facade exposes a destroy helper."""
         if self._closed:
             return
+        if self.frame_close is not None:
+            self.frame_close()
         for navigation2d in self.live_navigations.values():
             navigation2d.close()
         for navigation3d in self.live_view3d_navigations.values():
@@ -1349,7 +1357,9 @@ class DatovizV04ProtocolRenderer:
         A ``frame_count`` of 0 follows Datoviz convention and runs until the user
         closes the window. Tests may set ``GSP_TEST=True`` to avoid blocking.
         """
-        if self.figure_layers:
+        if self._closed:
+            raise RuntimeError("renderer is closed")
+        if self.figure_layers and not self.frame_live_enabled:
             raise ValueError("figure layers v1 are offscreen-only until coordinated frame updates")
         if os.environ.get("GSP_TEST") == "True":
             return

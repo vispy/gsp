@@ -6,10 +6,13 @@ from collections.abc import Collection
 from dataclasses import dataclass
 from importlib import metadata
 from typing import Any, Protocol, runtime_checkable
+from .frames import FramePreparer, FrameReceipt, FrameReason, FrameSubscription
 
 from .protocol import (
     PROTOCOL_VERSION,
     CapabilitySnapshot,
+    CanvasSize,
+    View2D,
     FigureImageLayer,
     QueryRequest,
     QueryResult,
@@ -100,6 +103,28 @@ class BackendSession(Protocol):
     def close(self) -> None: ...
     def __enter__(self) -> "BackendSession": ...
     def __exit__(self, exc_type: object, exc: object, traceback: object) -> None: ...
+
+
+@runtime_checkable
+class FrameUpdateSession(Protocol):
+    """Optional synchronous complete-frame preparation and update boundary."""
+
+    def on_prepare_frame(
+        self,
+        handler: FramePreparer,
+        *,
+        scene_id: str | None = None,
+    ) -> FrameSubscription: ...
+    def refresh_frame(
+        self,
+        *,
+        expected_revision: int,
+        source_generation: int,
+        scene_id: str | None = None,
+        views2d: tuple[View2D, ...] | None = None,
+        canvas_size: CanvasSize | None = None,
+        reason: FrameReason | None = None,
+    ) -> FrameReceipt | None: ...
 
 
 @runtime_checkable

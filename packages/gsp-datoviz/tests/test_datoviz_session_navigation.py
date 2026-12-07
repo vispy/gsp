@@ -145,6 +145,7 @@ def _session(
     session._renderer_scenes = {}
     session._scene_renderers = {}
     session._scene_revisions = {}
+    session._frame_coordinators = {}
     session._latest_scene_id = None
     session._interactive_view2d_renderers = set()
     session._interactive_view3d_renderers = set()
@@ -434,6 +435,7 @@ def test_scene_emits_geometry_then_stably_z_ordered_overlay_text(
 
     monkeypatch.setattr(session_module, "DatovizV04ProtocolRenderer", RecordingRenderer)
     session = object.__new__(DatovizSession)
+    session._frame_coordinators = {}
     session._dvz = object()  # type: ignore[assignment]
     scene = single_panel_scene(
         id="scene:text-order",

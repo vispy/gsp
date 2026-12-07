@@ -37,6 +37,22 @@ def figure_layers_ready(dvz: Any) -> bool:
     )
 
 
+def frame_updates_ready(dvz: Any) -> bool:
+    return figure_layers_ready(dvz) and all(
+        callable(getattr(dvz, name, None))
+        for name in (
+            "dvz_view_resize_scaled",
+            "dvz_panel_set_desc",
+            "dvz_panel_desc",
+            "dvz_sampled_field_destroy",
+            "dvz_view_render_once",
+            "dvz_view_capture_rgba",
+            "dvz_view_request_frame",
+            "dvz_view_resolved_size",
+        )
+    )
+
+
 def add_phase(renderer: DatovizV04ProtocolRenderer, phase: FigureLayerPhase) -> None:
     from .native_api import _is_null_handle, _require_datoviz_success, _set_visual_field
 

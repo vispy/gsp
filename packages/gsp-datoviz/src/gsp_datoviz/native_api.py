@@ -489,7 +489,15 @@ def _datoviz_view_size_desc(dvz: Any, requested: CanvasSize) -> Any | None:
     if requested.policy.value in {"reference_px", "physical_mm"}:
         desc = factory(requested.width, requested.height, requested.reference_dpi)
     else:
-        desc = factory(requested.width, requested.height)
+        # Protocol sizes allow numeric pixel dimensions; these public C factories
+        # take uint32. Use the same rounding policy as CanvasSize.resolve().
+        pixels = requested.resolve()
+        dimensions = (
+            (pixels.host_logical_width, pixels.host_logical_height)
+            if requested.policy.value == "host_logical_px"
+            else (pixels.framebuffer_width, pixels.framebuffer_height)
+        )
+        desc = factory(*dimensions)
     if requested.requested_device_scale is not None and hasattr(desc, "requested_device_scale"):
         desc.requested_device_scale = float(requested.requested_device_scale)
     if requested.monitor_dpi_override is not None:

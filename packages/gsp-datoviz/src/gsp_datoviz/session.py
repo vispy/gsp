@@ -8,6 +8,14 @@ from pathlib import Path
 from typing import Any
 
 from gsp import Scene
+from gsp.frames import (
+    FrameCoordinator,
+    FramePreparer,
+    FrameReceipt,
+    FrameReason,
+    FrameSubscription,
+)
+from .figure_layers import frame_updates_ready
 from gsp.backends import SessionRequest
 from gsp.updates import prepare_point_update, prepare_figure_layer_update, FIGURE_LAYERS_CAPABILITY
 from .figure_layers import add_phase, update_layers
@@ -85,6 +93,7 @@ class DatovizSession:
         self._renderer_scenes: dict[int, Scene] = {}
         self._scene_renderers: dict[str, tuple[Scene, DatovizV04ProtocolRenderer]] = {}
         self._scene_revisions: dict[str, int] = {}
+        self._frame_coordinators: dict[str, FrameCoordinator] = {}
         self._latest_scene_id: str | None = None
         self._interactive_view2d_renderers: set[int] = set()
         self._interactive_view3d_renderers: set[int] = set()
@@ -163,6 +172,12 @@ class DatovizSession:
         self._scene_renderers[scene.id] = (scene, renderer)
         self._scene_revisions[scene.id] = self._scene_revisions.get(scene.id, -1) + 1
         self._latest_scene_id = scene.id
+        if scene.id in self._frame_coordinators:
+            self._frame_coordinators.pop(scene.id).close()
+        if scene.figure_layers and frame_updates_ready(self._dvz):
+            from .frames import install
+
+            self._frame_coordinators[scene.id] = install(self, scene, renderer)
         return renderer
 
     def scene_revision(self, scene_id: str | None = None) -> int:
@@ -170,6 +185,40 @@ class DatovizSession:
         self._require_open()
         scene, _ = self._query_target(scene_id)
         return self._scene_revisions[scene.id]
+
+    def on_prepare_frame(
+        self,
+        handler: FramePreparer,
+        *,
+        scene_id: str | None = None,
+    ) -> FrameSubscription:
+        self._require_open()
+        scene, _ = self._query_target(scene_id)
+        if scene.id not in self._frame_coordinators:
+            raise ValueError("native runtime or scene lacks coordinated frame support")
+        return self._frame_coordinators[scene.id].subscribe(handler)
+
+    def refresh_frame(
+        self,
+        *,
+        expected_revision: int,
+        source_generation: int,
+        scene_id: str | None = None,
+        views2d: tuple[View2D, ...] | None = None,
+        canvas_size: CanvasSize | None = None,
+        reason: FrameReason | None = None,
+    ) -> FrameReceipt | None:
+        self._require_open()
+        scene, _ = self._query_target(scene_id)
+        if scene.id not in self._frame_coordinators:
+            raise ValueError("native runtime or scene lacks coordinated frame support")
+        return self._frame_coordinators[scene.id].refresh(
+            expected_revision=expected_revision,
+            source_generation=source_generation,
+            views2d=views2d,
+            canvas_size=canvas_size,
+            reason=FrameReason.SOURCE if reason is None else reason,
+        )
 
     def update_figure_layers(
         self,
@@ -222,15 +271,29 @@ class DatovizSession:
         frame_count: int = 1,
         layout_snapshot: ResolvedLayoutSnapshot | None = None,
         layout_provider: Callable[[Scene], ResolvedLayoutSnapshot] | None = None,
+        frame_preparer: FramePreparer | None = None,
         **kwargs: Any,
     ) -> DatovizV04ProtocolRenderer:
-        if scene.figure_layers:
+        if scene.figure_layers and frame_preparer is None:
             raise ValueError("figure layers v1 are offscreen-only until coordinated frame updates")
+        if frame_preparer is not None and (not callable(frame_preparer) or not scene.figure_layers):
+            raise ValueError("frame_preparer requires figure layers and a synchronous callable")
+        if frame_preparer is not None and layout_provider is not None:
+            raise ValueError("frame_preparer owns layout; do not combine with layout_provider")
         if kwargs:
             raise TypeError(f"unsupported Datoviz display options: {sorted(kwargs)!r}")
         if frame_count < 1:
             raise ValueError("frame_count must be positive")
         renderer = self.render(scene, layout_snapshot=layout_snapshot)
+        if frame_preparer is not None:
+            self.on_prepare_frame(frame_preparer, scene_id=scene.id)
+            renderer.frame_live_enabled = True
+            renderer._ensure_live_view()
+            from .frames import install_input
+
+            install_input(renderer)
+            if renderer.frame_resize is not None:
+                renderer.frame_resize(None)
         if layout_provider is not None:
             from .live_layout import install_live_layout_provider
 
@@ -405,6 +468,8 @@ class DatovizSession:
             raise RuntimeError("query() requires a rendered scene")
         try:
             scene, renderer = self._scene_renderers[target]
+            if getattr(renderer, "_closed", False):
+                raise RuntimeError("scene renderer is closed")
             if scene.figure_layers and renderer.figure_layers_held:
                 raise RuntimeError(
                     "figure layer update failed; close or render a new scene before use"
@@ -422,7 +487,18 @@ class DatovizSession:
         renderer = self._renderers[-1]
         scene = self._renderer_scenes[id(renderer)]
         if scene.figure_layers:
-            raise ValueError("figure layers v1 are offscreen-only until coordinated frame updates")
+            coordinator = self._frame_coordinators.get(scene.id)
+            if coordinator is None or not coordinator.has_preparer:
+                raise ValueError(
+                    "figure layers v1 are offscreen-only until coordinated frame updates"
+                )
+            renderer.frame_live_enabled = True
+            renderer._ensure_live_view()
+            from .frames import install_input
+
+            install_input(renderer)
+            if renderer.frame_resize is not None:
+                renderer.frame_resize(None)
         self._enable_interactive_view2d(renderer, scene)
         self._enable_interactive_view3d(renderer, scene)
         renderer.show(frame_count=0)
@@ -430,6 +506,10 @@ class DatovizSession:
     def close(self) -> None:
         if self._closed:
             return
+        if any(c.state in ("preparing", "committing") for c in self._frame_coordinators.values()):
+            raise RuntimeError("cannot close during a frame transaction")
+        for coordinator in self._frame_coordinators.values():
+            coordinator.close()
         for renderer in reversed(self._renderers):
             renderer.close()
         self._closed = True
@@ -444,6 +524,10 @@ class DatovizSession:
     def _require_open(self) -> None:
         if self._closed:
             raise RuntimeError("session is closed")
+        for coordinator in self._frame_coordinators.values():
+            coordinator.require_owner()
+        if any(c.state in ("preparing", "committing") for c in self._frame_coordinators.values()):
+            raise RuntimeError("session is busy preparing or committing a frame")
 
     def _enable_interactive_view2d(
         self, renderer: DatovizV04ProtocolRenderer, scene: Scene

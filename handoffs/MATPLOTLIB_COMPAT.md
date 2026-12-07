@@ -1,6 +1,9 @@
 # Matplotlib compatibility handoff for GSP
 
-Status: reconciled implementation planning, 7 December 2026. Datoviz fixes and performance work remain owned by the independent RC4 lane. This handoff authorizes no native change or release expansion. The next deliverable is the bounded 2D bridge design and its GSP contracts, not the entire research roadmap.
+Status: bounded GSP bridge infrastructure implemented under ADR-0039/0040,
+7 December 2026. The optional VisPy2 extractor remains proposed. Datoviz fixes
+and performance work remain in the independent RC4 lane; this work changes no
+native source and adds no release expansion or general research roadmap.
 
 Companions: VisPy2 `handoffs/MATPLOTLIB_COMPAT.md` and `handoffs/MATPLOTLIB_BRIDGE_2D.md`; Datoviz `agents/now/HANDOFF_MATPLOTLIB_COMPAT_RC4.md` and its addendum. Preserve their separate ownership.
 
@@ -36,16 +39,16 @@ Do not relax raw protocol validation to admit non-finite vertices. Any later mis
 
 ## Minimum additions for the first 2D bridge
 
-The initial G6 offscreen layer primitive and same-target retained updates now
-exist under ADR-0039 (`scene.figure_image_layers.v1`). Navigation, resize/frame
-coordination and the remaining proposed contracts still need implementation
-before production bridge code relies on them.
+G6 layers and same-target updates exist under ADR-0039
+(`scene.figure_image_layers.v1`). ADR-0040 adds synchronous preparation and
+coordinated navigation/resize under `scene.frame_updates.v1`. The extractor,
+route report and source-figure controller remain producer work.
 
 The [bounded bridge contracts and feasibility report](MATPLOTLIB_BRIDGE_CONTRACTS.md)
 now specify G6/G12/G13, ownership, failure handling and implementation acceptance.
 Public-API probes passed on both published RC3 and the preserved development
-wheel. No new native API blocks this synchronous 2D profile; public GSP contracts
-still need implementation, and final RC4 artifact qualification remains required.
+wheel. The bounded public GSP APIs are implemented without a blocking new native
+API; final RC4 artifact qualification remains required.
 
 ### G6 Figure-space image layers and retained image updates
 

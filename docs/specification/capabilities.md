@@ -98,3 +98,8 @@ offscreen profile in the [scene model](scene.md#optional-figure-image-layers).
 It does not imply coordinated navigation, resize, or layer-aware picking.
 Datoviz advertises it only when the required public image, field, attachment and
 render-suspension APIs are present. Matplotlib advertises its reference path.
+
+`scene.frame_updates.v1` separately identifies synchronous preparation and
+coordinated views/layers/resize. Hosted display requires a registered preparer
+and the backend's input/window path. Neither extension advertises layer-aware
+picking, asynchronous composition or general Matplotlib artist extraction.

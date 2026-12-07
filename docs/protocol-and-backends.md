@@ -10,7 +10,52 @@ decorations below and above data through `Scene.figure_layers`. Its
 reuses layer and data resources at the same target size. Check the session's
 capabilities before using it. The [scene contract](specification/scene.md#optional-figure-image-layers)
 defines alpha, ordering and failure behavior. This first profile is offscreen PNG
-only; interactive bridge navigation and resize transactions are still pending.
+only on its own. `scene.frame_updates.v1` adds the synchronous frame boundary
+required for hosted navigation and resize.
+
+## Coordinated figure frames
+
+For a scene with figure layers, check `scene.frame_updates.v1` before registering
+a preparer. The callback runs synchronously on the owning GUI thread before GSP
+accepts new views or requests a draw. It receives resolved physical dimensions
+and a proposed layout; return the complete layer set for that request:
+
+```python
+from gsp import FrameUpdate
+
+def prepare(request):
+    # Producer-owned CPU rendering; preserve the scene's layer IDs and order.
+    layers = render_decorations(request)
+    return FrameUpdate.from_request(request, layers)
+```
+
+`render_decorations` above is supplied by the producer. It must return immutable
+`FigureImageLayer` values matching the requested physical framebuffer dimensions.
+The callback may pass complete synchronized `views2d` or new plot rectangles to
+`FrameUpdate.from_request`; panel allocations and view/layer identities stay fixed.
+Returning `None` cancels. Restore foreign source-figure side effects when
+cancelling or raising; GSP cannot roll back arbitrary source artists.
+
+For offscreen use, render once, register with
+`session.on_prepare_frame(prepare, scene_id=scene.id)`, then call
+`session.refresh_frame(expected_revision=revision, source_generation=generation,
+views2d=views, canvas_size=size)`. The returned receipt identifies accepted state.
+For hosted use, call `session.display(scene, frame_preparer=prepare)` and run the
+session as usual. A second `layout_provider` cannot also own frame layout.
+
+Same-shape updates retain layer resources and data visuals. Resize replaces image
+storage and retires old native fields only after completed use. Native resize
+currently pays for a conservative completion readback; ordinary navigation does
+not. Partial backend failure holds drawing until a fresh render or close. The
+first profile requires host logical canvas units, uniform device scale and a
+fixed reference DPI; device DPI changes use device scale. Layer-aware picking,
+asynchronous composition and the Matplotlib-to-VisPy2 extractor remain outside
+this API. See the [scene contract](specification/scene.md#optional-coordinated-figure-frames).
+
+For native hosted windows, the frame extent follows the host's observed resize
+metrics; `refresh_frame` does not replace a window-manager resize operation.
+An incompatible retained style/canvas basis requires a new render. Ordinary
+fractional framebuffer rounding is accepted.
 
 ## Install and discover
 

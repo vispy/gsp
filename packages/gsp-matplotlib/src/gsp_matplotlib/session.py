@@ -10,12 +10,20 @@ from typing import Any
 
 from gsp import Scene
 from gsp.backends import SessionRequest
+from gsp.frames import (
+    FrameCoordinator,
+    FramePreparer,
+    FrameReceipt,
+    FrameReason,
+    FrameSubscription,
+)
 from gsp.protocol import (
     AdaptationOutcome,
     DepthMode,
     GUIDE_QUERY_PAYLOAD_KIND,
     ImageVisual,
     FigureImageLayer,
+    CanvasSize,
     MarkerVisual,
     MeshVisual,
     PointVisual,
@@ -79,6 +87,7 @@ class MatplotlibSession:
         self._latest_scene_id: str | None = None
         self._scene_revisions: dict[str, int] = {}
         self._held_layer_scenes: set[str] = set()
+        self._frame_coordinators: dict[str, FrameCoordinator] = {}
         self._view2d_bindings: dict[Any, _MatplotlibLiveView2DBinding] = {}
         self._view3d_bindings: dict[Any, _MatplotlibLiveView3DBinding] = {}
         self._closed = False
@@ -99,6 +108,10 @@ class MatplotlibSession:
     def _require_open(self) -> None:
         if self._closed:
             raise RuntimeError("session is closed")
+        for coordinator in self._frame_coordinators.values():
+            coordinator.require_owner()
+        if any(c.state in ("preparing", "committing") for c in self._frame_coordinators.values()):
+            raise RuntimeError("session is busy preparing or committing a frame")
 
     def render(
         self,
@@ -108,6 +121,7 @@ class MatplotlibSession:
         output_dpi: float | None = None,
         layout_snapshot: ResolvedLayoutSnapshot | None = None,
         depth_order: str = "legacy",
+        interactive_frames: bool = False,
         **savefig_kwargs: Any,
     ) -> MatplotlibProtocolRenderResult:
         self._require_open()
@@ -126,10 +140,19 @@ class MatplotlibSession:
                 f"{sorted(scope.value for scope in unsupported_clip_scopes)!r}"
             )
         _validate_consumed_layout_scene(scene, layout_snapshot)
+        if (
+            scene.figure_layers
+            and output_dpi is None
+            and scene.canvas_size is not None
+            and layout_snapshot is None
+        ):
+            output_dpi = scene.canvas_size.reference_dpi * (
+                scene.canvas_size.requested_device_scale or 1.0
+            )
         panel_results: list[MatplotlibProtocolRenderResult] = []
         import matplotlib.pyplot as plt
 
-        if scene.figure_layers:
+        if scene.figure_layers and not interactive_frames:
             from matplotlib.figure import Figure
             from matplotlib.backends.backend_agg import FigureCanvasAgg
 
@@ -233,6 +256,12 @@ class MatplotlibSession:
         self._latest_scene_id = scene.id
         self._view2d_bindings.update(bindings)
         self._view3d_bindings.update(bindings3d)
+        if scene.id in self._frame_coordinators:
+            self._frame_coordinators.pop(scene.id).close()
+        if scene.figure_layers:
+            from ._frames import install
+
+            self._frame_coordinators[scene.id] = install(self, scene, result)
         if depth_order == "approximate" and scene.views3d:
             diagnostic = (
                 "matplotlib_approximate_depth_order: cross-visual painter ordering uses "
@@ -260,6 +289,40 @@ class MatplotlibSession:
         self._require_open()
         scene, _ = self._query_target(scene_id)
         return self._scene_revisions[scene.id]
+
+    def on_prepare_frame(
+        self,
+        handler: FramePreparer,
+        *,
+        scene_id: str | None = None,
+    ) -> FrameSubscription:
+        self._require_open()
+        scene, _ = self._query_target(scene_id)
+        if not scene.figure_layers:
+            raise ValueError("frame updates require figure layers")
+        return self._frame_coordinators[scene.id].subscribe(handler)
+
+    def refresh_frame(
+        self,
+        *,
+        expected_revision: int,
+        source_generation: int,
+        scene_id: str | None = None,
+        views2d: tuple[View2D, ...] | None = None,
+        canvas_size: CanvasSize | None = None,
+        reason: FrameReason | None = None,
+    ) -> FrameReceipt | None:
+        self._require_open()
+        scene, _ = self._query_target(scene_id)
+        if not scene.figure_layers:
+            raise ValueError("frame updates require figure layers")
+        return self._frame_coordinators[scene.id].refresh(
+            expected_revision=expected_revision,
+            source_generation=source_generation,
+            views2d=views2d,
+            canvas_size=canvas_size,
+            reason=FrameReason.SOURCE if reason is None else reason,
+        )
 
     def update_figure_layers(
         self,
@@ -322,11 +385,26 @@ class MatplotlibSession:
         *,
         layout_snapshot: ResolvedLayoutSnapshot | None = None,
         layout_provider: Callable[[Scene], ResolvedLayoutSnapshot] | None = None,
+        frame_preparer: FramePreparer | None = None,
         **kwargs: Any,
     ) -> MatplotlibProtocolRenderResult:
-        if scene.figure_layers:
+        if scene.figure_layers and frame_preparer is None:
             raise ValueError("figure layers v1 are offscreen-only until coordinated frame updates")
-        result = self.render(scene, layout_snapshot=layout_snapshot, **kwargs)
+        if frame_preparer is not None and (not callable(frame_preparer) or not scene.figure_layers):
+            raise ValueError("frame_preparer requires figure layers and a synchronous callable")
+        if frame_preparer is not None and layout_provider is not None:
+            raise ValueError("frame_preparer owns layout; do not combine with layout_provider")
+        result = self.render(
+            scene,
+            layout_snapshot=layout_snapshot,
+            interactive_frames=bool(scene.figure_layers),
+            **kwargs,
+        )
+        if frame_preparer is not None:
+            self.on_prepare_frame(frame_preparer, scene_id=scene.id)
+            from ._frames import install_input
+
+            install_input(self, scene, result)
         if layout_provider is not None:
             from ._live_layout import install_live_layout_provider
 
@@ -503,7 +581,14 @@ class MatplotlibSession:
 
     def run(self) -> None:
         self._require_open()
-        if any(scene.figure_layers for scene, _ in self._scene_results.values()):
+        if any(
+            scene.figure_layers
+            and (
+                not self._frame_coordinators[scene.id].has_preparer
+                or result.figure.canvas.manager is None
+            )
+            for scene, result in self._scene_results.values()
+        ):
             raise ValueError("figure layers v1 are offscreen-only until coordinated frame updates")
         import matplotlib.pyplot as plt
 
@@ -512,6 +597,10 @@ class MatplotlibSession:
     def close(self) -> None:
         if self._closed:
             return
+        if any(c.state in ("preparing", "committing") for c in self._frame_coordinators.values()):
+            raise RuntimeError("cannot close during a frame transaction")
+        for coordinator in self._frame_coordinators.values():
+            coordinator.close()
         import matplotlib.pyplot as plt
 
         for binding in self._view2d_bindings.values():

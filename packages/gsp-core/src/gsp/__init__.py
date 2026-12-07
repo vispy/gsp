@@ -12,11 +12,20 @@ from .backends import (
     DuplicateBackendError,
     PointUpdateSession,
     FigureLayerSession,
+    FrameUpdateSession,
     MeshPickSession,
     discover_backends,
     open_session,
 )
 from .scene import Scene
+from .frames import (
+    FramePreparer,
+    FrameReason,
+    FrameRequest,
+    FrameUpdate,
+    FrameReceipt,
+    FrameSubscription,
+)
 
 __version__ = "0.2.0a1"
 
@@ -32,6 +41,13 @@ __all__ = [
     "DuplicateBackendError",
     "PointUpdateSession",
     "FigureLayerSession",
+    "FrameUpdateSession",
+    "FramePreparer",
+    "FrameReason",
+    "FrameRequest",
+    "FrameUpdate",
+    "FrameReceipt",
+    "FrameSubscription",
     "MeshPickSession",
     "Scene",
     "discover_backends",

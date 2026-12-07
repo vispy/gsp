@@ -195,6 +195,7 @@ class MatplotlibProtocolRenderResult:
     panel_view3d_projection_snapshots: tuple[tuple[str, View3DProjectionSnapshot | None], ...] = ()
 
     figure_layer_images: tuple[tuple[str, matplotlib.image.FigureImage], ...] = ()
+    frame_resize_callback_id: int | None = None
 
     @property
     def layout_snapshot_id(self) -> str:

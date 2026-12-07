@@ -158,6 +158,7 @@ def live(monkeypatch):
 
     install_live_layout_provider(renderer, scene, provider)
     session = DatovizSession.__new__(DatovizSession)
+    session._frame_coordinators = {}
     session._closed = False
     session._latest_scene_id = scene.id
     session._scene_renderers = {scene.id: (scene, renderer)}

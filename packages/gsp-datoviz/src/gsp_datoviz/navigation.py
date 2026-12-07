@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from copy import copy
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, Literal, cast
 
@@ -224,6 +225,10 @@ class _DatovizLiveView2DNavigation:
             "DVZ_INPUT_EVENT_SCALE",
             DVZ_INPUT_EVENT_SCALE,
         ):
+            resize_frame = getattr(self.renderer, "frame_resize", None)
+            if resize_frame is not None:
+                resize_frame(input_event.content.scale)
+                return
             _invalidate_consumed_layout(self, input_event.content.scale, scale_only=True)
             self._refresh_view_after_viewport_change()
 
@@ -233,6 +238,8 @@ class _DatovizLiveView2DNavigation:
             return
         if self.layout_stale:
             return
+        if getattr(self.renderer, "frame_navigation", None) is not None:
+            self.renderer.activate_panel(self.view.panel_id)
         if self._refresh_panel_rect:
             self._panel_rect = (
                 _native_live_panel_rect(self.renderer, self.view.panel_id) or self._panel_rect
@@ -258,6 +265,10 @@ class _DatovizLiveView2DNavigation:
         """Update the live logical panel size from one Datoviz resize event."""
         if self._closed or getattr(self.renderer, "_closed", False):
             return
+        resize_frame = getattr(self.renderer, "frame_resize", None)
+        if resize_frame is not None:
+            resize_frame(event)
+            return
         if getattr(self.renderer, "consumed_layout_snapshot", None) is not None:
             _invalidate_consumed_layout(self, event)
             request_frame = getattr(self.renderer.dvz, "dvz_view_request_frame", None)
@@ -281,6 +292,11 @@ class _DatovizLiveView2DNavigation:
         )
         if consumed_layout is None:
             self.adapter.set_panel_rect(self.panel_rect)
+        before = (
+            copy(self.adapter)
+            if getattr(self.renderer, "frame_navigation", None) is not None
+            else None
+        )
         action = self.adapter.handle_pointer_event(event)
         if action is None:
             return
@@ -295,6 +311,24 @@ class _DatovizLiveView2DNavigation:
             layout_snapshot=consumed_layout,
         )
         if not result.accepted or result.view is None or result.new_view2d_revision is None:
+            return
+        propose = getattr(self.renderer, "frame_navigation", None)
+        if propose is not None:
+            if not propose(result.view):
+                if before is not None:
+                    self.adapter = before
+                    self.adapter.handle_pointer_event(
+                        replace(event, kind=NavigationPointerEventKind.BUTTON_RELEASE)
+                    )
+                return
+            accepted = self.renderer.view
+            if accepted is None or accepted.panel_id != self.view.panel_id:
+                raise RuntimeError("coordinated navigation lost its active panel")
+            self.view = accepted
+            self.controller = replace(
+                self.controller, current_view2d_revision=result.new_view2d_revision
+            )
+            self.adapter.accept_navigation_result(result)
             return
         self.view = result.view
         self.controller = replace(

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .figure_layers import figure_layers_ready
+from .figure_layers import figure_layers_ready, frame_updates_ready
 
 from ._titles import TITLE_ADAPTATION, TITLE_UNSUPPORTED, title_api_ready
 
@@ -848,6 +848,7 @@ def gsp_capability_snapshot_from_datoviz(
         extensions=(
             "scene.update.points.v1",
             *(("scene.figure_image_layers.v1",) if figure_layers_ready(dvz) else ()),
+            *(("scene.frame_updates.v1",) if frame_updates_ready(dvz) else ()),
             *((SINGLE_MESH_PICK_CAPABILITY,) if datoviz_single_mesh_pick_ready(dvz) else ()),
         ),
         supported_data_source_localities=(),

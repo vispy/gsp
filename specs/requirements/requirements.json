@@ -785,6 +785,34 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-015",
+      "notes": "In-process coordinated figure frame profile, ADR-0040; real native tests require an identified artifact and GPU lease.",
+      "source": "adrs/ADR-0040-coordinated-figure-frames.md",
+      "statement": "Owned synchronous frame preparation rejects stale requests, generations, reentrancy and cross-thread mutation.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_frame_coordinator.py",
+        "packages/gsp-matplotlib/tests/test_coordinated_frames.py",
+        "packages/gsp-datoviz/tests/test_datoviz_frames.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-016",
+      "notes": "In-process coordinated figure frame profile, ADR-0040; real native tests require an identified artifact and GPU lease.",
+      "source": "adrs/ADR-0040-coordinated-figure-frames.md",
+      "statement": "Complete view/layer/layout commits hold drawing and retire resized resources after completion; partial failure remains held.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_frame_coordinator.py",
+        "packages/gsp-matplotlib/tests/test_coordinated_frames.py",
+        "packages/gsp-datoviz/tests/test_datoviz_frames.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",

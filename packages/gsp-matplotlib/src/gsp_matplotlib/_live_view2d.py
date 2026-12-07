@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from collections.abc import Callable
 from typing import Any
 
 from gsp import Scene
@@ -41,6 +42,8 @@ class _MatplotlibLiveView2DBinding:
         self._drag: tuple[float, float] | None = None
         self._canvas_size = tuple(result.figure.canvas.get_width_height())
         self._closed = False
+        self.frame_propose: Callable[[View2D], bool] | None = None
+        self.frame_resize: Callable[[], None] | None = None
         self._callback_ids = (
             axes.callbacks.connect("xlim_changed", self._on_native_limits),
             axes.callbacks.connect("ylim_changed", self._on_native_limits),
@@ -65,6 +68,11 @@ class _MatplotlibLiveView2DBinding:
             raise RuntimeError("live View2D binding is closed")
         if view.id != self.view.id or view.panel_id != self.view.panel_id:
             raise ValueError("canonical View2D target does not match live binding")
+        propose = getattr(self, "frame_propose", None)
+        if propose is not None:
+            if not propose(view):
+                self._drag = None
+            return
         self._applying_canonical_view = True
         try:
             self.axes.set_xlim(view.x_range)
@@ -141,6 +149,10 @@ class _MatplotlibLiveView2DBinding:
         self.result.figure.canvas.draw_idle()
 
     def _resize(self, event: Any) -> None:
+        refresh_frame = getattr(self, "frame_resize", None)
+        if refresh_frame is not None:
+            refresh_frame()
+            return
         size = tuple(self.result.figure.canvas.get_width_height())
         scale = float(getattr(self.result.figure.canvas, "device_pixel_ratio", 1.0))
         if (
@@ -163,6 +175,19 @@ class _MatplotlibLiveView2DBinding:
         axes = self.axes
         x0, x1 = axes.get_xlim()
         y0, y1 = axes.get_ylim()
+        if getattr(self, "frame_propose", None) is not None:
+            # Native limit notifications occur after mutation. Undo them without
+            # a draw, then prepare/commit the complete candidate frame.
+            axes.set_xlim(self.view.x_range, emit=False)
+            axes.set_ylim(self.view.y_range, emit=False)
+            self.apply_canonical_view(
+                replace(
+                    self.view,
+                    x_range=(float(x0), float(x1)),
+                    y_range=(float(y0), float(y1)),
+                )
+            )
+            return
         self._accept_view(
             replace(
                 self.view,

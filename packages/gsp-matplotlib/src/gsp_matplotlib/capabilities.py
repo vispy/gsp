@@ -163,6 +163,7 @@ def capability_snapshot() -> CapabilitySnapshot:
             TILED_IMAGE_EXTENSION_CAPABILITY,
             "scene.update.points.v1",
             "scene.figure_image_layers.v1",
+            "scene.frame_updates.v1",
         ),
         supports_extension_manifests=True,
         supports_virtual_data_sources=True,
