@@ -1,0 +1,91 @@
+{
+  "schema": "gsp.integration-qualification.v1",
+  "date": "2026-12-07",
+  "scope": "Integrated review fixes and opt-in approximate Matplotlib depth; final RC4 qualification remains pending",
+  "code_baseline": {
+    "gsp": "d7958cc466e8841d3ee024d087e8f05573493502",
+    "vispy2": "d9ecf1d128e12f50ea4357c442045cab1465652c",
+    "reviewed_vispy2": "8fda895cf1df8f3361917c2a8e54fa07e9e9227f",
+    "vispy2_gsp_pin": "d7958cc466e8841d3ee024d087e8f05573493502"
+  },
+  "ci": {
+    "vispy/gsp": [
+      {
+        "conclusion": "success",
+        "databaseId": 47809598915,
+        "event": "push",
+        "headBranch": "main",
+        "headSha": "d7958cc466e8841d3ee024d087e8f05573493502",
+        "status": "completed",
+        "url": "https://github.com/vispy/gsp/actions/runs/47809598915",
+        "workflowName": "CI"
+      }
+    ],
+    "vispy/vispy2": [
+      {
+        "conclusion": "success",
+        "databaseId": 47810210641,
+        "event": "push",
+        "headBranch": "main",
+        "headSha": "d9ecf1d128e12f50ea4357c442045cab1465652c",
+        "status": "completed",
+        "url": "https://github.com/vispy/vispy2/actions/runs/47810210641",
+        "workflowName": "Datoviz candidate qualification"
+      },
+      {
+        "conclusion": "success",
+        "databaseId": 47810210617,
+        "event": "push",
+        "headBranch": "main",
+        "headSha": "d9ecf1d128e12f50ea4357c442045cab1465652c",
+        "status": "completed",
+        "url": "https://github.com/vispy/vispy2/actions/runs/47810210617",
+        "workflowName": "CI"
+      }
+    ]
+  },
+  "local_artifact_gate": {
+    "gsp_tests": {
+      "passed": 1040,
+      "opt_in_skipped": 16
+    },
+    "vispy2_tests": {
+      "passed": 335,
+      "opt_in_skipped": 5
+    },
+    "native_layout_gate": {
+      "passed": 22,
+      "covers_generic_gsp_skips": true
+    },
+    "media_layout_gate": {
+      "passed": 19,
+      "covers_generic_vispy2_skips": true
+    },
+    "vispy2_test_only_followup": {
+      "passed": 337,
+      "product_wheel_byte_identical": true
+    },
+    "wheel_hashes": {
+      "gsp_core-0.2.0a1-py3-none-any.whl": "a99a3331ab6c5ecf4f1dd4faf02548d6c59b9825dd105820fcc2b3bf8afc7d3c",
+      "gsp_matplotlib-0.2.0a1-py3-none-any.whl": "8a7db9386d363d359f55e6a43e3a491263bf6bcf880e02c9ff1eaba2f4b367eb",
+      "gsp_datoviz-0.2.0a1-py3-none-any.whl": "1a80090394735cdfe5fc7c6c9157ff22a98c34d6cbdb89fe8b6e787906fb6d8d",
+      "vispy2-0.2.0a1-py3-none-any.whl": "31799c5cb3f82c16e50d70778ed9f633e3bfa1a0fa03f0d50471750fb902636b",
+      "datoviz-0.4.0rc4.dev0-py3-none-linux_x86_64.whl": "4d5239a4b5f2d33059b4339d56ad8b3c2b2bdaa6ecfae527ac1357cd93294567"
+    },
+    "native_source_revision": "9a4178116b489f5b3dc416fa749272b6242fba1e",
+    "native_library_sha256": "8c66fa3694431466f2c5f11de9a2f15b87fe8afbe7c40429b87e78782f381431",
+    "native_artifact_kind": "local Linux development wheel, not a final repaired release wheel"
+  },
+  "visual_review": {
+    "ai_inspected": "both-backend stills, representative motion frames, five geometry orbit poses and desktop/narrow dashboard layouts",
+    "human": "Maintainer explicitly accepted updated mesh/sphere/vector example in conversation; previous other verdicts retain their candidate identities",
+    "qt": "drag and consumed-layout resize passed; no physical-platform-wide claim"
+  },
+  "limits": [
+    "representative-depth intersections/cycles/overlapping ranges remain approximate",
+    "Matplotlib strict surface depth and frontmost picking not advertised",
+    "current engine RC4 lane has not been qualified by this older development wheel",
+    "macOS/Windows, monitor transitions, final artifact/index checks and release publication remain separate gates"
+  ],
+  "evidence_location": "maintainer workspace qualification/2026-12-07-approximate-depth and qualification/2026-12-07-main-integration; local artifacts are not public downloads"
+}

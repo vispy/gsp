@@ -5,6 +5,18 @@ the current experimental candidate rather than a package-index release.
 
 ## Unreleased
 
+### Rendering and interaction
+
+- Added opt-in Matplotlib `depth_order="approximate"` for ordering mesh faces, spheres,
+  vectors, pixels and primitives across visuals. Legacy ordering remains the default;
+  intersections and overlapping depth ranges retain documented approximation limits.
+- Added explicit legacy, unlit and Lambert sphere shading modes, with compatible native
+  Lambert bindings required for Datoviz.
+- Added caller-owned live layout providers so consumed layouts can refresh after resize
+  without accepting stale navigation or query geometry.
+- Fixed Matplotlib fill seams and plot clipping, native axis registration and colorbar
+  reserves; added direct Matplotlib 2D and 3D navigation and optional adapted native titles.
+
 ### Protocol
 
 - Detached semantic array payloads from caller storage and made them permanently read-only.
@@ -22,6 +34,8 @@ the current experimental candidate rather than a package-index release.
 
 ### Packaging
 
+- Include PEP 561 `py.typed` markers in both adapter distributions so installed consumers
+  can use their annotations, matching the existing typed-package classifiers.
 - Prepared all three GSP packages for the coordinated VisPy2 and Datoviz v0.4 launch; the Datoviz adapter declares a compatible RC3-or-later runtime dependency.
 - Require explicit source-checkout selection so an installed runtime cannot be silently replaced by a sibling checkout.
 - Added package long descriptions, SPDX licensing, project URLs, classifiers, and license files.

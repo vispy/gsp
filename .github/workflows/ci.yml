@@ -78,6 +78,8 @@ jobs:
               prefix = pathlib.Path(sys.prefix).resolve()
               if prefix != path and prefix not in path.parents:
                   raise SystemExit(f"{module.__name__} imported outside wheel venv: {path}")
+              if not path.with_name("py.typed").is_file():
+                  raise SystemExit(f"{module.__name__} wheel is missing its PEP 561 marker")
               print(f"{module.__name__}: {path}")
           PY
           env -u PYTHONPATH PYTHONNOUSERSITE=1 "$RUNNER_TEMP/gsp-wheel-venv/bin/python" -m pytest -q packages conformance

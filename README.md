@@ -57,7 +57,10 @@ Producer links do not synchronize backend mouse navigation. The early internal r
 producer conversion and fitting from axes/figure APIs, and split adapter lowering, navigation,
 queries, layout, and capture from session orchestration.
 
-The October qualification remains historical evidence for the pre-RC3 baseline. Current RC3 artifact checks and remaining joint-release gates are recorded in [release readiness](docs/release-readiness.md). The [Datoviz RC4 request list](docs/datoviz-rc4-requests.md) keeps engine requests separate from downstream work; the Datoviz checkout remains unchanged during RC3 preparation.
+The October and RC3 qualification records remain historical evidence. The integrated review
+fixes, approximate Matplotlib depth ordering and remaining joint-release gates are recorded in
+[release readiness](docs/release-readiness.md). The [Datoviz RC4 request list](docs/datoviz-rc4-requests.md)
+keeps downstream requirements separate from the independently maintained engine workstream.
 
 The next priorities are:
 

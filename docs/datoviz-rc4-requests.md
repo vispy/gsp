@@ -10,6 +10,16 @@ The implementation follows `spec/api/GSP_VISPY2_FUTURE_WORK.md`: copied text, st
 
 Acceptance: a titled multi-panel VisPy2 figure renders visible titles through an exact Datoviz wheel; axes and colorbar reserves coexist; text, visibility and resize changes update geometry; teardown is clean. Exact-wheel and visual acceptance remain required before release promotion.
 
+## Startup and precompiled shaders
+
+The first-frame investigation identified runtime compilation of legacy blend shaders as a
+major startup cost. The RC4 implementation precompiles those variants and adds runtime
+compilation diagnostics and regression guards. Keep shader compilation at build time for
+these supported paths. Qualification of the selected RC4 wheel must check the first presented
+frame and unexpected runtime-compilation diagnostics; an already warm renderer does not
+establish cold-start performance. Earlier development-wheel timings are not a latency promise
+for another machine or a later build.
+
 ## Existing final-v0.4 requirement: scientific 3D profile
 
 Keep the approved `spec/scene/slices/V04_SCIENTIFIC_3D_PROFILE.md` and its current handoff as the engine authority. Shared mesh/point/sampled-plane transparency, plane depth/cutout and query/update composition remain engine work before final. This request list does not duplicate that backlog or broaden VisPy2's alpha to expose every engine feature.

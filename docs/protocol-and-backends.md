@@ -56,11 +56,43 @@ must keep the session open across non-blocking display and query operations. Clo
 releases native resources. Interactive Datoviz applications additionally close the window to
 terminate the event loop; `Ctrl-C` is the terminal fallback.
 
-Native-layout windows update navigation geometry after resize. An explicitly supplied layout snapshot is fixed: resize or device-scale changes suspend navigation and return stale queries until the caller rerenders with a new layout. `session.diagnostics` reports this condition. The interactive loop caps its frame-pumping cadence at 60 Hz to avoid an idle busy loop while preserving callback teardown order.
+Native-layout windows update navigation geometry after resize. An explicitly supplied layout
+snapshot is fixed: resize or device-scale changes suspend navigation and return stale queries
+until a matching layout is available. Both adapters accept a caller-owned
+`layout_provider` on `session.display(scene, layout_snapshot=snapshot,
+layout_provider=resolver)`. The resolver receives a scene with the observed canvas metrics and
+returns a fresh `ResolvedLayoutSnapshot`. Navigation resumes after the layout and projection
+have refreshed together; a failed refresh keeps stale protection active. Without a provider,
+rerender with a new layout. `session.diagnostics` reports stale state. The Datoviz interactive
+loop caps its frame-pumping cadence at 60 Hz while preserving callback teardown order.
 
 Matplotlib live figures support left-drag panning in 2D and object-grab trackball rotation in 3D. In 3D, right-drag pans; the wheel zooms and a double-click restores the initial view. An active Matplotlib toolbar tool takes control of its own gestures. Camera gestures update the canonical view and projection/query snapshots together.
 
-For spheres with declared S039 lighting, Matplotlib draws Lambert-shaded circle references and Datoviz binds scene-owned lights to the panel. Camera movement keeps those lights fixed in DATA space. Matplotlib retains its projected silhouette and center-depth adaptations; native sphere material and analytic depth remain Datoviz-specific. Without declared lighting, the adapters retain their earlier sphere defaults.
+Sphere shading is explicit: `legacy` preserves earlier backend defaults, `unlit_rgba` uses the
+authored color, and `lambert` requests the shared clamped ambient-plus-directional equation.
+Lambert lighting preserves alpha and stays fixed in DATA space when the camera moves.
+Matplotlib uses analytic ray/sphere normals in individual raster stamps; those stamps have no
+shared surface-depth buffer. The native Lambert path requires compatible bindings and is not
+available in published RC3. See ADR-0038 and provider diagnostics for the supported shading path.
+
+## Approximate Matplotlib depth ordering
+
+Pass `depth_order="approximate"` to a Matplotlib session's `render` or `display` method to
+sort projected geometry across visuals. The default, `depth_order="legacy"`, keeps existing
+per-visual rendering behavior. This is an adapter option, separate from protocol depth testing;
+do not forward it to a Datoviz session.
+
+The sorter uses individual mesh faces or merged coplanar quads, spheres, complete vectors
+including caps, pixels, and primitive points, segments and triangles. It paints far to near
+within an equal attachment `z_order` layer. Explicit layers remain authoritative; equal-layer
+text/annotations and depth-disabled meshes draw after sorted geometry. Camera and layout
+refreshes retain the option.
+
+Points and pixels use anchor depth, spheres use center depth, and faces, segments and vectors
+use mean vertex or endpoint depth. Intersections, cyclic overlaps and overlapping depth ranges
+can still be wrong, even for separate objects. The approximation does not add strict depth,
+arbitrary transparency, geometric clipping or frontmost picking support. Datoviz's qualified
+native depth path remains the choice when correct surface occlusion is required.
 
 ## Retained point values
 
@@ -101,7 +133,7 @@ per-glyph picking remain unsupported. View3D ray construction is separate from i
 |---|---|---|
 | Output | Deterministic PNG/SVG/PDF | Offscreen PNG, preferring direct RGBA readback when qualified |
 | 3D geometry | CPU projection and painter-order adaptations | Retained DATA-space GPU path when qualified |
-| Sphere | Projected-circle approximation | Raycast impostor with analytic surface depth when advertised |
+| Sphere | Legacy circles or explicit Lambert ray/sphere stamps; representative depth | Raycast impostor with analytic surface depth when advertised |
 | Vector | Deterministic line/marker-cap adaptation | Public dense vector visual |
 | Primitive | Collection adaptation; no GPU raster parity | Public primitive topology/index binding |
 | Billboard text | Projected overlay; backend fonts | Projected retained overlay; default backend font |
