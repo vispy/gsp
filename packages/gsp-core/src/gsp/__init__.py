@@ -14,6 +14,10 @@ from .backends import (
     FigureLayerSession,
     FrameUpdateSession,
     FrameOutcomeSession,
+    HostedSession,
+    CaptureSession,
+    CAPTURE_PNG_CAPABILITY,
+    HOST_EVENTS_CAPABILITY,
     MeshPickSession,
     discover_backends,
     open_session,
@@ -21,6 +25,9 @@ from .backends import (
 from .scene import Scene
 from .frames import (
     FramePreparer,
+    FrameHeldError,
+    FRAME_DATA_UPDATES_CAPABILITY,
+    FrameDataVisual,
     FrameOutcome,
     FrameOutcomeHandler,
     FrameOutcomeStatus,
@@ -34,6 +41,13 @@ from .frames import (
 __version__ = "0.2.0a1"
 
 __all__ = [
+    "FrameHeldError",
+    "FRAME_DATA_UPDATES_CAPABILITY",
+    "FrameDataVisual",
+    "CaptureSession",
+    "CAPTURE_PNG_CAPABILITY",
+    "HostedSession",
+    "HOST_EVENTS_CAPABILITY",
     "FrameOutcomeSession",
     "FrameOutcome",
     "FrameOutcomeHandler",

@@ -8,8 +8,8 @@ from dataclasses import replace
 
 import numpy as np
 
-from .scene import Scene
-from .protocol import FigureImageLayer, PointVisual, VisualTransformBinding
+from .scene import Scene, SceneVisual
+from .protocol import FigureImageLayer, PointVisual, ImageVisual, VisualTransformBinding
 from .protocol.figure_layers import validate_figure_layer_size
 
 POINT_UPDATE_CAPABILITY = "scene.update.points.v1"
@@ -78,3 +78,63 @@ def prepare_point_update(scene: Scene, visual: PointVisual) -> Scene:
     return replace(
         scene, visuals=tuple(visual if item.id == visual.id else item for item in scene.visuals)
     )
+
+
+def prepare_visual_replacements(
+    scene: Scene, replacements: tuple[PointVisual | ImageVisual, ...]
+) -> tuple[SceneVisual, ...]:
+    """Validate one bounded batch without changing any source or backend state.
+
+    This profile retains point count/dimension and RGBA8 image shape. Other
+    structural changes require a full render. Unchanged visuals must be omitted.
+    """
+    if type(replacements) is not tuple:
+        raise TypeError("frame visuals must be a tuple")
+    old = {visual.id: visual for visual in scene.visuals}
+    new: dict[str, PointVisual | ImageVisual] = {}
+    for visual in replacements:
+        if type(visual) not in (PointVisual, ImageVisual):
+            raise TypeError("frame replacements require exact PointVisual or ImageVisual types")
+        if visual.id in new:
+            raise ValueError("duplicate visual replacement")
+        existing = old.get(visual.id)
+        if existing is None or type(existing) is not type(visual):
+            raise ValueError("replacement requires an existing visual of the same type")
+        if visual is existing:
+            raise ValueError("unchanged visual must be omitted from replacements")
+        if not scene.attachment_for_visual(visual.id).visible:
+            raise ValueError("frame replacements require a visible attachment")
+        if isinstance(visual, PointVisual):
+            assert isinstance(existing, PointVisual)
+            prepare_point_update(scene, visual)
+            if (existing.colors is None) != (visual.colors is None):
+                raise ValueError(
+                    "point update cannot change color storage kind; render a new scene"
+                )
+            if np.isscalar(existing.sizes) != np.isscalar(visual.sizes):
+                raise ValueError("point update cannot change size storage kind; render a new scene")
+        else:
+            assert isinstance(existing, ImageVisual)
+            for image in (existing.image, visual.image):
+                if image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 4:
+                    raise ValueError("frame image updates require uint8 RGBA; render a new scene")
+            if existing.image.shape != visual.image.shape:
+                raise ValueError("image update cannot change shape; render a new scene")
+            if any(
+                getattr(existing, field) != getattr(visual, field)
+                for field in (
+                    "coordinate_space",
+                    "interpolation",
+                    "origin",
+                    "colormap",
+                    "clim",
+                    "color_scale_id",
+                )
+            ):
+                raise ValueError(
+                    "image update cannot change sampling or color binding; render a new scene"
+                )
+        new[visual.id] = visual
+    if not new:
+        return scene.visuals
+    return tuple(new.get(visual.id, visual) for visual in scene.visuals)

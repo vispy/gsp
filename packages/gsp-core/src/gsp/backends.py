@@ -105,6 +105,27 @@ class BackendSession(Protocol):
     def __exit__(self, exc_type: object, exc: object, traceback: object) -> None: ...
 
 
+HOST_EVENTS_CAPABILITY = "host.events.v1"
+
+
+CAPTURE_PNG_CAPABILITY = "output.capture.png.v1"
+
+
+@runtime_checkable
+class CaptureSession(Protocol):
+    """Optional completed PNG screenshot readback of an accepted scene."""
+
+    def capture(self, *, scene_id: str | None = None) -> bytes: ...
+
+
+@runtime_checkable
+class HostedSession(Protocol):
+    """Optional owner-thread window exposure and bounded event processing."""
+
+    def show(self, *, scene_id: str | None = None) -> Any: ...
+    def process_events(self) -> bool: ...
+
+
 @runtime_checkable
 class FrameUpdateSession(Protocol):
     """Optional synchronous complete-frame preparation and update boundary."""

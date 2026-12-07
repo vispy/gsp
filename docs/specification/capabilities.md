@@ -107,3 +107,14 @@ picking, asynchronous composition or general Matplotlib artist extraction.
 `scene.frame_outcomes.v1` identifies paired synchronous terminal notifications
 on coordinated frames. It requires `scene.frame_updates.v1`; neither capability
 implies physical presentation. Legacy frame sessions may omit outcomes.
+
+`scene.frame_data_updates.v1` identifies bounded point and image replacements
+accepted together with a coordinated `SOURCE` frame. It requires
+`scene.frame_updates.v1`. Point count and dimension and RGBA8 image shape are
+retained; it does not imply topology changes, other visual families or partial
+buffer uploads.
+
+`host.events.v1` identifies owner-thread `show` of a rendered scene and bounded
+`process_events`. `output.capture.png.v1` identifies completed PNG readback of an
+accepted scene. Neither implies the other, a timer or toolbar facility, or physical
+presentation.

@@ -11,8 +11,11 @@ from enum import Enum
 from threading import get_ident
 
 from .scene import Scene
+from .updates import prepare_visual_replacements
 from .protocol import (
     CanvasSize,
+    PointVisual,
+    ImageVisual,
     FigureImageLayer,
     PixelOrigin,
     RenderTarget,
@@ -26,6 +29,12 @@ from .protocol.figure_layers import validate_figure_layer_size
 
 FRAME_UPDATES_CAPABILITY = "scene.frame_updates.v1"
 FRAME_OUTCOMES_CAPABILITY = "scene.frame_outcomes.v1"
+FRAME_DATA_UPDATES_CAPABILITY = "scene.frame_data_updates.v1"
+FrameDataVisual = PointVisual | ImageVisual
+
+
+class FrameHeldError(RuntimeError):
+    """Presentation is held; recover with a full render or close the owner."""
 
 
 class FrameReason(str, Enum):
@@ -88,6 +97,7 @@ class FrameUpdate:
     layers: tuple[FigureImageLayer, ...]
     views2d: tuple[View2D, ...]
     layout_snapshot: ResolvedLayoutSnapshot
+    visuals: tuple[FrameDataVisual, ...] = ()
 
     @classmethod
     def from_request(
@@ -97,6 +107,7 @@ class FrameUpdate:
         *,
         views2d: tuple[View2D, ...] | None = None,
         layout_snapshot: ResolvedLayoutSnapshot | None = None,
+        visuals: tuple[FrameDataVisual, ...] = (),
     ) -> FrameUpdate:
         views = request.views2d if views2d is None else views2d
         return cls(
@@ -107,6 +118,7 @@ class FrameUpdate:
                 request.layout_snapshot if layout_snapshot is None else layout_snapshot,
                 views,
             ),
+            visuals,
         )
 
 
@@ -211,11 +223,17 @@ class FrameCoordinator:
         pause: Callable[[], None],
         resume: Callable[[], None],
         cleanup: Callable[[], None] | None = None,
+        data_updates: bool = False,
+        preflight: Callable[[Scene], None] | None = None,
     ) -> None:
         self._current, self._resolve = current, resolve
         self._apply, self._accept, self._hold = apply, accept, hold
         self._pause, self._resume = pause, resume
         self._cleanup = cleanup
+        if type(data_updates) is not bool:
+            raise TypeError("data_updates must be a bool")
+        self._data_updates = data_updates
+        self._preflight = preflight
         self._owner = get_ident()
         self._handler: FramePreparer | None = None
         self._on_outcome: FrameOutcomeHandler | None = None
@@ -223,6 +241,20 @@ class FrameCoordinator:
         self._subscription_serial = 0
         self._serial = 0
         self.source_generation = 0
+        # Submitted logical operations, never physical GPU transfer counters.
+        self.traffic = dict.fromkeys(
+            (
+                "frames_committed",
+                "view_updates",
+                "point_visual_updates",
+                "point_items_uploaded",
+                "image_visual_updates",
+                "image_texels_uploaded",
+                "layer_uploads",
+                "layer_replacements",
+            ),
+            0,
+        )
         self.state = "ready"
 
     @property
@@ -241,6 +273,8 @@ class FrameCoordinator:
 
     def require_ready(self) -> None:
         self.require_owner()
+        if self.state == "held":
+            raise FrameHeldError("frame coordinator is held")
         if self.state != "ready":
             raise RuntimeError(f"frame coordinator is {self.state}")
 
@@ -395,6 +429,18 @@ class FrameCoordinator:
                 raise ValueError("frame layout cannot change panel allocations or add guides")
             if fresh != _view_transforms(fresh, update.views2d):
                 raise ValueError("frame layout has stale view transforms")
+            if type(update.visuals) is not tuple:
+                raise TypeError("frame visuals must be a tuple")
+            if update.visuals:
+                if not self._data_updates:
+                    raise ValueError("adapter does not support scene.frame_data_updates.v1")
+                if request.reason is not FrameReason.SOURCE:
+                    raise ValueError("visual replacements require a SOURCE frame")
+                if request.source_generation <= self.source_generation:
+                    raise ValueError("visual replacements require a new source_generation")
+                visuals = prepare_visual_replacements(scene, update.visuals)
+            else:
+                visuals = scene.visuals
             latest_scene, latest_revision, latest_layout = self._current()
             if (
                 latest_scene is not scene
@@ -403,8 +449,14 @@ class FrameCoordinator:
             ):
                 raise ValueError("frame base changed during preparation")
             updated = replace(
-                scene, views2d=update.views2d, figure_layers=update.layers, canvas_size=size
+                scene,
+                visuals=visuals,
+                views2d=update.views2d,
+                figure_layers=update.layers,
+                canvas_size=size,
             )
+            if self._preflight is not None:
+                self._preflight(updated)
             self.state = "committing"
             try:
                 self._apply(updated, resolved, fresh)
@@ -413,6 +465,9 @@ class FrameCoordinator:
                 backend_failure = True
                 raise
             self.source_generation = source_generation
+            self.traffic["frames_committed"] += 1
+            if scene.views2d != update.views2d:
+                self.traffic["view_updates"] += 1
             receipt = FrameReceipt(
                 scene.id, accepted, request.request_id, source_generation, fresh.snapshot_id
             )
