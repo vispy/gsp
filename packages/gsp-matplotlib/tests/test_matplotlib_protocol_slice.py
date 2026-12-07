@@ -852,6 +852,36 @@ def test_programmatic_navigation_rejects_stale_view_revision():
     assert "GSP_NAVIGATION_STALE_VIEW" in result.diagnostics[0]
 
 
+@pytest.mark.parametrize("dpi", [72, 144, 192])
+def test_protocol_point_pixels_ignore_matplotlib_marker_and_edge_defaults(dpi):
+    """The protocol circle's painted diameter survives hostile global styling."""
+    with matplotlib.rc_context(
+        {"scatter.marker": "s", "lines.linewidth": 8, "scatter.edgecolors": "black"}
+    ):
+        fig = plt.figure(figsize=(2, 2), dpi=dpi)
+        try:
+            ax = fig.add_axes((0, 0, 1, 1))
+            ax.set_axis_off()
+            visual = PointVisual(
+                id="point:diameter",
+                positions=np.array([[0, 0]], dtype=np.float64),
+                colors=np.array([[255, 0, 0, 255]], dtype=np.uint8),
+                sizes=20,
+            )
+            render_point_visual(ax, visual)
+            fig.canvas.draw()
+            image = np.asarray(fig.canvas.buffer_rgba())
+            ink = np.any(image[..., :3] < 240, axis=2)
+            y, x = np.where(ink)
+            assert 19 <= np.ptp(x) + 1 <= 22
+            assert 19 <= np.ptp(y) + 1 <= 22
+            center = round(dpi)
+            np.testing.assert_array_equal(image[center + 8, center + 8, :3], [255, 255, 255])
+            np.testing.assert_array_equal(image[center, center, :3], [255, 0, 0])
+        finally:
+            plt.close(fig)
+
+
 def test_render_point_visual_converts_pixel_diameters_using_figure_dpi():
     """Protocol point sizes are screen-pixel diameters, not Matplotlib scatter areas."""
     fig, ax = plt.subplots(dpi=144)

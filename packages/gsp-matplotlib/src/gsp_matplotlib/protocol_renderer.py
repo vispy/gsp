@@ -911,6 +911,9 @@ def render_point_visual(
         offsets[:, 1],
         s=areas,
         c=colors,
+        marker="o",
+        linewidths=0,
+        edgecolors="none",
         transform=transform,
     )
     collection.set_gid(visual.id)
