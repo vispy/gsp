@@ -38,6 +38,12 @@ Do not relax raw protocol validation to admit non-finite vertices. Any later mis
 
 These are proposed contracts, not existing APIs. Resolve and test them before production bridge code relies on them.
 
+The [bounded bridge contracts and feasibility report](MATPLOTLIB_BRIDGE_CONTRACTS.md)
+now specify G6/G12/G13, ownership, failure handling and implementation acceptance.
+Public-API probes passed on both published RC3 and the preserved development
+wheel. No new native API blocks this synchronous 2D profile; public GSP contracts
+still need implementation, and final RC4 artifact qualification remains required.
+
 ### G6 Figure-space image layers and retained image updates
 
 The bridge needs transparent CPU decoration rasters below and above data, positioned in render-target coordinates independently of DATA pan/zoom. Specify logical/physical sizes, pixel origin, clipping, straight RGBA8 alpha, explicit ordering against panel data, and color-pipeline behavior. Premultiplied input requires explicit conversion or a separately declared contract.
