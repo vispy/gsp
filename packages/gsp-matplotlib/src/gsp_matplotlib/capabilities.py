@@ -173,6 +173,14 @@ def capability_snapshot() -> CapabilitySnapshot:
         deterministic=True,
         metadata={
             "profile_id": "gsp.matplotlib@0.2",
+            "depth_order": (
+                "legacy by default; opt-in approximate panel-wide far-to-near painter ordering "
+                "within equal attachment z_order layers: individual mesh faces, spheres, "
+                "vectors, pixels, and primitive points/segments/triangles; representative "
+                "projected depth is the anchor/center or mean vertex/endpoint depth; "
+                "equal-layer overlays and depth-disabled meshes draw after geometry; "
+                "no shared depth buffer, per-fragment occlusion, or strict depth guarantee"
+            ),
             "pixelvisual_2d": "deterministic square marker with logical-pixel width conversion",
             "pixelvisual_3d": (
                 "adapted projected-square overlay; anchor projection and logical-pixel width "
