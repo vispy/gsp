@@ -259,6 +259,12 @@ class _DatovizLiveView2DNavigation:
         )
         if pointer_event is None:
             return
+        if pointer_event.kind is NavigationPointerEventKind.BUTTON_RELEASE:
+            # A short drag can deliver its final position only on DRAG_STOP or
+            # RELEASE. Consume that displacement before clearing the gesture.
+            # The raw RELEASE following DRAG_STOP is harmless: the adapter has
+            # already cleared its drag state, so it cannot apply it twice.
+            self._apply_event(replace(pointer_event, kind=NavigationPointerEventKind.MOUSE_MOVE))
         self._apply_event(pointer_event)
 
     def handle_resize_event(self, event: Any) -> None:

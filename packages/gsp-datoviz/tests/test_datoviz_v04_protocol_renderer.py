@@ -7900,3 +7900,41 @@ def test_consumed_layout_live_drag_validates_the_same_projection_snapshot(origin
     assert not binding.layout_stale
     assert len(_calls(fake, "request_frame")) == 1
     renderer.close()
+
+
+@pytest.mark.parametrize("coordinated", [False, True])
+@pytest.mark.parametrize("has_drag_start", [False, True])
+def test_live_view2d_release_preserves_final_displacement(coordinated, has_drag_start):
+    """A short gesture may deliver its final position only on release."""
+    fake = FakeDatovizV04WithInteractive()
+    view = View2D(id="view:main", panel_id="panel:main")
+    renderer = DatovizV04ProtocolRenderer(dvz=fake, view=view)
+    binding = renderer.enable_gsp_view2d_navigation()
+    if coordinated:
+
+        def propose(candidate):
+            renderer.apply_retained_view2d_navigation(candidate)
+            return True
+
+        renderer.frame_navigation = propose
+
+    def emit(kind, x):
+        _emit_fake_datoviz_pointer(
+            fake, kind, x, 300.0, button=fake.DvzPointerButton.DVZ_POINTER_BUTTON_LEFT
+        )
+
+    kinds = fake.DvzPointerEventType
+    emit(kinds.DVZ_POINTER_EVENT_PRESS, 350.0)
+    if has_drag_start:
+        emit(kinds.DVZ_POINTER_EVENT_DRAG_START, 390.0)
+        emit(kinds.DVZ_POINTER_EVENT_DRAG_STOP, 430.0)
+    emit(kinds.DVZ_POINTER_EVENT_RELEASE, 430.0)
+    assert renderer.view.x_range == pytest.approx((-1.2, 0.8))
+    assert renderer.view.y_range == pytest.approx((-1.0, 1.0))
+    assert binding.adapter._drag_last_px is None
+    # The canonical raw RELEASE following DRAG_STOP cannot apply the delta twice,
+    # and subsequent unpressed movement cannot continue the finished gesture.
+    accepted = renderer.view
+    emit(kinds.DVZ_POINTER_EVENT_DRAG, 470.0)
+    assert renderer.view == accepted
+    renderer.close()
