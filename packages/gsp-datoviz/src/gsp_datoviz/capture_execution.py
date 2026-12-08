@@ -44,6 +44,26 @@ def capture_png_bytes(self: DatovizV04ProtocolRenderer) -> bytes:
         raise DatovizV04Unavailable(f"Datoviz offscreen PNG capture is unavailable: {diagnostics}")
 
     view = self._ensure_offscreen_view()
+    # Capture and window views share one native figure. An enabled offscreen
+    # view would keep solving that figure at the export size in the app loop.
+    # Coordinated figure-layer frames own their suspension policy separately.
+    suspend = self.live_view is not None and not self.figure_layers
+    setter = getattr(self.dvz, "dvz_view_set_render_enabled", None)
+    if suspend and callable(setter):
+        _require_datoviz_success(setter(view, True), "capture render resume failed")
+    try:
+        return _capture_offscreen_png_bytes(self, view)
+    finally:
+        if suspend and callable(setter):
+            _require_datoviz_success(setter(view, False), "capture render suspension failed")
+            request = getattr(self.dvz, "dvz_view_request_frame", None)
+            if callable(request):
+                _require_datoviz_success(
+                    request(self.live_view), "live redraw after capture failed"
+                )
+
+
+def _capture_offscreen_png_bytes(self: DatovizV04ProtocolRenderer, view: Any) -> bytes:
     self._render_offscreen_frame()
 
     if all(hasattr(self.dvz, name) for name in ("dvz_view_canvas", "dvz_canvas_capture_rgba_into")):
@@ -154,6 +174,7 @@ def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
         if _is_null_handle(self.live_view):
             raise DatovizV04Unavailable("Datoviz interactive window view creation failed")
         _validate_consumed_axis_frames(self)
+        _suspend_live_export_view(self)
         return self.live_view
 
     view_glfw = getattr(self.dvz, "dvz_view_glfw", None)
@@ -168,6 +189,7 @@ def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
         if _is_null_handle(self.live_view):
             raise DatovizV04Unavailable("Datoviz interactive GLFW view creation failed")
         _validate_consumed_axis_frames(self)
+        _suspend_live_export_view(self)
         return self.live_view
 
     view = getattr(self.dvz, "dvz_view", None)
@@ -177,7 +199,17 @@ def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
     if _is_null_handle(self.live_view):
         raise DatovizV04Unavailable("Datoviz interactive view creation failed")
     _validate_consumed_axis_frames(self)
+    _suspend_live_export_view(self)
     return self.live_view
+
+
+def _suspend_live_export_view(self: DatovizV04ProtocolRenderer) -> None:
+    if self.offscreen_view is not None and not self.figure_layers:
+        setter = getattr(self.dvz, "dvz_view_set_render_enabled", None)
+        if callable(setter):
+            _require_datoviz_success(
+                setter(self.offscreen_view, False), "live export view suspension failed"
+            )
 
 
 def _ensure_app(self: DatovizV04ProtocolRenderer, purpose: str) -> Any:

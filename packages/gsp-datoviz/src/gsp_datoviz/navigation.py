@@ -65,9 +65,22 @@ if TYPE_CHECKING:
 
 def _native_live_panel_rect(renderer: Any, panel_id: str) -> LogicalPixelRect | None:
     """Use native panel geometry when no caller-supplied layout is consumed."""
-    if len(getattr(renderer, "_panel_states", {})) < 2:
+    if not getattr(renderer, "_panel_states", {}) or not callable(
+        getattr(renderer.dvz, "dvz_panel_resolve_frame", None)
+    ):
         return None
     snapshot = cast(ResolvedLayoutSnapshot, renderer.resolve_partial_layout_snapshot())
+    # Resize callbacks precede the native frame's layout solve. Do not publish
+    # a cached frame from a different target, including after an export capture.
+    size = getattr(renderer.dvz, "dvz_view_resolved_size", None)
+    live_view = getattr(renderer, "live_view", None)
+    if callable(size) and live_view is not None:
+        observed = size(live_view)
+        if (snapshot.render_target.logical_width_px, snapshot.render_target.logical_height_px) != (
+            observed.host_logical_width,
+            observed.host_logical_height,
+        ):
+            return None
     rect = snapshot.panel(panel_id).plot_rect_px
     # Legacy non-consumed navigation uses bottom-left logical coordinates.
     if snapshot.render_target.pixel_origin is PixelOrigin.TOP_LEFT:
@@ -160,6 +173,11 @@ class _DatovizLiveView2DNavigation:
     @property
     def panel_rect(self) -> LogicalPixelRect:
         """Return the live Datoviz panel rectangle in host logical pixels."""
+        if getattr(self, "_refresh_panel_rect", False):
+            native = _native_live_panel_rect(self.renderer, self.view.panel_id)
+            if native is not None:
+                self._panel_rect = native
+                self._refresh_panel_rect = False
         return self._panel_rect
 
     def _initial_panel_rect(self) -> LogicalPixelRect:
@@ -241,9 +259,11 @@ class _DatovizLiveView2DNavigation:
         if getattr(self.renderer, "frame_navigation", None) is not None:
             self.renderer.activate_panel(self.view.panel_id)
         if self._refresh_panel_rect:
-            self._panel_rect = (
-                _native_live_panel_rect(self.renderer, self.view.panel_id) or self._panel_rect
-            )
+            _ = self.panel_rect
+            if self._refresh_panel_rect and callable(
+                getattr(self.renderer.dvz, "dvz_panel_resolve_frame", None)
+            ):
+                return  # Native frame has not yet solved the resized target.
             self._refresh_panel_rect = False
         event = getattr(event_ptr, "contents", event_ptr)
         consumed_layout = cast(
@@ -285,9 +305,11 @@ class _DatovizLiveView2DNavigation:
         if width <= 0.0 or height <= 0.0:
             return
         self._refresh_panel_rect = True
-        self._panel_rect = _native_live_panel_rect(
-            self.renderer, self.view.panel_id
-        ) or LogicalPixelRect(x=0.0, y=0.0, width=width, height=height)
+        native = _native_live_panel_rect(self.renderer, self.view.panel_id)
+        if native is not None:
+            self._panel_rect = native
+        elif not callable(getattr(self.renderer.dvz, "dvz_panel_resolve_frame", None)):
+            self._panel_rect = LogicalPixelRect(x=0.0, y=0.0, width=width, height=height)
         self.adapter.set_panel_rect(self._panel_rect)
         self._refresh_view_after_viewport_change()
 
@@ -388,6 +410,11 @@ class _DatovizLiveView3DNavigation:
     @property
     def panel_rect(self) -> LogicalPixelRect:
         """Return the live Datoviz panel rectangle in host logical pixels."""
+        if getattr(self, "_refresh_panel_rect", False):
+            native = _native_live_panel_rect(self.renderer, self.view3d.panel_id)
+            if native is not None:
+                self._panel_rect = native
+                self._refresh_panel_rect = False
         return self._panel_rect
 
     def _initial_panel_rect(self) -> LogicalPixelRect:
@@ -463,9 +490,11 @@ class _DatovizLiveView3DNavigation:
         if self.layout_stale:
             return
         if self._refresh_panel_rect:
-            self._panel_rect = (
-                _native_live_panel_rect(self.renderer, self.view3d.panel_id) or self._panel_rect
-            )
+            _ = self.panel_rect
+            if self._refresh_panel_rect and callable(
+                getattr(self.renderer.dvz, "dvz_panel_resolve_frame", None)
+            ):
+                return  # Native frame has not yet solved the resized target.
             self._refresh_panel_rect = False
         event = getattr(event_ptr, "contents", event_ptr)
         consumed_layout = getattr(self.renderer, "consumed_layout_snapshot", None)
@@ -492,9 +521,11 @@ class _DatovizLiveView3DNavigation:
         if width <= 0.0 or height <= 0.0:
             return
         self._refresh_panel_rect = True
-        self._panel_rect = _native_live_panel_rect(
-            self.renderer, self.view3d.panel_id
-        ) or LogicalPixelRect(x=0.0, y=0.0, width=width, height=height)
+        native = _native_live_panel_rect(self.renderer, self.view3d.panel_id)
+        if native is not None:
+            self._panel_rect = native
+        elif not callable(getattr(self.renderer.dvz, "dvz_panel_resolve_frame", None)):
+            self._panel_rect = LogicalPixelRect(x=0.0, y=0.0, width=width, height=height)
         self._request_frame()
 
     def _apply_event(self, event: NavigationPointerEvent) -> None:
