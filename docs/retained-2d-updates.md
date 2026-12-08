@@ -1,0 +1,29 @@
+# Retained ordinary 2D value updates
+
+`Retained2DSession` is an optional local session extension, advertised as
+`scene.update.retained_2d.v1`. It does not change the wire protocol or require a
+source frame producer. Datoviz implements it for ordinary point/image 2D scenes
+using native-owned guide layout. Concrete adapter internals remain within the adapter.
+
+- `view2d_snapshot(scene_id=...)` returns immutable `View2D` values with current
+  native limits, without source callbacks, data uploads or exposed native handles.
+- `update_scene_2d(scene, expected_revision=..., scene_id=...)` preflights a complete
+  value transaction, reuses unchanged visuals/payloads, uploads changed values and
+  applies explicit view ranges without replacing scene/window/native visual handles.
+- `scene_revision(scene_id)` counts accepted authored commits. Native input does
+  not advance that revision. All operations run on the owning GUI thread; snapshots
+  and an update in one owner-thread turn do not race asynchronous host processing.
+
+This bounded profile permits point/image value changes and view ranges. It retains
+point counts, image dimensions and storage kinds. Panel placement, guides/titles,
+attachments, topology and other resources remain fixed. Unsupported transactions,
+stale revisions, consumed layouts, figure layers and 3D are rejected before mutation.
+Invalid updates preserve the previous accepted state. Native mutation failures close
+the session, as with retained point uploads, rather than exposing partial state.
+Explicit view changes cancel active gestures and establish the new home view.
+
+The caller carries current native ranges into data-only updates. The adapter does
+not infer whether an authored range is intended to override native navigation.
+Scene-array ownership follows existing immutable protocol rules. Comparisons and
+validation occur only at explicit authored transactions, never per pointer event.
+This extension does not imply zero-copy payload updates or driver-level traffic auditing.

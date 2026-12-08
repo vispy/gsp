@@ -277,6 +277,25 @@ class DatovizSession:
         self._scene_revisions[scene.id] += 1
         return self._scene_revisions[scene.id]
 
+    def view2d_snapshot(self, *, scene_id: str | None = None) -> tuple[View2D, ...]:
+        """Return current retained limits without source callbacks or native handles."""
+        from .retained import snapshot
+
+        return snapshot(self, scene_id)
+
+    def update_scene_2d(
+        self, scene: Scene, *, expected_revision: int, scene_id: str | None = None
+    ) -> int:
+        """Commit a preflighted ordinary 2D value update, preserving native resources.
+
+        Unsupported changes leave the last scene intact. A runtime mutation failure
+        closes the session, as with retained point uploads, rather than exposing
+        a partly updated scene. Explicit range changes cancel an active gesture.
+        """
+        from .retained import update
+
+        return update(self, scene, expected_revision, scene_id)
+
     def display(
         self,
         scene: Scene,

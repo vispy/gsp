@@ -11,6 +11,7 @@ from .backends import (
     BackendUnavailable,
     DuplicateBackendError,
     PointUpdateSession,
+    Retained2DSession,
     FigureLayerSession,
     FrameUpdateSession,
     FrameOutcomeSession,
@@ -22,6 +23,7 @@ from .backends import (
     discover_backends,
     open_session,
 )
+from .retained import RETAINED_2D_CAPABILITY
 from .scene import Scene
 from .frames import (
     FramePreparer,
@@ -62,6 +64,8 @@ __all__ = [
     "BackendUnavailable",
     "DuplicateBackendError",
     "PointUpdateSession",
+    "Retained2DSession",
+    "RETAINED_2D_CAPABILITY",
     "FigureLayerSession",
     "FrameUpdateSession",
     "FramePreparer",

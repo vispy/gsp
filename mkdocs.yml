@@ -54,6 +54,7 @@ nav:
   - Datoviz RC4 requests: datoviz-rc4-requests.md
   - Home: index.md
   - Protocol and backends: protocol-and-backends.md
+  - Retained 2D updates: retained-2d-updates.md
   - Specification:
     - Overview: specification/index.md
     - Protocol lifecycle: specification/protocol.md

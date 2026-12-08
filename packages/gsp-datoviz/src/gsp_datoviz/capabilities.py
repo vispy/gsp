@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .figure_layers import figure_layers_ready, frame_updates_ready
+from gsp.retained import RETAINED_2D_CAPABILITY
 
 from ._titles import TITLE_ADAPTATION, TITLE_UNSUPPORTED, title_api_ready
 
@@ -847,6 +848,18 @@ def gsp_capability_snapshot_from_datoviz(
         output_formats=output_formats,
         extensions=(
             "scene.update.points.v1",
+            *(
+                (RETAINED_2D_CAPABILITY,)
+                if all(
+                    callable(getattr(dvz, name, None))
+                    for name in (
+                        "dvz_visual_set_data",
+                        "dvz_sampled_field_set_data",
+                        "dvz_visual_set_alpha_mode",
+                    )
+                )
+                else ()
+            ),
             *(("output.capture.png.v1",) if "png" in output_formats else ()),
             *(
                 ("host.events.v1",)

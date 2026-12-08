@@ -184,6 +184,21 @@ class PointUpdateSession(Protocol):
 
 
 @runtime_checkable
+class Retained2DSession(Protocol):
+    """Optional owner-thread ordinary point/image scene value transactions.
+
+    Revisions count authored commits, not native input events. Snapshots expose
+    current native limits without invoking a source producer or exposing handles.
+    """
+
+    def view2d_snapshot(self, *, scene_id: str | None = None) -> tuple[View2D, ...]: ...
+    def update_scene_2d(
+        self, scene: Any, *, expected_revision: int, scene_id: str | None = None
+    ) -> int: ...
+    def scene_revision(self, scene_id: str | None = None) -> int: ...
+
+
+@runtime_checkable
 class MeshPickSession(Protocol):
     """Optional bounded native extension advertised as ``query.mesh.single.v1``."""
 
