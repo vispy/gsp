@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 
 from .scene import Scene
-from .protocol import ImageVisual, PointVisual, PathVisual, PrimitiveVisual
+from .protocol import ImageVisual, MarkerVisual, PointVisual, PathVisual, PrimitiveVisual
 from .updates import prepare_visual_replacements
 
 RETAINED_2D_CAPABILITY = "scene.update.retained_2d.v1"
@@ -33,10 +33,12 @@ def require_retained_2d(scene: Scene) -> None:
     if scene.figure_layers or scene.views3d or not scene.views2d:
         raise ValueError("retained 2D profile requires ordinary 2D views without figure layers")
     if any(
-        type(v) not in (PointVisual, ImageVisual, PathVisual, PrimitiveVisual)
+        type(v) not in (PointVisual, ImageVisual, PathVisual, PrimitiveVisual, MarkerVisual)
         for v in scene.visuals
     ):
-        raise ValueError("retained 2D profile supports point/image/path/primitive visuals only")
+        raise ValueError(
+            "retained 2D profile supports point/image/path/primitive/marker visuals only"
+        )
 
 
 def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
@@ -44,7 +46,7 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
 
     Panel/layout/guide/topology changes require a new scene. This profile retains
     point counts, path partitions/style, primitive vertex counts/topology/indices,
-    image dimensions and storage kinds. View ranges may change.
+    marker counts/shapes/angles/stroke style, image dimensions and storage kinds. View ranges may change.
     """
     require_retained_2d(old)
     require_retained_2d(proposed)
@@ -99,11 +101,26 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
                 raise ValueError(f"retained primitive update cannot change {field.name}")
         if np.shape(prior_primitive.colors) != np.shape(primitive.colors):
             raise ValueError("retained primitive update cannot change color storage kind")
+    markers = {v.id: v for v in replacements if isinstance(v, MarkerVisual)}
+    for marker in markers.values():
+        prior_marker = previous[marker.id]
+        assert isinstance(prior_marker, MarkerVisual)
+        if prior_marker.positions.shape != marker.positions.shape:
+            raise ValueError("retained marker update cannot change marker count or dimension")
+        if prior_marker.fill_color_encoding is not None or marker.fill_color_encoding is not None:
+            raise ValueError("retained marker update requires direct fill colors")
+        for field in fields(marker):
+            if field.name not in ("positions", "fill_colors", "sizes") and not same_value(
+                getattr(prior_marker, field.name), getattr(marker, field.name)
+            ):
+                raise ValueError(f"retained marker update cannot change {field.name}")
+        if np.isscalar(prior_marker.sizes) != np.isscalar(marker.sizes):
+            raise ValueError("retained marker update cannot change size storage kind")
     # Coordinated frame producers keep their original point/image-only contract.
     values = prepare_visual_replacements(
         old,
         tuple(v for v in replacements if isinstance(v, (PointVisual, ImageVisual))),
     )
-    direct = {**paths, **primitives}
+    direct = {**paths, **primitives, **markers}
     visuals = tuple(direct.get(v.id, v) for v in values) if direct else values
     return replace(proposed, visuals=visuals)

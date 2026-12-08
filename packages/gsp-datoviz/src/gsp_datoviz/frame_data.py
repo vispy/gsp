@@ -8,6 +8,7 @@ import numpy as np
 from gsp import Scene
 from gsp.protocol import (
     ImageVisual,
+    MarkerVisual,
     PointVisual,
     PathVisual,
     PrimitiveVisual,
@@ -15,7 +16,7 @@ from gsp.protocol import (
     View2D,
 )
 from . import path_lines
-from .colors import _point_colors, _rgba8_broadcast
+from .colors import _marker_fill_colors, _point_colors, _rgba8_broadcast
 from .geometry import (
     _adapt_visual_positions,
     _diameters_from_pixel_diameters,
@@ -133,6 +134,40 @@ def prepare(scene: Scene, old: Scene, renderer: Any, canvas: ResolvedCanvas) -> 
                 attrs.append(("color", colors))
             alpha = bool(np.any(colors[:, 3] < 255))
             payload = None
+        elif isinstance(visual, MarkerVisual):
+            assert isinstance(prior, MarkerVisual)
+            if visual.positions is not prior.positions:
+                view = scene.primary_view_for_panel(attachment.panel_id)
+                attrs.append(
+                    (
+                        "position",
+                        _positions_3d(
+                            _adapt_visual_positions(
+                                visual.id,
+                                visual.positions,
+                                visual.transform,
+                                visual.coordinate_space,
+                                view if isinstance(view, View2D) else None,
+                                renderer.transform_resources,
+                                cpu_map_data_to_view=renderer._cpu_map_data_visuals_to_view,
+                            )
+                        ),
+                    )
+                )
+            colors = _marker_fill_colors(visual, color_scales=renderer.color_scales)
+            if visual.fill_colors is not prior.fill_colors:
+                attrs.append(("color", colors))
+            if visual.sizes is not prior.sizes:
+                attrs.append(
+                    (
+                        "diameter_px",
+                        renderer._scale_canvas_px_array(
+                            _diameters_from_pixel_diameters(visual.sizes, len(visual.positions))
+                        ),
+                    )
+                )
+            alpha = bool(np.any(colors[:, 3] < 255))
+            payload = None
         elif isinstance(visual, ImageVisual):
             assert isinstance(prior, ImageVisual)
             if visual.id not in renderer.sampled_fields:
@@ -223,6 +258,13 @@ def apply(plan: list[Any], renderer: Any, counters: dict[str, int]) -> None:
                         break
                 counters["primitive_visual_updates"] += 1
                 counters["primitive_vertices_uploaded"] += len(visual.positions)
+            elif isinstance(visual, MarkerVisual):
+                for upload in renderer.retained_view2d_position_uploads:
+                    if upload.visual_id == visual.id:
+                        upload.positions = visual.positions
+                        break
+                counters["marker_visual_updates"] += 1
+                counters["marker_items_uploaded"] += len(visual.positions)
             else:
                 if payload is not None:
                     _require_datoviz_success(

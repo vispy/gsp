@@ -221,3 +221,107 @@ def test_retained_primitive_native_failure_closes_session(retained_bars, monkeyp
     with pytest.raises(RuntimeError, match="upload failed"):
         session.update_scene_2d(replace(scene, visuals=(moved,)), expected_revision=0)
     assert session._closed
+
+
+@pytest.fixture
+def retained_markers(monkeypatch):
+    from gsp import Scene
+    from gsp.protocol import (
+        CoordinateSpace,
+        MarkerShape,
+        MarkerVisual,
+        Panel,
+        View2D,
+        VisualAttachment,
+        full_target_panel_layout,
+    )
+    from gsp.backends import SessionRequest
+    from gsp_datoviz.session import DatovizSession
+    from test_datoviz_v04_protocol_renderer import FakeDatovizV04
+
+    dvz = FakeDatovizV04()
+    monkeypatch.setattr("gsp_datoviz.session.import_datoviz_v04", lambda: dvz)
+    session = DatovizSession(request=SessionRequest())
+    markers = MarkerVisual(
+        "markers",
+        np.array([[0, 0], [1, 2], [2, 1]], np.float64),
+        MarkerShape.TRIANGLE,
+        fill_colors=np.tile(np.array([[40, 120, 200, 255]], np.uint8), (3, 1)),
+        sizes=np.array([8, 9, 10], np.float32),
+        angle=np.pi,
+        coordinate_space=CoordinateSpace.DATA,
+    )
+    scene = Scene(
+        "scene:markers",
+        (Panel("panel:main"),),
+        full_target_panel_layout("panel:main"),
+        visuals=(markers,),
+        views2d=(View2D("view:main", "panel:main", (-1, 3), (-1, 3)),),
+        attachments=(VisualAttachment(markers.id, "panel:main", "view:main"),),
+    )
+    renderer = session.render(scene)
+    yield session, scene, markers, renderer, dvz
+    session.close()
+
+
+def test_retained_marker_updates_keep_native_handle_and_upload_only_changes(retained_markers):
+    session, scene, markers, renderer, dvz = retained_markers
+    native = renderer.visuals[markers.id]
+    renderer.retained_view2d_position_uploads.append(
+        SimpleNamespace(visual_id=markers.id, positions=markers.positions)
+    )
+    moved = replace(markers, positions=markers.positions + 0.5)
+    before = len(dvz.calls)
+    assert session.update_scene_2d(replace(scene, visuals=(moved,)), expected_revision=0) == 1
+    assert renderer.visuals[markers.id] is native
+    calls = dvz.calls[before:]
+    assert not any(c[0] in ("marker", "scene", "figure") for c in calls)
+    names = [c[2] for c in calls if c[0] == "set_data"]
+    assert "shape" not in names and "angle" not in names and "color" not in names
+    assert names == ["position"] or any(c[0] == "set_data_many" for c in calls)
+    uploads = [u for u in renderer.retained_view2d_position_uploads if u.visual_id == markers.id]
+    assert uploads and uploads[0].positions is moved.positions
+    recolor = replace(
+        moved,
+        fill_colors=np.tile(np.array([[200, 80, 40, 255]], np.uint8), (3, 1)),
+        sizes=np.array([12, 12, 12], np.float32),
+    )
+    before = len(dvz.calls)
+    assert session.update_scene_2d(replace(scene, visuals=(recolor,)), expected_revision=1) == 2
+    names = [c[2] for c in dvz.calls[before:] if c[0] == "set_data"]
+    assert "position" not in names and "shape" not in names
+
+
+def test_retained_marker_structure_rejected_without_native_calls(retained_markers):
+    from gsp.protocol import MarkerShape
+
+    session, scene, markers, renderer, dvz = retained_markers
+    before = len(dvz.calls)
+    for bad in (
+        replace(markers, shape=MarkerShape.SQUARE),
+        replace(
+            markers,
+            positions=markers.positions[:2],
+            fill_colors=markers.fill_colors[:2],
+            sizes=markers.sizes[:2],
+        ),
+    ):
+        with pytest.raises(ValueError, match="marker"):
+            session.update_scene_2d(replace(scene, visuals=(bad,)), expected_revision=0)
+    assert len(dvz.calls) == before
+    assert session._scene_renderers[scene.id][0] is scene
+    assert session.scene_revision(scene.id) == 0 and not session._closed
+
+
+def test_retained_marker_native_failure_closes_session(retained_markers, monkeypatch):
+    session, scene, markers, renderer, dvz = retained_markers
+
+    def fail(*a):
+        raise RuntimeError("upload failed")
+
+    monkeypatch.setattr(dvz, "dvz_visual_set_data", fail)
+    monkeypatch.setattr(dvz, "dvz_visual_set_data_many", fail, raising=False)
+    moved = replace(markers, positions=markers.positions + 1)
+    with pytest.raises(RuntimeError, match="upload failed"):
+        session.update_scene_2d(replace(scene, visuals=(moved,)), expected_revision=0)
+    assert session._closed

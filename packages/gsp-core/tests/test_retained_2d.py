@@ -221,3 +221,70 @@ def test_coordinated_frame_contract_still_rejects_primitives(primitive_scene):
 
     with pytest.raises(TypeError, match="PointVisual or ImageVisual"):
         prepare_visual_replacements(primitive_scene, (primitive_scene.visuals[-1],))
+
+
+@pytest.fixture
+def marker_scene(scene):
+    from gsp.protocol import MarkerShape, MarkerVisual
+
+    markers = MarkerVisual(
+        "markers",
+        np.array([[0, 0], [1, 2], [2, 1]], np.float64),
+        MarkerShape.SQUARE,
+        fill_colors=np.tile(np.array([[40, 120, 200, 255]], np.uint8), (3, 1)),
+        sizes=np.array([8, 9, 10], np.float32),
+        angle=np.pi / 2,
+        coordinate_space=CoordinateSpace.DATA,
+    )
+    return replace(
+        scene,
+        visuals=(*scene.visuals, markers),
+        attachments=(*scene.attachments, VisualAttachment(markers.id, "panel", "view")),
+    )
+
+
+def test_marker_values_retain_unchanged_payloads(marker_scene):
+    markers = marker_scene.visuals[-1]
+    moved = markers.positions + 1
+    result = prepare_retained_2d_update(
+        marker_scene,
+        replace(
+            marker_scene, visuals=(*marker_scene.visuals[:-1], replace(markers, positions=moved))
+        ),
+    )
+    assert result.visuals[0] is marker_scene.visuals[0]
+    assert result.visuals[-1].fill_colors is markers.fill_colors
+    assert result.visuals[-1].sizes is markers.sizes
+    np.testing.assert_array_equal(result.visuals[-1].positions, moved)
+    unchanged = prepare_retained_2d_update(
+        marker_scene,
+        replace(marker_scene, visuals=(*marker_scene.visuals[:-1], replace(markers))),
+    )
+    assert unchanged.visuals[-1] is markers
+
+
+@pytest.mark.parametrize("change", ["count", "shape", "angle", "stroke", "storage"])
+def test_marker_structure_rejected_before_publication(marker_scene, change):
+    from gsp.protocol import MarkerShape
+
+    markers = marker_scene.visuals[-1]
+    if change == "count":
+        candidate = replace(
+            markers,
+            positions=markers.positions[:2],
+            fill_colors=markers.fill_colors[:2],
+            sizes=markers.sizes[:2],
+        )
+    elif change == "shape":
+        candidate = replace(markers, shape=MarkerShape.DIAMOND)
+    elif change == "angle":
+        candidate = replace(markers, angle=0.0)
+    elif change == "stroke":
+        candidate = replace(markers, stroke_width=1.0)
+    else:
+        candidate = replace(markers, sizes=8.0)
+    with pytest.raises(ValueError, match="marker"):
+        prepare_retained_2d_update(
+            marker_scene,
+            replace(marker_scene, visuals=(*marker_scene.visuals[:-1], candidate)),
+        )
