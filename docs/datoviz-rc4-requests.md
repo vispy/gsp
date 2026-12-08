@@ -20,6 +20,18 @@ frame and unexpected runtime-compilation diagnostics; an already warm renderer d
 establish cold-start performance. Earlier development-wheel timings are not a latency promise
 for another machine or a later build.
 
+## Review blocker: translucent axis grids must stay behind data
+
+The scientific-grid review shows native grid lines over opaque bars while Matplotlib places them underneath. Native axis grids have a negative z-layer, but translucent grid color moves them into the transparent composition pass, after opaque data. Sorting within each pass cannot restore the intended underlay order. The RC4 paint phase is after world composition and does not by itself fix generated axis grids.
+
+The native fix should compose generated grids after the panel background and before plot data, preserving source-over alpha, plot clipping, and pan/zoom alignment. Do not mask the defect by making grid colors opaque or moving selected bars into paint: those choices change style or other ordering and query contracts. The GSP adapter can continue to use native axes once this underlay ordering is correct.
+
+Acceptance: render translucent horizontal and vertical grids crossing opaque bars, filled regions, and images; sample covered interior pixels to prove grids do not paint over opaque data while remaining visible in uncovered plot regions. Exercise reversed attachment order, pan/zoom, resize, and more than one panel. Keep spines and labels above data. Check both direct native scenes and installed-wheel GSP scientific-grid output. The currently reviewed development runtime does not satisfy this gate.
+
+## Review follow-up: ordered native pointer positions
+
+Fast queued dragging exposed native cursor queries that could observe a later position while delivering an earlier button or motion callback. RC4 commits `227eaff0b` and `536d78c7d` preserve callback coordinates and ordered cursor observations; source inspection and native regression coverage are distinct from downstream acceptance on a selected runtime wheel. GSP also consumes the final release position before clearing its gesture, with direct and coordinated regression coverage. Qualification must exercise rapid queued drags and slower drags in both Matplotlib compatibility entry points and verify the full final displacement.
+
 ## Existing final-v0.4 requirement: scientific 3D profile
 
 Keep the approved `spec/scene/slices/V04_SCIENTIFIC_3D_PROFILE.md` and its current handoff as the engine authority. Shared mesh/point/sampled-plane transparency, plane depth/cutout and query/update composition remain engine work before final. This request list does not duplicate that backlog or broaden VisPy2's alpha to expose every engine feature.

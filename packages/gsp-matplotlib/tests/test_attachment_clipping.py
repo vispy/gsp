@@ -225,3 +225,66 @@ def test_attachment_policy_keeps_collection_and_owned_stamp_clipping(family):
         assert np.any(raster[81:319, 81:319] != baseline[81:319, 81:319])
     finally:
         plt.close(figure)
+
+
+@pytest.mark.parametrize("direction", [(1, 0), (-1, 0), (0, 1), (0, -1)])
+def test_live_session_pan_and_resize_clip_text_without_clipping_title(direction):
+    """Exercise session frame replacement, not only raw axes limit transforms."""
+    from conformance.p038_support import single_panel_scene
+    from matplotlib.backend_bases import MouseEvent, ResizeEvent
+
+    import gsp
+    from gsp.protocol import View2D
+
+    scene = single_panel_scene(
+        id="scene:text-live-clip",
+        visuals=(_text([(0.5, 0.5)]),),
+        view2d=View2D("view:main", "panel:main", x_range=(0, 1), y_range=(0, 1)),
+        panel_text_guides=(
+            PanelTextGuide("guide:title", "panel:main", PanelTextRole.TITLE, "Guide title"),
+        ),
+    )
+    with gsp.open_session("matplotlib") as session:
+        result = session.display(scene)
+        axes, canvas = result.axes, result.figure.canvas
+        canvas.draw()
+        x, y = axes.transAxes.transform((0.5, 0.5))
+        dx, dy = direction
+        for name, px, py in (
+            ("button_press_event", x, y),
+            ("motion_notify_event", x + dx * axes.bbox.width / 2, y + dy * axes.bbox.height / 2),
+            ("button_release_event", x, y),
+        ):
+            event = MouseEvent(name, canvas, px, py, button=1)
+            canvas.callbacks.process(name, event)
+
+        for resized in (False, True):
+            if resized:
+                result.figure.set_size_inches(7, 5)
+                canvas.callbacks.process("resize_event", ResizeEvent("resize_event", canvas))
+            clipped = _raster(result.figure)
+            artists = [artist for artist in axes.texts if artist.get_gid() == "visual:labels"]
+            assert artists
+            for artist in artists:
+                artist.set_clip_on(False)
+            unclipped = _raster(result.figure)
+            for artist in artists:
+                artist.set_visible(False)
+            baseline = _raster(result.figure)
+            x0, y0, x1, y1 = axes.bbox.extents
+            height = clipped.shape[0]
+            outside = np.ones(clipped.shape[:2], dtype=bool)
+            outside[
+                height - int(np.ceil(y1)) - 1 : height - int(np.floor(y0)) + 1,
+                int(np.floor(x0)) - 1 : int(np.ceil(x1)) + 1,
+            ] = False
+            # Real glyph coverage crosses the boundary; only its inside remains.
+            assert np.any(unclipped[outside] != baseline[outside])
+            np.testing.assert_array_equal(clipped[outside], baseline[outside])
+            assert np.any(clipped[~outside] != baseline[~outside])
+            # Native pan/relayout preserves the guide above the plot.
+            assert axes.title.get_text() == "Guide title"
+            assert np.any(baseline[: height - int(np.ceil(y1)) - 1, :, :3] < 200)
+            for artist in artists:
+                artist.set_visible(True)
+                artist.set_clip_on(True)
