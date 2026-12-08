@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from importlib import metadata
 from typing import Any, Protocol, runtime_checkable
 from .frames import FrameOutcomeHandler, FramePreparer, FrameReceipt, FrameReason, FrameSubscription
+from .path_rendering import PathRenderingOptions
 
 from .protocol import (
     PROTOCOL_VERSION,
@@ -71,8 +72,11 @@ class BackendInfo:
 class SessionRequest:
     require: frozenset[str] = frozenset()
     adaptation: frozenset[str] = frozenset()
+    path_rendering: PathRenderingOptions = PathRenderingOptions()
 
     def __post_init__(self) -> None:
+        if not isinstance(self.path_rendering, PathRenderingOptions):
+            raise TypeError("path_rendering must be PathRenderingOptions")
         _validate_session_capability_ids(self.require)
         _validate_session_capability_ids(self.adaptation)
 
@@ -274,12 +278,17 @@ def open_session(
     require: Collection[str] = (),
     prefer: tuple[str, ...] = (),
     adaptation: Collection[str] = (),
+    path_rendering: PathRenderingOptions | None = None,
 ) -> BackendSession:
     """Open a backend session using an explicit name or ordered caller policy."""
     if backend is not None and prefer:
         raise ValueError("backend and prefer are mutually exclusive")
     if backend is None and not prefer:
         raise BackendSelectionRequired("provide backend= or a non-empty prefer= policy")
+    if path_rendering is None:
+        path_rendering = PathRenderingOptions()
+    elif not isinstance(path_rendering, PathRenderingOptions):
+        raise TypeError("path_rendering must be PathRenderingOptions or None")
     candidates = (backend,) if backend is not None else prefer
     entries = _entry_points_by_name()
     required = frozenset(require)
@@ -310,7 +319,11 @@ def open_session(
                 raise BackendCapabilityError(failures[-1])
             continue
         return provider.open_session(
-            SessionRequest(require=required, adaptation=frozenset(adaptation))
+            SessionRequest(
+                require=required,
+                adaptation=frozenset(adaptation),
+                path_rendering=path_rendering,
+            )
         )
     raise BackendUnavailable("; ".join(failures))
 

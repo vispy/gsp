@@ -21,6 +21,7 @@ from gsp.frames import (
 )
 from .figure_layers import frame_updates_ready
 from gsp.backends import SessionRequest
+from gsp.path_rendering import PathRenderingOptions, PathRenderingReport
 from gsp.updates import prepare_point_update, prepare_figure_layer_update, FIGURE_LAYERS_CAPABILITY
 from .figure_layers import add_phase, update_layers
 from gsp.protocol import (
@@ -61,6 +62,7 @@ from gsp.protocol import (
     resolve_panel_layout_intent,
 )
 
+from . import path_lines
 from ._consumed_axes import (
     configure_consumed_axes,
     validate_consumed_axes,
@@ -87,11 +89,14 @@ _DATOVIZ_ITEM_QUERY_VISUAL_TYPES = (
 
 class DatovizSession:
     backend_name = "datoviz"
+    _path_rendering = PathRenderingOptions()
 
     def __init__(self, *, request: SessionRequest) -> None:
         self._host_owner = get_ident()
         self.request = request
+        self._path_rendering = request.path_rendering
         self._dvz = import_datoviz_v04()
+        path_lines.require_policy(self._dvz, request.path_rendering)
         self.capabilities = datoviz_v04_capability_snapshot(self._dvz)
         self._diagnostics: list[str] = []
         self._renderers: list[DatovizV04ProtocolRenderer] = []
@@ -276,6 +281,16 @@ class DatovizSession:
         self._scene_renderers[scene.id] = (updated, renderer)
         self._scene_revisions[scene.id] += 1
         return self._scene_revisions[scene.id]
+
+    def path_rendering_reports(
+        self, *, scene_id: str | None = None
+    ) -> tuple[PathRenderingReport, ...]:
+        """Report cached per-path decisions with the current native status."""
+        self._require_open()
+        if get_ident() != self._host_owner:
+            raise RuntimeError("path rendering reports require the owning GUI thread")
+        scene, renderer = self._query_target(scene_id)
+        return path_lines.reports(renderer, scene)
 
     def view2d_snapshot(self, *, scene_id: str | None = None) -> tuple[View2D, ...]:
         """Return current retained limits without source callbacks or native handles."""
@@ -690,6 +705,7 @@ class DatovizSession:
         panel_bounds = None
         renderer = DatovizV04ProtocolRenderer(
             dvz=self._dvz,
+            path_rendering=self._path_rendering,
             figure_layers=scene.figure_layers,
             color_scales={item.id: item for item in scene.color_scales},
             texture_resources={item.id: item for item in scene.textures},

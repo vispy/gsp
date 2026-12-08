@@ -55,6 +55,7 @@ nav:
   - Home: index.md
   - Protocol and backends: protocol-and-backends.md
   - Retained 2D updates: retained-2d-updates.md
+  - Path rendering: path-rendering.md
   - Specification:
     - Overview: specification/index.md
     - Protocol lifecycle: specification/protocol.md

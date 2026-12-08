@@ -24,6 +24,7 @@ from .backends import (
     open_session,
 )
 from .retained import RETAINED_2D_CAPABILITY
+from .path_rendering import PathRenderingOptions, PathRenderingReport, PathRenderingSession
 from .scene import Scene
 from .frames import (
     FramePreparer,
@@ -66,6 +67,9 @@ __all__ = [
     "PointUpdateSession",
     "Retained2DSession",
     "RETAINED_2D_CAPABILITY",
+    "PathRenderingOptions",
+    "PathRenderingReport",
+    "PathRenderingSession",
     "FigureLayerSession",
     "FrameUpdateSession",
     "FramePreparer",

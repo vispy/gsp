@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from gsp import Scene
-from gsp.backends import SessionRequest
+from gsp.backends import BackendCapabilityError, SessionRequest
 from gsp.frames import (
     FrameCoordinator,
     FrameHeldError,
@@ -83,6 +83,11 @@ class MatplotlibSession:
     backend_name = "matplotlib"
 
     def __init__(self, *, request: SessionRequest) -> None:
+        if request.path_rendering.mode != "stroked":
+            raise BackendCapabilityError(
+                "Matplotlib backend supports only stroked path rendering, not "
+                f"mode={request.path_rendering.mode!r}"
+            )
         self._host_owner = get_ident()
         self.request = request
         self.capabilities = capability_snapshot()

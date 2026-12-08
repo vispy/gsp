@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 from gsp.frames import FrameSubscription
+from gsp.path_rendering import PathRenderingOptions
 
 from gsp.protocol import (
     FigureImageLayer,
@@ -66,6 +67,7 @@ from gsp_datoviz.capabilities import (
 
 from . import capture_execution as _capture_execution
 from . import panels as _panels
+from . import path_lines as _path_lines
 from . import query_execution as _query_execution
 from . import visual_lowering as _visual_lowering
 from ._state import (
@@ -924,6 +926,8 @@ class DatovizV04ProtocolRenderer:
     panel_layout: PanelLayoutIntent | None = None
     consumed_layout_snapshot: ResolvedLayoutSnapshot | None = None
     consumed_axes: bool = False
+    path_rendering: PathRenderingOptions = field(default=PathRenderingOptions(), kw_only=True)
+    path_decisions: dict[str, _path_lines.PathDecision] = field(default_factory=dict, init=False)
     scene: Any = field(init=False)
     figure: Any = field(init=False)
     panel: Any = field(init=False)
@@ -986,6 +990,7 @@ class DatovizV04ProtocolRenderer:
         elif not is_datoviz_v04_facade(self.dvz):
             missing = [name for name in _REQUIRED_DVZ_V04_FUNCTIONS if not hasattr(self.dvz, name)]
             raise DatovizV04Unavailable(f"Datoviz facade is missing v0.4 functions: {missing}")
+        _path_lines.require_policy(self.dvz, self.path_rendering)
         if self.consumed_layout_snapshot is not None:
             _preflight_consumed_layout_panel_api(self.dvz)
             _validate_renderer_consumed_layout_view(

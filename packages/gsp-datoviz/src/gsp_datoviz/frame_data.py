@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 import numpy as np
 from gsp import Scene
 from gsp.protocol import ImageVisual, PointVisual, PathVisual, ResolvedCanvas, View2D
+from . import path_lines
 from .colors import _point_colors
 from .geometry import (
     _adapt_visual_positions,
@@ -68,24 +70,22 @@ def prepare(scene: Scene, old: Scene, renderer: Any, canvas: ResolvedCanvas) -> 
             payload = None
         elif isinstance(visual, PathVisual):
             assert isinstance(prior, PathVisual)
+            view = scene.primary_view_for_panel(attachment.panel_id)
+            view2d = view if isinstance(view, View2D) else None
+            path_positions = None
             if visual.positions is not prior.positions:
-                view = scene.primary_view_for_panel(attachment.panel_id)
-                attrs.append(
-                    (
-                        "position",
-                        _positions_3d(
-                            _adapt_visual_positions(
-                                visual.id,
-                                visual.positions,
-                                visual.transform,
-                                visual.coordinate_space,
-                                view if isinstance(view, View2D) else None,
-                                renderer.transform_resources,
-                                cpu_map_data_to_view=renderer._cpu_map_data_visuals_to_view,
-                            )
-                        ),
+                path_positions = _positions_3d(
+                    _adapt_visual_positions(
+                        visual.id,
+                        visual.positions,
+                        visual.transform,
+                        visual.coordinate_space,
+                        view2d,
+                        renderer.transform_resources,
+                        cpu_map_data_to_view=renderer._cpu_map_data_visuals_to_view,
                     )
                 )
+                attrs.append(("position", path_positions))
             colors = _expand_path_colors(visual)
             if visual.colors is not prior.colors:
                 attrs.append(("color", colors))
@@ -97,7 +97,8 @@ def prepare(scene: Scene, old: Scene, renderer: Any, canvas: ResolvedCanvas) -> 
                     )
                 )
             alpha = bool(np.any(colors[:, 3] < 255))
-            payload = None
+            # Paths have no field upload; the payload slot carries the line decision.
+            payload = path_lines.decide_update(renderer, visual, path_positions, view2d)
         elif isinstance(visual, ImageVisual):
             assert isinstance(prior, ImageVisual)
             if visual.id not in renderer.sampled_fields:
@@ -125,6 +126,14 @@ def apply(plan: list[Any], renderer: Any, counters: dict[str, int]) -> None:
     try:
         for visual, panel, native, attrs, alpha, payload in plan:
             renderer.activate_panel(panel)
+            serial = None
+            if isinstance(visual, PathVisual) and attrs:
+                previous = renderer.path_decisions[visual.id]
+                serial = path_lines.emitted_serial(d, renderer.panel, native)
+                if serial is None:
+                    serial = previous.stale_serial
+                if previous.native_mode != "stroked":
+                    path_lines.reset_mode(d, native)
             many = getattr(d, "dvz_visual_set_data_many", None)
             if attrs and callable(many):
                 _require_datoviz_success(many(native, attrs), "frame attribute update failed")
@@ -163,6 +172,10 @@ def apply(plan: list[Any], renderer: Any, counters: dict[str, int]) -> None:
                 counters["point_visual_updates"] += 1
                 counters["point_items_uploaded"] += len(visual.positions)
             elif isinstance(visual, PathVisual):
+                if attrs:
+                    renderer.path_decisions[visual.id] = replace(
+                        path_lines.request_mode(d, native, payload), stale_serial=serial
+                    )
                 for upload in renderer.retained_view2d_position_uploads:
                     if upload.visual_id == visual.id:
                         upload.positions = visual.positions

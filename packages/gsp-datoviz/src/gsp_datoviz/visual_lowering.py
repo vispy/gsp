@@ -40,6 +40,7 @@ from gsp_datoviz.latest_api_contract import (
     datoviz_primitive_api_diagnostics,
 )
 
+from . import path_lines
 from ._lighting import configure_sphere_panel_lights, configure_sphere_material
 from ._state import (
     _PRIMITIVE_TOPOLOGY_NAMES,
@@ -714,6 +715,10 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
     _set_visual_data(self.dvz, dvz_visual, "position", positions)
     _set_visual_data(self.dvz, dvz_visual, "color", colors)
     _set_visual_data(self.dvz, dvz_visual, "stroke_width_px", widths)
+    # The line mode needs configured data and style, and precedes first emission.
+    decision = path_lines.request_mode(
+        self.dvz, dvz_visual, path_lines.decide_new(self, visual, positions)
+    )
     _add_visual_to_panel(
         self.dvz,
         self.panel,
@@ -725,6 +730,7 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
         ),
     )
     self.visuals[visual.id] = dvz_visual
+    self.path_decisions[visual.id] = decision
     self._retain_view2d_position_upload(
         visual.id,
         dvz_visual,
