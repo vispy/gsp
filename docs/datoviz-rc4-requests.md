@@ -35,3 +35,27 @@ Acceptance: the required engine profile closes against the frozen final artifact
 ## Resolved downstream, with no engine change
 
 RC3 wheel checks exposed ignored initial `DRAG_START` movement and whole-target navigation rectangles on mixed figures. GSP now handles the initial movement and uses each native panel's plot rectangle, refreshed after resize. Its normal interactive loop also preserves routers until Python callback teardown. The exact-wheel live-input check covers raw pointer recognition, horizontal and vertical mixed-panel routing, resize and bounded shutdown. Human GUI acceptance remains separate.
+
+
+## Buffer and upload handoff checkpoint (2026-12-08)
+
+GSP already uses the published rc3 `dvz_visual_set_data_many` interface for frame
+attribute replacements. Payloads are owned copies before the call returns; failed
+batches leave retained metadata untouched. Consumer tests cover the batched and
+legacy upload paths, rejection ordering, and native dense-data versions and bytes.
+
+The active `rc4/renderer-correctness-performance` lane has committed work for
+borrowed-frame tokens (`13ab6b83c`) and device-preferred allocation/staged upload
+(`2a622a2e6`), plus further dirty changes. No wheel from that lane was available at
+this checkpoint. Source-level performance results are not release qualification,
+and GSP does not adopt its provisional interfaces or borrow upload storage.
+
+The mutability hints already present in rc3 are advisory; the reviewed code does
+not consume them for placement. Adding hints downstream would not establish a
+performance gain. Keep the existing copied-write ownership and qualified runtimes.
+
+Integration can resume once the engine owner supplies a clean source revision,
+exact Release wheel and digest, copied/borrowed lifetime guarantees, completion and
+failure semantics, and the affected platform/memory results. Then re-run GSP's
+installed-wheel upload, frame failure, byte readback and visual checks. Do not build
+or regenerate bindings in the active engine checkout on behalf of this consumer.

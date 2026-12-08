@@ -518,3 +518,56 @@ def test_data_backend_failure_holds_and_new_layer_render_retires_old(backend, mo
             assert result._closed and len(session._renderers) == 1
         else:
             assert not result.figure.axes and len(session._results) == 1
+
+
+@pytest.mark.skipif(
+    os.environ.get("GSP_COMPAT_NATIVE_TESTS") != "1",
+    reason="dense native readback requires an identified runtime and GPU lease",
+)
+def test_native_batch_replacements_advance_versions_and_copy_exact_attribute_bytes():
+    import ctypes
+    from gsp_datoviz.frame_data import prepare
+
+    scene = snapshot()
+    point = scene.visuals[0]
+    changed = replace(
+        point,
+        positions=np.array([[0.25, 0.25]], dtype=np.float64),
+        colors=np.array([[20, 200, 80, 255]], dtype=np.uint8),
+        sizes=np.full_like(point.sizes, 14),
+    )
+    updated = replace(scene, visuals=(changed,))
+    with gsp.open_session("datoviz") as session:
+        result = session.render(scene)
+        plan = prepare(updated, scene, result, result.resolved_canvas)
+        native, attrs = plan[0][2], plan[0][3]
+
+        def read(name):
+            view = result.dvz.DvzVisualDataView()
+            assert result.dvz.dvz_visual_data(native, name.encode("utf8"), ctypes.byref(view)) == 0
+            assert view.data
+            return view.version, ctypes.string_at(view.data, view.item_count * view.item_size)
+
+        before = {name: read(name)[0] for name, _ in attrs}
+        token = session.on_prepare_frame(
+            lambda request: FrameUpdate.from_request(
+                request, scene.figure_layers, visuals=(changed,)
+            ),
+            scene_id=scene.id,
+        )
+        receipt = session.refresh_frame(
+            scene_id=scene.id,
+            expected_revision=0,
+            source_generation=1,
+            reason=FrameReason.SOURCE,
+        )
+        assert receipt is not None
+        for name, expected in attrs:
+            version, data = read(name)
+            assert version > before[name]
+            assert data == expected.tobytes(order="C")
+        assert pixels(result, "datoviz").shape[:2] == (
+            result.resolved_canvas.framebuffer_height,
+            result.resolved_canvas.framebuffer_width,
+        )
+        token.close()
