@@ -148,3 +148,76 @@ def test_coordinated_frame_contract_still_rejects_paths(path_scene):
 
     with pytest.raises(TypeError, match="PointVisual or ImageVisual"):
         prepare_visual_replacements(path_scene, (replace(path_scene.visuals[-1], widths=4.0),))
+
+
+@pytest.fixture
+def primitive_scene(scene):
+    from gsp.protocol import PrimitiveTopology, PrimitiveVisual
+
+    bars = PrimitiveVisual(
+        "bars",
+        PrimitiveTopology.TRIANGLE_LIST,
+        np.array([[0, 0], [1, 0], [1, 2], [0, 0], [1, 2], [0, 2]], np.float64),
+        np.tile(np.array([[40, 120, 200, 255]], np.uint8), (6, 1)),
+        coordinate_space=CoordinateSpace.DATA,
+    )
+    return replace(
+        scene,
+        visuals=(*scene.visuals, bars),
+        attachments=(*scene.attachments, VisualAttachment(bars.id, "panel", "view")),
+    )
+
+
+def test_primitive_values_retain_unchanged_payloads_and_other_visuals(primitive_scene):
+    bars = primitive_scene.visuals[-1]
+    taller = bars.positions.copy()
+    taller[[2, 4, 5], 1] = 3
+    result = prepare_retained_2d_update(
+        primitive_scene,
+        replace(
+            primitive_scene,
+            visuals=(*primitive_scene.visuals[:-1], replace(bars, positions=taller)),
+        ),
+    )
+    assert result.visuals[0] is primitive_scene.visuals[0]
+    assert result.visuals[-1].colors is bars.colors
+    np.testing.assert_array_equal(result.visuals[-1].positions, taller)
+    unchanged = prepare_retained_2d_update(
+        primitive_scene,
+        replace(primitive_scene, visuals=(*primitive_scene.visuals[:-1], replace(bars))),
+    )
+    assert unchanged.visuals[-1] is bars
+
+
+@pytest.mark.parametrize("change", ["vertices", "topology", "indices", "transform", "storage"])
+def test_primitive_structure_rejected_before_publication(primitive_scene, change):
+    from gsp.protocol import PrimitiveTopology
+
+    bars = primitive_scene.visuals[-1]
+    if change == "vertices":
+        candidate = replace(bars, positions=bars.positions[:3], colors=bars.colors[:3])
+    elif change == "topology":
+        candidate = replace(bars, topology=PrimitiveTopology.TRIANGLE_STRIP)
+    elif change == "indices":
+        candidate = replace(bars, indices=np.arange(6, dtype=np.uint32))
+    elif change == "transform":
+        from gsp.protocol import InlineAffineTransform2D, VisualTransformBinding
+
+        matrix = np.diag([2.0, 1.0, 1.0])
+        candidate = replace(
+            bars, transform=VisualTransformBinding(inline=InlineAffineTransform2D(matrix))
+        )
+    else:
+        candidate = replace(bars, colors=bars.colors[0])
+    with pytest.raises(ValueError, match="primitive"):
+        prepare_retained_2d_update(
+            primitive_scene,
+            replace(primitive_scene, visuals=(*primitive_scene.visuals[:-1], candidate)),
+        )
+
+
+def test_coordinated_frame_contract_still_rejects_primitives(primitive_scene):
+    from gsp.updates import prepare_visual_replacements
+
+    with pytest.raises(TypeError, match="PointVisual or ImageVisual"):
+        prepare_visual_replacements(primitive_scene, (primitive_scene.visuals[-1],))

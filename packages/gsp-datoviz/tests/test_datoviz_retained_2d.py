@@ -120,3 +120,104 @@ def test_retained_path_updates_preserve_native_resource_and_preflight_batch(reta
     assert not any(c[0] == "set_data" and c[2] == "color" for c in calls)
     uploads = [u for u in renderer.retained_view2d_position_uploads if u.visual_id == path.id]
     assert uploads and uploads[0].positions is replacement.positions
+
+
+@pytest.fixture
+def retained_bars(monkeypatch):
+    from gsp import Scene
+    from gsp.protocol import (
+        CoordinateSpace,
+        Panel,
+        PrimitiveTopology,
+        PrimitiveVisual,
+        View2D,
+        VisualAttachment,
+        full_target_panel_layout,
+    )
+    from gsp.backends import SessionRequest
+    from gsp_datoviz.session import DatovizSession
+    from test_datoviz_v04_protocol_renderer import FakeDatovizV04WithPrimitive
+
+    dvz = FakeDatovizV04WithPrimitive()
+    monkeypatch.setattr("gsp_datoviz.session.import_datoviz_v04", lambda: dvz)
+    session = DatovizSession(request=SessionRequest())
+    bars = PrimitiveVisual(
+        "bars",
+        PrimitiveTopology.TRIANGLE_LIST,
+        np.array([[0, 0], [1, 0], [1, 2], [0, 0], [1, 2], [0, 2]], np.float64),
+        np.tile(np.array([[40, 120, 200, 255]], np.uint8), (6, 1)),
+        coordinate_space=CoordinateSpace.DATA,
+    )
+    scene = Scene(
+        "scene:bars",
+        (Panel("panel:main"),),
+        full_target_panel_layout("panel:main"),
+        visuals=(bars,),
+        views2d=(View2D("view:main", "panel:main", (-1, 2), (-1, 4)),),
+        attachments=(VisualAttachment(bars.id, "panel:main", "view:main"),),
+    )
+    renderer = session.render(scene)
+    yield session, scene, bars, renderer, dvz
+    session.close()
+
+
+def test_retained_primitive_updates_keep_native_handle_and_upload_only_changes(retained_bars):
+    session, scene, bars, renderer, dvz = retained_bars
+    native = renderer.visuals[bars.id]
+    renderer.retained_view2d_position_uploads.append(
+        SimpleNamespace(visual_id=bars.id, positions=bars.positions)
+    )
+    taller = bars.positions.copy()
+    taller[[2, 4, 5], 1] = 3
+    replacement = replace(bars, positions=taller)
+    before = len(dvz.calls)
+    assert session.update_scene_2d(replace(scene, visuals=(replacement,)), expected_revision=0) == 1
+    assert renderer.visuals[bars.id] is native
+    assert session._scene_renderers[scene.id][1] is renderer
+    calls = dvz.calls[before:]
+    assert not any(c[0] in ("primitive", "scene", "figure", "set_index_data") for c in calls)
+    uploads = [c for c in calls if c[0] in ("set_data", "set_data_many")]
+    names = [c[2] for c in uploads if c[0] == "set_data"]
+    assert "color" not in names
+    assert names == ["position"] or any(c[0] == "set_data_many" for c in uploads)
+    retained = [u for u in renderer.retained_view2d_position_uploads if u.visual_id == bars.id]
+    assert retained[0].positions is replacement.positions
+    stored = session._scene_renderers[scene.id][0]
+    assert stored.visuals[0].positions is replacement.positions
+    # Color-only replacement uploads only colors and reuses the accepted positions.
+    recolor = replace(replacement, colors=np.tile(np.array([[200, 80, 40, 255]], np.uint8), (6, 1)))
+    before = len(dvz.calls)
+    assert session.update_scene_2d(replace(scene, visuals=(recolor,)), expected_revision=1) == 2
+    names = [c[2] for c in dvz.calls[before:] if c[0] == "set_data"]
+    assert "position" not in names
+
+
+@pytest.mark.parametrize("change", ["vertices", "topology"])
+def test_retained_primitive_structure_rejected_without_native_calls(retained_bars, change):
+    from gsp.protocol import PrimitiveTopology
+
+    session, scene, bars, renderer, dvz = retained_bars
+    if change == "vertices":
+        bad = replace(bars, positions=bars.positions[:3], colors=bars.colors[:3])
+    else:
+        bad = replace(bars, topology=PrimitiveTopology.TRIANGLE_STRIP)
+    before = len(dvz.calls)
+    with pytest.raises(ValueError, match="primitive"):
+        session.update_scene_2d(replace(scene, visuals=(bad,)), expected_revision=0)
+    assert len(dvz.calls) == before
+    assert session._scene_renderers[scene.id][0] is scene
+    assert session.scene_revision(scene.id) == 0 and not session._closed
+
+
+def test_retained_primitive_native_failure_closes_session(retained_bars, monkeypatch):
+    session, scene, bars, renderer, dvz = retained_bars
+
+    def fail(*a):
+        raise RuntimeError("upload failed")
+
+    monkeypatch.setattr(dvz, "dvz_visual_set_data", fail)
+    monkeypatch.setattr(dvz, "dvz_visual_set_data_many", fail, raising=False)
+    moved = replace(bars, positions=bars.positions + 1)
+    with pytest.raises(RuntimeError, match="upload failed"):
+        session.update_scene_2d(replace(scene, visuals=(moved,)), expected_revision=0)
+    assert session._closed

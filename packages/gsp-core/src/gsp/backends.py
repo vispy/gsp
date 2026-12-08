@@ -189,7 +189,7 @@ class PointUpdateSession(Protocol):
 
 @runtime_checkable
 class Retained2DSession(Protocol):
-    """Optional owner-thread ordinary point/image/path scene value transactions.
+    """Optional owner-thread ordinary point/image/path/primitive scene value transactions.
 
     Revisions count authored commits, not native input events. Snapshots expose
     current native limits without invoking a source producer or exposing handles.

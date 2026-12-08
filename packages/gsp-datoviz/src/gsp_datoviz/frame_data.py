@@ -6,9 +6,16 @@ from dataclasses import replace
 from typing import Any
 import numpy as np
 from gsp import Scene
-from gsp.protocol import ImageVisual, PointVisual, PathVisual, ResolvedCanvas, View2D
+from gsp.protocol import (
+    ImageVisual,
+    PointVisual,
+    PathVisual,
+    PrimitiveVisual,
+    ResolvedCanvas,
+    View2D,
+)
 from . import path_lines
-from .colors import _point_colors
+from .colors import _point_colors, _rgba8_broadcast
 from .geometry import (
     _adapt_visual_positions,
     _diameters_from_pixel_diameters,
@@ -99,6 +106,33 @@ def prepare(scene: Scene, old: Scene, renderer: Any, canvas: ResolvedCanvas) -> 
             alpha = bool(np.any(colors[:, 3] < 255))
             # Paths have no field upload; the payload slot carries the line decision.
             payload = path_lines.decide_update(renderer, visual, path_positions, view2d)
+        elif isinstance(visual, PrimitiveVisual):
+            assert isinstance(prior, PrimitiveVisual)
+            if visual.positions.shape[1] != 2:
+                raise ValueError("retained primitive updates require 2D positions")
+            if visual.positions is not prior.positions:
+                view = scene.primary_view_for_panel(attachment.panel_id)
+                attrs.append(
+                    (
+                        "position",
+                        _positions_3d(
+                            _adapt_visual_positions(
+                                visual.id,
+                                visual.positions,
+                                visual.transform,
+                                visual.coordinate_space,
+                                view if isinstance(view, View2D) else None,
+                                renderer.transform_resources,
+                                cpu_map_data_to_view=renderer._cpu_map_data_visuals_to_view,
+                            )
+                        ),
+                    )
+                )
+            colors = _rgba8_broadcast(visual.colors, visual.positions.shape[0])
+            if visual.colors is not prior.colors:
+                attrs.append(("color", colors))
+            alpha = bool(np.any(colors[:, 3] < 255))
+            payload = None
         elif isinstance(visual, ImageVisual):
             assert isinstance(prior, ImageVisual)
             if visual.id not in renderer.sampled_fields:
@@ -182,6 +216,13 @@ def apply(plan: list[Any], renderer: Any, counters: dict[str, int]) -> None:
                         break
                 counters["path_visual_updates"] += 1
                 counters["path_vertices_uploaded"] += len(visual.positions)
+            elif isinstance(visual, PrimitiveVisual):
+                for upload in renderer.retained_view2d_position_uploads:
+                    if upload.visual_id == visual.id:
+                        upload.positions = visual.positions
+                        break
+                counters["primitive_visual_updates"] += 1
+                counters["primitive_vertices_uploaded"] += len(visual.positions)
             else:
                 if payload is not None:
                     _require_datoviz_success(

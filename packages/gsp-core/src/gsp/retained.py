@@ -6,7 +6,7 @@ from typing import Any
 import numpy as np
 
 from .scene import Scene
-from .protocol import ImageVisual, PointVisual, PathVisual
+from .protocol import ImageVisual, PointVisual, PathVisual, PrimitiveVisual
 from .updates import prepare_visual_replacements
 
 RETAINED_2D_CAPABILITY = "scene.update.retained_2d.v1"
@@ -32,16 +32,19 @@ def require_retained_2d(scene: Scene) -> None:
         raise TypeError("retained 2D operations require a Scene")
     if scene.figure_layers or scene.views3d or not scene.views2d:
         raise ValueError("retained 2D profile requires ordinary 2D views without figure layers")
-    if any(type(v) not in (PointVisual, ImageVisual, PathVisual) for v in scene.visuals):
-        raise ValueError("retained 2D profile supports point/image/path visuals only")
+    if any(
+        type(v) not in (PointVisual, ImageVisual, PathVisual, PrimitiveVisual)
+        for v in scene.visuals
+    ):
+        raise ValueError("retained 2D profile supports point/image/path/primitive visuals only")
 
 
 def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
     """Validate the entire transaction and reuse unchanged immutable visual values.
 
     Panel/layout/guide/topology changes require a new scene. This profile retains
-    point counts, path partitions/style, image dimensions and storage kinds.
-    View ranges may change.
+    point counts, path partitions/style, primitive vertex counts/topology/indices,
+    image dimensions and storage kinds. View ranges may change.
     """
     require_retained_2d(old)
     require_retained_2d(proposed)
@@ -83,10 +86,24 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
                 raise ValueError(f"retained path update cannot change {field.name}")
         if np.isscalar(prior_path.widths) != np.isscalar(path.widths):
             raise ValueError("retained path update cannot change width storage kind")
+    primitives = {v.id: v for v in replacements if isinstance(v, PrimitiveVisual)}
+    for primitive in primitives.values():
+        prior_primitive = previous[primitive.id]
+        assert isinstance(prior_primitive, PrimitiveVisual)
+        if prior_primitive.positions.shape != primitive.positions.shape:
+            raise ValueError("retained primitive update cannot change vertex count or dimension")
+        for field in fields(primitive):
+            if field.name not in ("positions", "colors") and not same_value(
+                getattr(prior_primitive, field.name), getattr(primitive, field.name)
+            ):
+                raise ValueError(f"retained primitive update cannot change {field.name}")
+        if np.shape(prior_primitive.colors) != np.shape(primitive.colors):
+            raise ValueError("retained primitive update cannot change color storage kind")
     # Coordinated frame producers keep their original point/image-only contract.
     values = prepare_visual_replacements(
         old,
         tuple(v for v in replacements if isinstance(v, (PointVisual, ImageVisual))),
     )
-    visuals = tuple(paths.get(v.id, v) for v in values) if paths else values
+    direct = {**paths, **primitives}
+    visuals = tuple(direct.get(v.id, v) for v in values) if direct else values
     return replace(proposed, visuals=visuals)
