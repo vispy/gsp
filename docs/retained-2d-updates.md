@@ -2,7 +2,7 @@
 
 `Retained2DSession` is an optional local session extension, advertised as
 `scene.update.retained_2d.v1`. It does not change the wire protocol or require a
-source frame producer. Datoviz implements it for ordinary point/image 2D scenes
+source frame producer. Datoviz implements it for ordinary point/image/path 2D scenes
 using native-owned guide layout. Concrete adapter internals remain within the adapter.
 
 - `view2d_snapshot(scene_id=...)` returns immutable `View2D` values with current
@@ -14,8 +14,13 @@ using native-owned guide layout. Concrete adapter internals remain within the ad
   not advance that revision. All operations run on the owning GUI thread; snapshots
   and an update in one owner-thread turn do not race asynchronous host processing.
 
-This bounded profile permits point/image value changes and view ranges. It retains
-point counts, image dimensions and storage kinds. Panel placement, guides/titles,
+This bounded profile permits point/image/path value changes and view ranges. It retains
+point counts, path vertex counts/partitions, image dimensions and storage kinds.
+Path positions, per-subpath colors and widths may change; cap/join/miter style,
+coordinate space and transform bindings stay fixed. Width scalar/array storage
+also stays fixed. Coordinated frame producers retain their original point/image
+replacement contract; this additive path support belongs to the ordinary retained
+scene extension. Panel placement, guides/titles,
 attachments, topology and other resources remain fixed. Unsupported transactions,
 stale revisions, consumed layouts, figure layers and 3D are rejected before mutation.
 Invalid updates preserve the previous accepted state. Native mutation failures close

@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 import numpy as np
 from gsp import Scene
-from gsp.protocol import ImageVisual, PointVisual, ResolvedCanvas, View2D
+from gsp.protocol import ImageVisual, PointVisual, PathVisual, ResolvedCanvas, View2D
 from .colors import _point_colors
 from .geometry import (
     _adapt_visual_positions,
@@ -18,6 +18,8 @@ from .native_api import (
     _require_datoviz_success,
     _set_data_view_payload,
     _set_visual_data,
+    _expand_path_colors,
+    _expand_path_widths,
 )
 from ._state import DVZ_ALPHA_BLENDED, _ScalarVisualData
 from gsp.protocol import ScalarColorSlot, VisualFamily
@@ -62,6 +64,38 @@ def prepare(scene: Scene, old: Scene, renderer: Any, canvas: ResolvedCanvas) -> 
                 scale = 0.5 * (canvas.canvas_to_host_scale_x + canvas.canvas_to_host_scale_y)
                 diameters = _diameters_from_pixel_diameters(visual.sizes, len(visual.positions))
                 attrs.append(("diameter_px", np.ascontiguousarray(diameters * np.float32(scale))))
+            alpha = bool(np.any(colors[:, 3] < 255))
+            payload = None
+        elif isinstance(visual, PathVisual):
+            assert isinstance(prior, PathVisual)
+            if visual.positions is not prior.positions:
+                view = scene.primary_view_for_panel(attachment.panel_id)
+                attrs.append(
+                    (
+                        "position",
+                        _positions_3d(
+                            _adapt_visual_positions(
+                                visual.id,
+                                visual.positions,
+                                visual.transform,
+                                visual.coordinate_space,
+                                view if isinstance(view, View2D) else None,
+                                renderer.transform_resources,
+                                cpu_map_data_to_view=renderer._cpu_map_data_visuals_to_view,
+                            )
+                        ),
+                    )
+                )
+            colors = _expand_path_colors(visual)
+            if visual.colors is not prior.colors:
+                attrs.append(("color", colors))
+            if visual.widths is not prior.widths:
+                attrs.append(
+                    (
+                        "stroke_width_px",
+                        renderer._scale_canvas_px_array(_expand_path_widths(visual)),
+                    )
+                )
             alpha = bool(np.any(colors[:, 3] < 255))
             payload = None
         elif isinstance(visual, ImageVisual):
@@ -128,6 +162,13 @@ def apply(plan: list[Any], renderer: Any, counters: dict[str, int]) -> None:
                     )
                 counters["point_visual_updates"] += 1
                 counters["point_items_uploaded"] += len(visual.positions)
+            elif isinstance(visual, PathVisual):
+                for upload in renderer.retained_view2d_position_uploads:
+                    if upload.visual_id == visual.id:
+                        upload.positions = visual.positions
+                        break
+                counters["path_visual_updates"] += 1
+                counters["path_vertices_uploaded"] += len(visual.positions)
             else:
                 if payload is not None:
                     _require_datoviz_success(

@@ -72,3 +72,51 @@ def test_retained_snapshot_requires_owner_thread(retained):
     thread.start()
     thread.join()
     assert len(failures) == 1 and "owning GUI thread" in failures[0]
+
+
+def test_retained_path_updates_preserve_native_resource_and_preflight_batch(retained):
+    from gsp.protocol import PathVisual, CoordinateSpace, VisualAttachment, StrokeCap
+
+    session, scene, point, _, dvz = retained
+    path = PathVisual(
+        "line",
+        np.array([[0, 0], [1, 1]], np.float64),
+        (2,),
+        np.array([[255, 0, 0, 255]], np.uint8),
+        2.0,
+        coordinate_space=CoordinateSpace.DATA,
+    )
+    scene = replace(
+        scene,
+        visuals=(point, path),
+        attachments=(*scene.attachments, VisualAttachment(path.id, "panel:main", "view:main")),
+    )
+    renderer = session.render(scene)
+    native = renderer.visuals[path.id]
+    # Exercise bookkeeping for runtimes that retain CPU-mapped DATA positions.
+    renderer.retained_view2d_position_uploads.append(
+        SimpleNamespace(visual_id=path.id, positions=path.positions)
+    )
+    revision = session.scene_revision(scene.id)
+    before = len(dvz.calls)
+    invalid = replace(path, cap=StrokeCap.ROUND)
+    with pytest.raises(ValueError, match="cap"):
+        session.update_scene_2d(
+            replace(scene, visuals=(replace(point, sizes=9.0), invalid)), expected_revision=revision
+        )
+    assert len(dvz.calls) == before
+    replacement = replace(
+        path, positions=np.array([[0.1, 0.3], [0.8, 0.9]], np.float64), widths=3.0
+    )
+    assert (
+        session.update_scene_2d(
+            replace(scene, visuals=(point, replacement)), expected_revision=revision
+        )
+        == revision + 1
+    )
+    assert renderer.visuals[path.id] is native
+    calls = dvz.calls[before:]
+    assert not any(c[0] in ("path", "scene", "figure", "path_subpaths") for c in calls)
+    assert not any(c[0] == "set_data" and c[2] == "color" for c in calls)
+    uploads = [u for u in renderer.retained_view2d_position_uploads if u.visual_id == path.id]
+    assert uploads and uploads[0].positions is replacement.positions
