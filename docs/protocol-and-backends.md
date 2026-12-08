@@ -100,7 +100,8 @@ Two further optional extensions cover callers that drive their own event loop:
   preparer before `show`.
 - `output.capture.png.v1` (`CaptureSession`): `capture(scene_id=...)` returns PNG
   bytes read back from the accepted frame. It does not show that a window has
-  presented that frame.
+  presented that frame. PNG encoding uses fast lossless compression to keep
+  capture latency low; encoded byte size is not a stable contract.
 
 Call these from the thread that created the session. Rendering a scene ID again,
 when the old or new scene has figure layers, retires the previous renderer and its

@@ -7,7 +7,12 @@ from zlib import compress, crc32
 
 
 def _encode_rgba8_png(width: int, height: int, rgba: bytes) -> bytes:
-    """Encode tightly packed RGBA8 screenshot pixels without filesystem round-tripping."""
+    """Encode lossless RGBA8 screenshots for low-latency readback.
+
+    Use zlib's fastest compression: captures prioritize latency over minimum file
+    size. This changes encoded bytes, never pixel values or PNG compatibility.
+    No image-library dependency or filesystem round-trip is required.
+    """
     if width <= 0 or height <= 0:
         raise ValueError("PNG dimensions must be positive")
     expected_size = width * height * 4
@@ -25,6 +30,6 @@ def _encode_rgba8_png(width: int, height: int, rgba: bytes) -> bytes:
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", header)
-        + chunk(b"IDAT", compress(scanlines))
+        + chunk(b"IDAT", compress(scanlines, level=1))
         + chunk(b"IEND", b"")
     )
