@@ -529,6 +529,12 @@ class _DatovizView2DAxisState:
     x_tick_labels: tuple[str, ...] | None
     y_tick_values: tuple[float, ...]
     y_tick_labels: tuple[str, ...] | None
+    x_grid: bool | None = None
+    y_grid: bool | None = None
+    x_visible: bool = True
+    y_visible: bool = True
+    x_ticks_none: bool = False
+    y_ticks_none: bool = False
 
 
 @dataclass

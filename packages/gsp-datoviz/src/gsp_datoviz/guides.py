@@ -35,7 +35,7 @@ from .native_api import (
 )
 
 
-def _configure_axis_review_style(dvz: Any, axis: Any) -> None:
+def _configure_axis_review_style(dvz: Any, axis: Any, *, show_spine: bool = True) -> None:
     style_factory = getattr(dvz, "dvz_axis_style", None)
     style_setter = getattr(dvz, "dvz_axis_set_style", None)
     if style_factory is None or style_setter is None:
@@ -70,7 +70,9 @@ def _configure_axis_review_style(dvz: Any, axis: Any) -> None:
     if hasattr(style, "plot_margin_top"):
         style.plot_margin_top = DATOVIZ_REVIEW_PLOT_MARGINS[3]
     if hasattr(style, "show_spine"):
-        style.show_spine = True
+        style.show_spine = show_spine
+    elif not show_spine:
+        raise DatovizV04Unsupported("Datoviz axis style cannot hide the spine")
     if hasattr(style, "show_major_ticks"):
         style.show_major_ticks = True
     if hasattr(style, "show_minor_ticks"):

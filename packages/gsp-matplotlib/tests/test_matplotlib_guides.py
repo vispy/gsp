@@ -699,3 +699,47 @@ def test_query_resolved_matplotlib_layout_guides_returns_all_overlapping_boxes()
 
     assert result.status == QueryStatus.HIT
     assert [hit.visual_id for hit in result.hits] == ["guide:title", "guide:x"]
+
+
+def test_hidden_axis_spine_and_no_ticks_follow_axis_guides():
+    fig, ax = plt.subplots()
+    view = View2D(id="view:main", panel_id="panel:main", x_range=(0.0, 10.0), y_range=(0.0, 10.0))
+    try:
+        render_axis_guides(
+            ax,
+            view,
+            (
+                AxisGuide(
+                    id="guide:x",
+                    view_id=view.id,
+                    dimension=AxisDimension.X,
+                    side=AxisSide.BOTTOM,
+                    grid_visible=True,
+                    tick_spec=TickSpec(TickSpecKind.NONE, target_count=None),
+                ),
+                AxisGuide(
+                    id="guide:y",
+                    view_id=view.id,
+                    dimension=AxisDimension.Y,
+                    side=AxisSide.LEFT,
+                    spine_visible=False,
+                ),
+            ),
+        )
+        fig.canvas.draw()
+        assert list(ax.get_xticks()) == []
+        assert not any(line.get_visible() for line in ax.get_xgridlines())
+        assert ax.spines["bottom"].get_visible() and not ax.spines["left"].get_visible()
+        assert len(ax.get_yticks()) > 0
+        render_axis_guides(
+            ax,
+            view,
+            (
+                AxisGuide("guide:x", view.id, AxisDimension.X, AxisSide.BOTTOM, visible=False),
+                AxisGuide("guide:y", view.id, AxisDimension.Y, AxisSide.LEFT, visible=False),
+            ),
+        )
+        assert not ax.xaxis.get_visible() and not ax.yaxis.get_visible()
+        assert not ax.spines["bottom"].get_visible() and not ax.spines["left"].get_visible()
+    finally:
+        plt.close(fig)

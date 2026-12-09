@@ -28,6 +28,34 @@ The native fix should compose generated grids after the panel background and bef
 
 Acceptance: render translucent horizontal and vertical grids crossing opaque bars, filled regions, and images; sample covered interior pixels to prove grids do not paint over opaque data while remaining visible in uncovered plot regions. Exercise reversed attachment order, pan/zoom, resize, and more than one panel. Keep spines and labels above data. Check both direct native scenes and installed-wheel GSP scientific-grid output. The currently reviewed development runtime does not satisfy this gate.
 
+## Gallery follow-up: translucent painter order and single coverage (R1, R2)
+
+Native probes of the Matplotlib gallery bridge show two translucency defects.
+
+**R1:** an opaque visual attached after a translucent visual is painted first, because opaque and transparent passes are separate. For example, a translucent band at z1 under an opaque bar at z2 tints the bar. This is the same root cause as the grid underlay blocker above.
+
+**R2:** a self-overlapping translucent stroke is double-covered where it crosses itself; Agg covers it once.
+
+Translucent-over-translucent order and sRGB source-over blending are correct. VisPy2 keeps translucent artists and translucent images mixed with other artists refused until both are fixed.
+
+Acceptance:
+- probe pairs in both attachment orders with covered-pixel sampling against Agg;
+- a self-crossing translucent stroke has single coverage at the crossing.
+
+## Gallery follow-up: axis visibility and empty ticks (R3, R4)
+
+GSP now realizes `AxisGuide.visible`, `spine_visible`, per-dimension `grid_visible` and `TickSpecKind.NONE` on native axes, using `dvz_axis_set_visible`, `show_spine`, per-axis `dvz_axis_set_grid` and an empty explicit tick record. The gated test `packages/gsp-datoviz/tests/test_native_axis_guide_fields.py` verifies spines, single-axis grids and both-hidden axes. Two native gaps remain.
+
+**R3:** an empty explicit tick record also hides the axis label. The `scene.h` contract only promises no ticks, tick labels or grid lines, and Matplotlib keeps the label after `set_xticks([])`.
+
+**R4:** hiding one axis removes its whole reserve, so the other axis's end tick label is clipped at the panel edge. Hiding Y also collapses the top margin.
+
+VisPy2 accepts `axis("off")` and unlabelled no-tick axes, and keeps independently hidden axes and labelled no-tick axes refused.
+
+Acceptance:
+- a labelled no-tick axis keeps its label;
+- with one axis hidden, the visible axis's end labels stay inside the panel and the unrelated margins are unchanged.
+
 ## Review follow-up: ordered native pointer positions
 
 Fast queued dragging exposed native cursor queries that could observe a later position while delivering an earlier button or motion callback. RC4 commits `227eaff0b` and `536d78c7d` preserve callback coordinates and ordered cursor observations; source inspection and native regression coverage are distinct from downstream acceptance on a selected runtime wheel. GSP also consumes the final release position before clearing its gesture, with direct and coordinated regression coverage. Qualification must exercise rapid queued drags and slower drags in both Matplotlib compatibility entry points and verify the full final displacement.

@@ -7938,3 +7938,60 @@ def test_live_view2d_release_preserves_final_displacement(coordinated, has_drag_
     emit(kinds.DVZ_POINTER_EVENT_DRAG, 470.0)
     assert renderer.view == accepted
     renderer.close()
+
+
+class FakeDatovizV04WithAxisVisibility(FakeDatovizV04WithAxisTicks):
+    """Recorder exposing axis visibility and the style spine flag."""
+
+    def dvz_axis_set_visible(self, axis, visible):
+        self.calls.append(("set_visible", axis, visible))
+        return True
+
+    def dvz_axis_set_style(self, axis, style):
+        self.calls.append(("spine", axis, style.show_spine))
+        return super().dvz_axis_set_style(axis, style)
+
+
+def test_configure_view2d_axes_realizes_per_axis_visibility_spine_grid_and_no_ticks():
+    fake = FakeDatovizV04WithAxisVisibility()
+    renderer = DatovizV04ProtocolRenderer(dvz=fake)
+    renderer.configure_view2d_axes(
+        View2D(id="view:main", panel_id="panel:main", x_range=(0.0, 1.0), y_range=(0.0, 1.0)),
+        x_grid=False,
+        y_grid=True,
+        x_visible=True,
+        y_visible=True,
+        x_spine=False,
+        y_spine=True,
+        x_ticks_none=True,
+    )
+    x_axis, y_axis = (call[1] for call in _calls(fake, "set_grid"))
+    assert _calls(fake, "set_grid") == [("set_grid", x_axis, False), ("set_grid", y_axis, True)]
+    assert _calls(fake, "set_visible") == [
+        ("set_visible", x_axis, True),
+        ("set_visible", y_axis, True),
+    ]
+    assert _calls(fake, "spine") == [("spine", x_axis, False), ("spine", y_axis, True)]
+    assert _calls(fake, "set_ticks") == [("set_ticks", x_axis, (), None)]
+
+
+def test_configure_view2d_axes_hidden_axis_also_hides_its_grid():
+    fake = FakeDatovizV04WithAxisVisibility()
+    renderer = DatovizV04ProtocolRenderer(dvz=fake)
+    renderer.configure_view2d_axes(
+        View2D(id="view:main", panel_id="panel:main", x_range=(0.0, 1.0), y_range=(0.0, 1.0)),
+        grid=True,
+        x_visible=False,
+    )
+    (x_axis, _), (y_axis, _) = ((c[1], c[2]) for c in _calls(fake, "set_grid"))
+    assert _calls(fake, "set_grid") == [("set_grid", x_axis, False), ("set_grid", y_axis, True)]
+    assert ("set_visible", x_axis, False) in fake.calls
+
+
+def test_configure_view2d_axes_refuses_hidden_axis_without_native_symbol():
+    renderer = DatovizV04ProtocolRenderer(dvz=FakeDatovizV04WithAxisTicks())
+    with pytest.raises(DatovizV04Unsupported, match="hide an axis"):
+        renderer.configure_view2d_axes(
+            View2D(id="view:main", panel_id="panel:main", x_range=(0.0, 1.0), y_range=(0.0, 1.0)),
+            y_visible=False,
+        )

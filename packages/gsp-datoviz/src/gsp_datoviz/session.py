@@ -803,6 +803,14 @@ class DatovizSession:
             x_tick_labels=x_guide.tick_spec.explicit_labels,
             y_tick_values=y_guide.tick_spec.explicit_values,
             y_tick_labels=y_guide.tick_spec.explicit_labels,
+            x_grid=x_guide.grid_visible,
+            y_grid=y_guide.grid_visible,
+            x_visible=x_guide.visible,
+            y_visible=y_guide.visible,
+            x_spine=x_guide.spine_visible,
+            y_spine=y_guide.spine_visible,
+            x_ticks_none=x_guide.tick_spec.kind is TickSpecKind.NONE,
+            y_ticks_none=y_guide.tick_spec.kind is TickSpecKind.NONE,
         )
         if renderer.consumed_layout_snapshot is not None:
             configure_consumed_axes(renderer, guides)

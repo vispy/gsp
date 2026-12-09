@@ -1629,8 +1629,21 @@ class DatovizV04ProtocolRenderer:
         x_tick_labels: tuple[str, ...] | None = None,
         y_tick_values: tuple[float, ...] = (),
         y_tick_labels: tuple[str, ...] | None = None,
+        x_grid: bool | None = None,
+        y_grid: bool | None = None,
+        x_visible: bool = True,
+        y_visible: bool = True,
+        x_spine: bool = True,
+        y_spine: bool = True,
+        x_ticks_none: bool = False,
+        y_ticks_none: bool = False,
     ) -> None:
         """Configure Datoviz v0.4-dev native panel domains and panel-owned axes.
+
+        Per-axis ``x_grid``/``y_grid`` override ``grid``. A hidden axis hides its
+        ticks, tick labels, label, spine and grid (``dvz_axis_set_visible``); a
+        hidden spine uses the native style flag; ``*_ticks_none`` stores an empty
+        explicit tick record, which renders no ticks, tick labels or grid lines.
 
         This is a capability-gated proof. It uses only the local v0.4-dev C ABI names
         verified in ``include/datoviz/scene.h`` and exposed by the supplied Python facade.
@@ -1643,7 +1656,7 @@ class DatovizV04ProtocolRenderer:
                 else "Datoviz native axis provider is unavailable"
             )
             raise DatovizV04Unavailable(diagnostic)
-        has_explicit_ticks = bool(x_tick_values or y_tick_values)
+        has_explicit_ticks = bool(x_tick_values or y_tick_values or x_ticks_none or y_ticks_none)
         if not backend_auto_ticks and not has_explicit_ticks:
             raise DatovizV04Unsupported(
                 "Datoviz native axis provider cannot realize explicit GSP ticks in this slice"
@@ -1657,8 +1670,8 @@ class DatovizV04ProtocolRenderer:
         x_axis = self.dvz.dvz_panel_axis(self.panel, dim_x)
         y_axis = self.dvz.dvz_panel_axis(self.panel, dim_y)
 
-        _configure_axis_review_style(self.dvz, x_axis)
-        _configure_axis_review_style(self.dvz, y_axis)
+        _configure_axis_review_style(self.dvz, x_axis, show_spine=x_spine)
+        _configure_axis_review_style(self.dvz, y_axis, show_spine=y_spine)
         _configure_axis_review_plot_margins(self.dvz, x_axis)
         _configure_axis_review_plot_margins(self.dvz, y_axis)
 
@@ -1673,6 +1686,12 @@ class DatovizV04ProtocolRenderer:
             x_tick_labels=x_tick_labels,
             y_tick_values=y_tick_values,
             y_tick_labels=y_tick_labels,
+            x_grid=x_grid,
+            y_grid=y_grid,
+            x_visible=x_visible,
+            y_visible=y_visible,
+            x_ticks_none=x_ticks_none,
+            y_ticks_none=y_ticks_none,
         )
         self.update_view2d_axes(view)
 
@@ -1869,9 +1888,27 @@ class DatovizV04ProtocolRenderer:
             _set_axis_ticks(self.dvz, state.x_axis, state.x_tick_values, state.x_tick_labels)
         if state.y_tick_values and hasattr(self.dvz, "dvz_axis_set_ticks"):
             _set_axis_ticks(self.dvz, state.y_axis, state.y_tick_values, state.y_tick_labels)
-        if hasattr(self.dvz, "dvz_axis_set_grid"):
-            self.dvz.dvz_axis_set_grid(state.x_axis, state.grid)
-            self.dvz.dvz_axis_set_grid(state.y_axis, state.grid)
+        for axis, none in ((state.x_axis, state.x_ticks_none), (state.y_axis, state.y_ticks_none)):
+            if none:
+                if not hasattr(self.dvz, "dvz_axis_set_ticks"):
+                    raise DatovizV04Unsupported(
+                        "Datoviz cannot hide axis ticks without dvz_axis_set_ticks"
+                    )
+                _set_axis_ticks(self.dvz, axis, (), None)
+        for axis, grid, visible in (
+            (state.x_axis, state.grid if state.x_grid is None else state.x_grid, state.x_visible),
+            (state.y_axis, state.grid if state.y_grid is None else state.y_grid, state.y_visible),
+        ):
+            if hasattr(self.dvz, "dvz_axis_set_grid"):
+                self.dvz.dvz_axis_set_grid(axis, grid and visible)
+            if hasattr(self.dvz, "dvz_axis_set_visible"):
+                _require_datoviz_success(
+                    self.dvz.dvz_axis_set_visible(axis, visible), "Datoviz axis visibility failed"
+                )
+            elif not visible:
+                raise DatovizV04Unsupported(
+                    "Datoviz cannot hide an axis without dvz_axis_set_visible"
+                )
         if state.x_label is not None:
             self.dvz.dvz_axis_set_label(state.x_axis, state.x_label.encode("utf-8"))
         if state.y_label is not None:
