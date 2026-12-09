@@ -107,6 +107,17 @@ from .guides import (
     TickSpecKind,
 )
 from .ids import ObjectRef, new_id, validate_id
+from .legends import (
+    LEGEND_GUIDE_CONTRACT,
+    LegendEntry,
+    LegendFrame,
+    LegendGuide,
+    LegendHandle,
+    LegendHandleKind,
+    LegendLayout,
+    LegendLocation,
+    LegendMarker,
+)
 from .layout import (
     EXPLICIT_PANEL_LAYOUT_V1_KIND,
     ConformanceTier,
@@ -403,6 +414,15 @@ __all__ = [
     "CommandResult",
     "CommandStatus",
     "ColorbarGuide",
+    "LEGEND_GUIDE_CONTRACT",
+    "LegendEntry",
+    "LegendFrame",
+    "LegendGuide",
+    "LegendHandle",
+    "LegendHandleKind",
+    "LegendLayout",
+    "LegendLocation",
+    "LegendMarker",
     "ColorbarGuideStyle",
     "ColorbarOrientation",
     "ColorbarPlacement",

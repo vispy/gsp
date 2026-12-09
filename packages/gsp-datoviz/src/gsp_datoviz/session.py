@@ -70,6 +70,7 @@ from ._consumed_axes import (
     require_consumed_axes_api,
 )
 from ._titles import TITLE_ADAPTATION, TITLE_UNSUPPORTED, add_panel_title, title_api_ready
+from .legends import LEGEND_ADAPTATION, add_legend_guide, validate_legend_guide
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
 
@@ -155,6 +156,10 @@ class DatovizSession:
             self._diagnostics.append(
                 TITLE_ADAPTATION if title_api_ready(self._dvz) else TITLE_UNSUPPORTED
             )
+        if scene.legend_guides:
+            for legend_guide in scene.legend_guides:
+                validate_legend_guide(legend_guide)
+            self._diagnostics.append(LEGEND_ADAPTATION)
         if kwargs:
             raise TypeError(f"unsupported Datoviz render options: {sorted(kwargs)!r}")
         renderer = (
@@ -751,6 +756,9 @@ class DatovizSession:
                 for guide in scene.colorbar_guides:
                     if guide.panel_id == panel.id:
                         renderer.add_colorbar_guide(guide)
+                for guide in scene.legend_guides:
+                    if guide.panel_id == panel.id:
+                        renderer.legend_handles[guide.id] = add_legend_guide(renderer, guide)
             if scene.figure_layers:
                 add_phase(renderer, FigureLayerPhase.OVERLAY)
             set_layout = getattr(renderer, "set_authoritative_scene_layout_snapshot", None)
@@ -963,6 +971,8 @@ def _validate_consumed_layout_scene(
         raise ValueError("consumed Datoviz layout may omit only non-queryable title guides")
     if scene.colorbar_guides:
         raise ValueError("consumed Datoviz layout does not prove colorbar guide geometry")
+    if scene.legend_guides:
+        raise ValueError("consumed Datoviz layout does not prove legend guide geometry")
     for view in scene.views2d:
         validate_consumed_axes(tuple(g for g in scene.axis_guides if g.view_id == view.id))
 

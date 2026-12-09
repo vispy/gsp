@@ -13,6 +13,7 @@ from .protocol import (
     CoordinateSpace,
     ExplicitPanelLayoutV1,
     FigureImageLayer,
+    LegendGuide,
     ImageVisual,
     MarkerVisual,
     MeshVisual,
@@ -68,6 +69,7 @@ class Scene:
     transforms: tuple[AffineTransform2DResource, ...] = ()
     canvas_size: CanvasSize | None = None
     figure_layers: tuple[FigureImageLayer, ...] = ()
+    legend_guides: tuple[LegendGuide, ...] = ()
 
     def __post_init__(self) -> None:
         """Reject ambiguous panel, view, visual, attachment, and guide relationships."""
@@ -81,7 +83,13 @@ class Scene:
         if self.figure_layers:
             if self.canvas_size is None:
                 raise ValueError("figure layers require an explicit canvas_size")
-            if self.views3d or self.axis_guides or self.panel_text_guides or self.colorbar_guides:
+            if (
+                self.views3d
+                or self.axis_guides
+                or self.panel_text_guides
+                or self.colorbar_guides
+                or self.legend_guides
+            ):
                 raise ValueError("figure layers v1 require 2D panels without semantic guides")
             entities = (
                 *self.panels,
@@ -201,6 +209,24 @@ class Scene:
             for visual_id in colorbar_guide.linked_visual_ids:
                 if visual_id not in set(visual_ids):
                     raise ValueError(f"colorbar guide references unknown visual_id {visual_id!r}")
+        object.__setattr__(self, "legend_guides", tuple(self.legend_guides))
+        legend_ids = [guide.id for guide in self.legend_guides]
+        if len(set(legend_ids)) != len(legend_ids):
+            raise ValueError("legend guides must have unique ids")
+        attached_panels = {a.visual_id: a.panel_id for a in self.attachments}
+        for legend_guide in self.legend_guides:
+            if not isinstance(legend_guide, LegendGuide):
+                raise TypeError("Scene.legend_guides must contain only LegendGuide values")
+            if legend_guide.panel_id not in panel_ids:
+                raise ValueError(
+                    f"legend guide references unknown panel_id {legend_guide.panel_id!r}"
+                )
+            for visual_id in legend_guide.linked_visual_ids:
+                if attached_panels.get(visual_id) != legend_guide.panel_id:
+                    raise ValueError(
+                        f"legend guide {legend_guide.id!r} links visual {visual_id!r} "
+                        "that is not attached to its panel"
+                    )
 
     def view(self, view_id: str) -> View2D | View3D:
         """Return one view by semantic identity."""

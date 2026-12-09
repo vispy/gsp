@@ -243,7 +243,7 @@ def capability_snapshot() -> CapabilitySnapshot:
             panel_text_query=True,
             colorbar="native",
             colorbar_query=False,
-            legend="unsupported",
+            legend="native",
             diagnostics=("layout-strict-promotion-pending",),
         ),
         font_layout_capability=FontLayoutCapability(

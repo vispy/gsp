@@ -900,6 +900,7 @@ class DatovizV04ProtocolRenderer:
     """Minimal point/image renderer using Datoviz v0.4 top-level functions."""
 
     panel_title_handles: dict[str, tuple[Any, Any]] = field(default_factory=dict, init=False)
+    legend_handles: dict[str, dict[str, Any]] = field(default_factory=dict, init=False)
     figure_layers: tuple[FigureImageLayer, ...] = field(default=(), kw_only=True)
     figure_layer_handles: dict[str, tuple[Any, Any]] = field(default_factory=dict, init=False)
     figure_layers_held: bool = field(default=False, init=False)

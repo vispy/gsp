@@ -1,0 +1,43 @@
+"""guide.legend.v1 realized as one native Matplotlib legend."""
+
+import matplotlib.pyplot as plt
+import pytest
+from conformance.legend_support import BLUE, GREEN, RED, legend_scene
+from gsp.backends import SessionRequest
+from gsp.protocol import LegendLocation
+from gsp_matplotlib.session import MatplotlibSession
+
+
+@pytest.mark.parametrize(
+    ("location", "loc"),
+    [(LegendLocation.UPPER_RIGHT, 1), (LegendLocation.LOWER_LEFT, 3), (LegendLocation.CENTER, 10)],
+)
+def test_legend_entries_handles_and_geometry(location, loc) -> None:
+    scene = legend_scene(location, title="Signals")
+    session = MatplotlibSession(request=SessionRequest())
+    try:
+        result = session.render(scene)
+        legend = result.axes.get_legend()
+        assert legend is not None and legend._loc == loc
+        assert [t.get_text() for t in legend.get_texts()] == ["first", "second", "third"]
+        assert legend.get_title().get_text() == "Signals"
+        line, marked, patch = legend.legend_handles
+        assert line.get_color() == RED and line.get_marker() in ("None", "none")
+        assert marked.get_color() == BLUE and marked.get_marker() == "o"
+        assert tuple(patch.get_facecolor()) == GREEN
+        guide = scene.legend_guides[0]
+        dpi = result.figure.dpi
+        assert legend._fontsize == pytest.approx(guide.layout.font_size_px * 72.0 / dpi)
+        frame = legend.get_frame()
+        assert tuple(frame.get_facecolor()) == pytest.approx(guide.frame.face_rgba)
+        assert legend.handlelength * legend._fontsize == pytest.approx(
+            guide.layout.handle_length_px * 72.0 / dpi
+        )
+        # The box stays inside the axes on every side.
+        result.figure.canvas.draw()
+        box, axes = legend.get_window_extent(), result.axes.bbox
+        assert axes.x0 <= box.x0 < box.x1 <= axes.x1
+        assert axes.y0 <= box.y0 < box.y1 <= axes.y1
+    finally:
+        plt.close("all")
+        session.close()

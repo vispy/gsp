@@ -68,6 +68,7 @@ Guides express semantic annotation intent:
 - `AxisGuide` defines an axis dimension, side, label, tick intent, grid intent, and style.
 - `PanelTextGuide` defines panel-level text roles such as a title.
 - `ColorbarGuide` represents the display of a scalar color scale.
+- `LegendGuide` lists labelled entries describing plotted visuals of one panel (`guide.legend.v1`).
 
 Guides are not pre-rendered decorations. Query geometry and exact layout require separate backend capabilities.
 
@@ -81,6 +82,34 @@ Guides are not pre-rendered decorations. Query geometry and exact layout require
 | `style` | typed guide-style record | no | Logical-pixel and RGBA styling only. |
 
 `GSP-SCENE-010`: guides participate in layout and queries only when the corresponding capability is advertised. Rendering an axis line does not imply tick-label layout or guide-query support.
+
+### Legend guides
+
+`GSP-SCENE-015`: the `guide.legend.v1` contract adds `Scene.legend_guides`, a tuple of
+`LegendGuide` values with unique IDs. A legend belongs to one panel and holds at least one
+`LegendEntry`, displayed top to bottom in tuple order. Each entry has a non-empty single-line
+label, a `LegendHandle` and `linked_visual_ids` naming visuals attached to the same panel; the
+links record which plotted visuals the entry describes and never change how those visuals render.
+
+| Handle kind | Drawn in the handle box |
+|---|---|
+| `line` | A horizontal stroke across the box with `rgba`, `width_px` and `cap` (caps extend past the box as stroke caps do), plus an optional centred `LegendMarker`. |
+| `patch` | The box filled with `rgba` and stroked with `edge_rgba`/`edge_width_px`. |
+| `marker` | Only the centred `LegendMarker`; marker strokes follow `GSP-VIS-008`. |
+
+The legend box is a single column placed inside the panel's plot rectangle at one of ten
+`LegendLocation` values, inset by `border_axes_pad_px` from the plot edges the location names.
+Inside the box: `border_pad_px` padding, an optional centred single-line title, then one row per
+entry separated by `label_spacing_px`; each row holds a `handle_length_px` x `handle_height_px`
+handle box, a `handle_text_pad_px` gap and the left-aligned label. `LegendFrame` gives the
+background, border and corner radius. Sizes are canvas pixels at the reference canvas size and
+scale with the canvas like stroke widths. Text measurement uses the backend font, so box widths
+may differ between backends; layout-strict equality is not claimed. Legends are non-queryable in
+v1. Multi-column legends, anchors outside the plot rectangle, rich text and hatched handles are
+outside v1 and must be refused by producers. Backends report legend support through
+`GuideLayoutCapability.legend`; an adapter that cannot realize a legend fails explicitly rather
+than omitting it. Consumed layout snapshots do not carry legend geometry, so adapters refuse
+legends together with a consumed layout.
 
 ## State relationships
 

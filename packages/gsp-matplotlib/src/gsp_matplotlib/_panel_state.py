@@ -140,6 +140,8 @@ def _validate_consumed_layout_scene(
         raise ValueError("layout_snapshot panel_rect_px does not match the scene panel allocation")
     if scene.colorbar_guides:
         raise ValueError("consumed Matplotlib layout does not prove colorbar guide geometry")
+    if scene.legend_guides:
+        raise ValueError("consumed Matplotlib layout does not prove legend guide geometry")
     for view in scene.views2d:
         guides = tuple(g for g in scene.axis_guides if g.view_id == view.id)
         if guides and (

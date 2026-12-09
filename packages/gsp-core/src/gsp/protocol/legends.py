@@ -1,0 +1,259 @@
+"""Semantic legend guide (``guide.legend.v1``).
+
+A legend is a panel guide listing labelled entries. Each entry carries a
+backend-neutral handle description (a line, a filled patch or a marker) and the
+ids of the plotted visuals it describes. The legend box sits inside the panel's
+plot rectangle at one of ten named locations. Sizes are canvas pixels at the
+scene's reference canvas size, like ``ColorbarGuideStyle``; adapters scale them
+with the canvas exactly as they scale visual stroke widths.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+import math
+
+from .guides import GuideQueryPolicy
+from .ids import validate_id
+from .visuals import MarkerShape, StrokeCap
+
+LEGEND_GUIDE_CONTRACT = "guide.legend.v1"
+
+RGBA = tuple[float, float, float, float]
+
+
+class LegendLocation(str, Enum):
+    """Placement of the legend box inside the plot rectangle."""
+
+    UPPER_RIGHT = "upper-right"
+    UPPER_LEFT = "upper-left"
+    LOWER_LEFT = "lower-left"
+    LOWER_RIGHT = "lower-right"
+    RIGHT = "right"
+    CENTER_LEFT = "center-left"
+    CENTER_RIGHT = "center-right"
+    LOWER_CENTER = "lower-center"
+    UPPER_CENTER = "upper-center"
+    CENTER = "center"
+
+    @property
+    def fractions(self) -> tuple[float, float]:
+        """Return the (x, y) anchor fractions, x from left, y from top."""
+        return _LOCATION_FRACTIONS[self]
+
+
+_LOCATION_FRACTIONS = {
+    LegendLocation.UPPER_RIGHT: (1.0, 0.0),
+    LegendLocation.UPPER_LEFT: (0.0, 0.0),
+    LegendLocation.LOWER_LEFT: (0.0, 1.0),
+    LegendLocation.LOWER_RIGHT: (1.0, 1.0),
+    LegendLocation.RIGHT: (1.0, 0.5),
+    LegendLocation.CENTER_LEFT: (0.0, 0.5),
+    LegendLocation.CENTER_RIGHT: (1.0, 0.5),
+    LegendLocation.LOWER_CENTER: (0.5, 1.0),
+    LegendLocation.UPPER_CENTER: (0.5, 0.0),
+    LegendLocation.CENTER: (0.5, 0.5),
+}
+
+
+class LegendHandleKind(str, Enum):
+    """Shape family drawn in an entry's handle box."""
+
+    LINE = "line"
+    PATCH = "patch"
+    MARKER = "marker"
+
+
+@dataclass(frozen=True, slots=True)
+class LegendMarker:
+    """One marker drawn at the centre of a handle box (GSP-VIS-008 stroke placement)."""
+
+    shape: MarkerShape
+    size_px: float
+    face_rgba: RGBA
+    edge_rgba: RGBA = (0.0, 0.0, 0.0, 0.0)
+    edge_width_px: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.shape, MarkerShape):
+            raise TypeError("LegendMarker shape must be a MarkerShape")
+        _positive("size_px", self.size_px)
+        _nonnegative("edge_width_px", self.edge_width_px)
+        object.__setattr__(self, "face_rgba", _rgba("face_rgba", self.face_rgba))
+        object.__setattr__(self, "edge_rgba", _rgba("edge_rgba", self.edge_rgba))
+
+
+@dataclass(frozen=True, slots=True)
+class LegendHandle:
+    """Backend-neutral description of an entry handle.
+
+    ``LINE`` draws a horizontal stroke across the handle box with ``rgba``,
+    ``width_px`` and ``cap`` (caps extend past the box as stroke caps do),
+    plus an optional centred marker. ``PATCH`` fills the handle
+    box with ``rgba`` and strokes it with ``edge_rgba``/``edge_width_px``.
+    ``MARKER`` draws only ``marker`` at the box centre.
+    """
+
+    kind: LegendHandleKind
+    rgba: RGBA = (0.0, 0.0, 0.0, 0.0)
+    width_px: float = 0.0
+    edge_rgba: RGBA = (0.0, 0.0, 0.0, 0.0)
+    edge_width_px: float = 0.0
+    marker: LegendMarker | None = None
+    cap: StrokeCap = StrokeCap.SQUARE
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.cap, StrokeCap):
+            raise TypeError("LegendHandle cap must be a StrokeCap")
+        if not isinstance(self.kind, LegendHandleKind):
+            raise TypeError("LegendHandle kind must be a LegendHandleKind")
+        object.__setattr__(self, "rgba", _rgba("rgba", self.rgba))
+        object.__setattr__(self, "edge_rgba", _rgba("edge_rgba", self.edge_rgba))
+        _nonnegative("width_px", self.width_px)
+        _nonnegative("edge_width_px", self.edge_width_px)
+        if self.marker is not None and not isinstance(self.marker, LegendMarker):
+            raise TypeError("LegendHandle marker must be a LegendMarker")
+        if self.kind is LegendHandleKind.LINE and not self.width_px > 0.0 and self.marker is None:
+            raise ValueError("a line handle needs a positive width or a marker")
+        if self.kind is LegendHandleKind.MARKER and self.marker is None:
+            raise ValueError("a marker handle needs a marker")
+        if self.kind is LegendHandleKind.PATCH and self.marker is not None:
+            raise ValueError("a patch handle cannot carry a marker")
+
+
+@dataclass(frozen=True, slots=True)
+class LegendEntry:
+    """One legend row: a handle and its label, in display order."""
+
+    label: str
+    handle: LegendHandle
+    linked_visual_ids: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        _single_line("label", self.label)
+        if not isinstance(self.handle, LegendHandle):
+            raise TypeError("LegendEntry handle must be a LegendHandle")
+        object.__setattr__(self, "linked_visual_ids", tuple(self.linked_visual_ids))
+        for visual_id in self.linked_visual_ids:
+            validate_id(visual_id)
+
+
+@dataclass(frozen=True, slots=True)
+class LegendFrame:
+    """Legend box background and border."""
+
+    visible: bool = True
+    face_rgba: RGBA = (1.0, 1.0, 1.0, 0.8)
+    edge_rgba: RGBA = (0.8, 0.8, 0.8, 0.8)
+    edge_width_px: float = 1.0
+    corner_radius_px: float = 0.0
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "face_rgba", _rgba("face_rgba", self.face_rgba))
+        object.__setattr__(self, "edge_rgba", _rgba("edge_rgba", self.edge_rgba))
+        _nonnegative("edge_width_px", self.edge_width_px)
+        _nonnegative("corner_radius_px", self.corner_radius_px)
+
+
+@dataclass(frozen=True, slots=True)
+class LegendLayout:
+    """Single-column legend box geometry in canvas pixels.
+
+    The box is inset ``border_axes_pad_px`` from the plot rectangle edges named
+    by the location. Inside it: ``border_pad_px`` padding, an optional centred
+    title, then one row per entry separated by ``label_spacing_px``. Each row
+    holds a ``handle_length_px`` x ``handle_height_px`` handle box, a gap of
+    ``handle_text_pad_px`` and the left-aligned label.
+    """
+
+    font_size_px: float = 13.8889
+    title_font_size_px: float = 13.8889
+    border_pad_px: float = 5.5556
+    label_spacing_px: float = 6.9444
+    handle_length_px: float = 27.7778
+    handle_height_px: float = 9.7222
+    handle_text_pad_px: float = 11.1111
+    border_axes_pad_px: float = 6.9444
+
+    def __post_init__(self) -> None:
+        _positive("font_size_px", self.font_size_px)
+        _positive("title_font_size_px", self.title_font_size_px)
+        _positive("handle_length_px", self.handle_length_px)
+        _positive("handle_height_px", self.handle_height_px)
+        for name in (
+            "border_pad_px",
+            "label_spacing_px",
+            "handle_text_pad_px",
+            "border_axes_pad_px",
+        ):
+            _nonnegative(name, getattr(self, name))
+
+
+@dataclass(frozen=True, slots=True)
+class LegendGuide:
+    """Semantic single-column legend drawn inside one panel's plot rectangle."""
+
+    id: str
+    panel_id: str
+    entries: tuple[LegendEntry, ...]
+    location: LegendLocation = LegendLocation.UPPER_RIGHT
+    title: str | None = None
+    text_rgba: RGBA = (0.0, 0.0, 0.0, 1.0)
+    frame: LegendFrame = field(default_factory=LegendFrame)
+    layout: LegendLayout = field(default_factory=LegendLayout)
+    query_policy: GuideQueryPolicy = GuideQueryPolicy.NON_QUERYABLE
+
+    def __post_init__(self) -> None:
+        validate_id(self.id)
+        validate_id(self.panel_id)
+        object.__setattr__(self, "entries", tuple(self.entries))
+        if not self.entries:
+            raise ValueError("a legend guide needs at least one entry")
+        if any(not isinstance(entry, LegendEntry) for entry in self.entries):
+            raise TypeError("LegendGuide entries must be LegendEntry values")
+        if not isinstance(self.location, LegendLocation):
+            raise TypeError("LegendGuide location must be a LegendLocation")
+        if self.title is not None:
+            _single_line("title", self.title)
+        object.__setattr__(self, "text_rgba", _rgba("text_rgba", self.text_rgba))
+        if not isinstance(self.frame, LegendFrame):
+            raise TypeError("LegendGuide frame must be a LegendFrame")
+        if not isinstance(self.layout, LegendLayout):
+            raise TypeError("LegendGuide layout must be a LegendLayout")
+        if self.query_policy is not GuideQueryPolicy.NON_QUERYABLE:
+            raise ValueError("guide.legend.v1 legends are non-queryable")
+
+    @property
+    def linked_visual_ids(self) -> tuple[str, ...]:
+        """Return every linked visual id, in entry order, without duplicates."""
+        return tuple(dict.fromkeys(v for entry in self.entries for v in entry.linked_visual_ids))
+
+
+def _rgba(name: str, value: object) -> RGBA:
+    try:
+        rgba = tuple(float(c) for c in value)  # type: ignore[union-attr]
+    except TypeError as exc:
+        raise TypeError(f"{name} must be four floats") from exc
+    if len(rgba) != 4 or not all(math.isfinite(c) and 0.0 <= c <= 1.0 for c in rgba):
+        raise ValueError(f"{name} must be four finite floats in [0, 1]")
+    return rgba  # type: ignore[return-value]
+
+
+def _positive(name: str, value: float) -> None:
+    if not (isinstance(value, (int, float)) and math.isfinite(value) and value > 0.0):
+        raise ValueError(f"{name} must be positive and finite")
+
+
+def _nonnegative(name: str, value: float) -> None:
+    if not (isinstance(value, (int, float)) and math.isfinite(value) and value >= 0.0):
+        raise ValueError(f"{name} must be non-negative and finite")
+
+
+def _single_line(name: str, value: object) -> None:
+    if not isinstance(value, str):
+        raise TypeError(f"{name} must be a string")
+    if not value.strip():
+        raise ValueError(f"{name} must not be empty")
+    if "\n" in value or "\r" in value:
+        raise ValueError(f"{name} must be a single line in guide.legend.v1")

@@ -920,7 +920,7 @@ def gsp_capability_snapshot_from_datoviz(
             panel_text_query=False,
             colorbar="adapted",
             colorbar_query=False,
-            legend="unsupported",
+            legend="adapted",
             diagnostics=guide_layout_diagnostics,
         ),
         font_layout_capability=FontLayoutCapability(

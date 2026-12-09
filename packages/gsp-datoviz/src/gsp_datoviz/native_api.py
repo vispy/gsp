@@ -659,6 +659,8 @@ def _visual_attach_desc(
         desc.coord_space = int(dvz.DVZ_VISUAL_COORD_DATA)
     elif coord_space == "view":
         desc.coord_space = int(dvz.DVZ_VISUAL_COORD_VIEW)
+    elif coord_space == "panel_pixel":
+        desc.coord_space = int(dvz.DVZ_VISUAL_COORD_PANEL_PIXEL)
     else:
         raise ValueError(f"unsupported Datoviz coordinate space: {coord_space}")
     if hasattr(desc, "clip_rect"):

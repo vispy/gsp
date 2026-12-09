@@ -66,7 +66,12 @@ from .protocol_query import (
     query_visuals,
     unsupported_query_result,
 )
-from .protocol_renderer import MatplotlibProtocolRenderResult, render_protocol_scene_with_layout
+from .legends import add_legend_guides
+from .protocol_renderer import (
+    MatplotlibProtocolRenderResult,
+    _pixel_to_point,
+    render_protocol_scene_with_layout,
+)
 from .scoped_query import query_scoped_scene
 
 
@@ -207,6 +212,17 @@ class MatplotlibSession:
                     decorations_owned_by_layers=bool(scene.figure_layers),
                 )
                 figure = panel_result.figure
+                legend_guides = tuple(
+                    guide for guide in scene.legend_guides if guide.panel_id == panel.id
+                )
+                if legend_guides:
+                    if layout_snapshot is not None:
+                        raise ValueError(
+                            "consumed Matplotlib layout does not prove legend guide geometry"
+                        )
+                    add_legend_guides(
+                        panel_result.axes, legend_guides, _pixel_to_point(panel_result.axes)
+                    )
                 panel_results.append(panel_result)
 
             result = _combine_panel_results(panel_results, consumed=layout_snapshot is not None)
