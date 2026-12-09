@@ -6,7 +6,14 @@ from typing import Any
 import numpy as np
 
 from .scene import Scene
-from .protocol import ImageVisual, MarkerVisual, PointVisual, PathVisual, PrimitiveVisual
+from .protocol import (
+    ImageVisual,
+    MarkerVisual,
+    PointVisual,
+    PathVisual,
+    PrimitiveVisual,
+    TextVisual,
+)
 from .updates import prepare_visual_replacements
 
 RETAINED_2D_CAPABILITY = "scene.update.retained_2d.v1"
@@ -33,11 +40,12 @@ def require_retained_2d(scene: Scene) -> None:
     if scene.figure_layers or scene.views3d or not scene.views2d:
         raise ValueError("retained 2D profile requires ordinary 2D views without figure layers")
     if any(
-        type(v) not in (PointVisual, ImageVisual, PathVisual, PrimitiveVisual, MarkerVisual)
+        type(v)
+        not in (PointVisual, ImageVisual, PathVisual, PrimitiveVisual, MarkerVisual, TextVisual)
         for v in scene.visuals
     ):
         raise ValueError(
-            "retained 2D profile supports point/image/path/primitive/marker visuals only"
+            "retained 2D profile supports point/image/path/primitive/marker/text visuals only"
         )
 
 
@@ -46,7 +54,8 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
 
     Panel/layout/guide/topology changes require a new scene. This profile retains
     point counts, path partitions/style, primitive vertex counts/topology/indices,
-    marker counts/shapes/angles/stroke style, image dimensions and storage kinds. View ranges may change.
+    marker counts/shapes/angles/stroke style, image dimensions and storage kinds. Text
+    visuals are retained unchanged. View ranges may change.
     """
     require_retained_2d(old)
     require_retained_2d(proposed)
@@ -74,6 +83,8 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
         for a, b in zip(old.visuals, proposed.visuals)
         if not same_value(a, b)
     )
+    if any(isinstance(v, TextVisual) for v in replacements):
+        raise ValueError("retained 2D update cannot change text visuals; recreate the figure")
     paths = {v.id: v for v in replacements if isinstance(v, PathVisual)}
     previous = {v.id: v for v in old.visuals}
     for path in paths.values():

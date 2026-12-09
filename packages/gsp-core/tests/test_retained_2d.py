@@ -288,3 +288,27 @@ def test_marker_structure_rejected_before_publication(marker_scene, change):
             marker_scene,
             replace(marker_scene, visuals=(*marker_scene.visuals[:-1], candidate)),
         )
+
+
+def test_text_visuals_are_retained_unchanged_only(scene):
+    from gsp.protocol import TextVisual
+
+    text = TextVisual(
+        "label", ("a",), np.array([[0.5, 0.5]]), CoordinateSpace.DATA, offset_px=np.ones((1, 2))
+    )
+    with_text = replace(
+        scene,
+        visuals=(*scene.visuals, text),
+        attachments=(*scene.attachments, VisualAttachment("label", "panel", "view")),
+    )
+    point = with_text.visuals[0]
+    moved = replace(point, positions=np.array([[1, 1], [2, 2]], np.float32))
+    result = prepare_retained_2d_update(
+        with_text, replace(with_text, visuals=(moved, with_text.visuals[1], replace(text)))
+    )
+    assert result.visuals[2] is text
+    with pytest.raises(ValueError, match="cannot change text visuals"):
+        prepare_retained_2d_update(
+            with_text,
+            replace(with_text, visuals=(*with_text.visuals[:2], replace(text, texts=("b",)))),
+        )
