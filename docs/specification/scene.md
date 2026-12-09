@@ -86,7 +86,7 @@ Guides are not pre-rendered decorations. Query geometry and exact layout require
 
 ### Legend guides
 
-`GSP-SCENE-015`: the `guide.legend.v1` contract adds `Scene.legend_guides`, a tuple of
+`GSP-SCENE-018`: the `guide.legend.v1` contract adds `Scene.legend_guides`, a tuple of
 `LegendGuide` values with unique IDs. A legend belongs to one panel and holds at least one
 `LegendEntry`, displayed top to bottom in tuple order. Each entry has a non-empty single-line
 label, a `LegendHandle` and `linked_visual_ids` naming visuals attached to the same panel; the

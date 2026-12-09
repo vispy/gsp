@@ -827,6 +827,20 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-018",
+      "notes": "guide.legend.v1 single-column panel legends (Matplotlib axes legend import); Datoviz composes them from panel-pixel primitives as an adaptation; real native capture requires the GPU lease.",
+      "source": "docs/specification/scene.md",
+      "statement": "A legend guide lists ordered single-line entries with line, patch or marker handles linked to visuals of its panel, inside the plot rectangle at a named location; adapters realize it or fail explicitly.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_legend_guide_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_legend_guides.py",
+        "packages/gsp-datoviz/tests/test_datoviz_legend_guides.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",
