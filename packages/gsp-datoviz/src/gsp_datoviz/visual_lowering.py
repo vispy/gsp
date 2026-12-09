@@ -156,6 +156,10 @@ def add_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -> A
     )
 
     dvz_visual = self.dvz.dvz_point(self.scene, 0)
+    if _is_null_handle(dvz_visual):
+        raise DatovizV04Unsupported(
+            "Datoviz point visual allocation failed (scene visual capacity reached?)"
+        )
     _set_filled_point_style(self.dvz, dvz_visual)
     _set_alpha_mode_if_translucent(self.dvz, dvz_visual, colors)
     _set_query_capabilities(self.dvz, dvz_visual, DVZ_QUERY_CAPABILITY_ITEM)
@@ -540,8 +544,10 @@ def add_marker_visual(self: DatovizV04ProtocolRenderer, visual: MarkerVisual) ->
     shapes = _marker_shapes(self.dvz, shape_values)
 
     dvz_visual = self.dvz.dvz_marker(self.scene, 0)
-    if dvz_visual is None:
-        raise DatovizV04Unsupported("Datoviz marker visual allocation failed")
+    if _is_null_handle(dvz_visual):
+        raise DatovizV04Unsupported(
+            "Datoviz marker visual allocation failed (scene visual capacity reached?)"
+        )
     _set_marker_style(
         self.dvz,
         dvz_visual,
@@ -623,8 +629,10 @@ def add_segment_visual(self: DatovizV04ProtocolRenderer, visual: SegmentVisual) 
     widths = self._scale_canvas_px_array(np.ascontiguousarray(visual.width_values()))
 
     dvz_visual = self.dvz.dvz_segment(self.scene, 0)
-    if dvz_visual is None:
-        raise DatovizV04Unsupported("Datoviz segment visual allocation failed")
+    if _is_null_handle(dvz_visual):
+        raise DatovizV04Unsupported(
+            "Datoviz segment visual allocation failed (scene visual capacity reached?)"
+        )
     cap = _stroke_cap_value(self.dvz, visual.cap)
     _require_datoviz_success(
         self.dvz.dvz_segment_set_caps(dvz_visual, cap, cap),
@@ -691,8 +699,10 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
     subpaths = np.ascontiguousarray(np.array(visual.path_lengths, dtype=np.uint32))
 
     dvz_visual = self.dvz.dvz_path(self.scene, 0)
-    if dvz_visual is None:
-        raise DatovizV04Unsupported("Datoviz path visual allocation failed")
+    if _is_null_handle(dvz_visual):
+        raise DatovizV04Unsupported(
+            "Datoviz path visual allocation failed (scene visual capacity reached?)"
+        )
     cap = _stroke_cap_value(self.dvz, visual.cap)
     _require_datoviz_success(
         self.dvz.dvz_path_set_caps(dvz_visual, cap, cap),
@@ -750,6 +760,10 @@ def add_image_visual(self: DatovizV04ProtocolRenderer, visual: ImageVisual) -> A
     height, width = pixels.shape[:2]
 
     dvz_visual = self.dvz.dvz_image(self.scene, 0)
+    if _is_null_handle(dvz_visual):
+        raise DatovizV04Unsupported(
+            "Datoviz image visual allocation failed (scene visual capacity reached?)"
+        )
     _set_alpha_mode_if_translucent(self.dvz, dvz_visual, pixels.reshape(-1, 4))
     _set_image_sampling(self.dvz, dvz_visual, visual.interpolation)
     _set_query_capabilities(
@@ -846,8 +860,10 @@ def add_mesh_visual(self: DatovizV04ProtocolRenderer, visual: MeshVisual) -> Any
         face_order=face_order,
     )
     dvz_visual = self.dvz.dvz_mesh(self.scene, 0)
-    if dvz_visual is None:
-        raise DatovizV04Unsupported("Datoviz mesh visual allocation failed")
+    if _is_null_handle(dvz_visual):
+        raise DatovizV04Unsupported(
+            "Datoviz mesh visual allocation failed (scene visual capacity reached?)"
+        )
     _set_visual_data(self.dvz, dvz_visual, "position", positions)
     _set_visual_data(self.dvz, dvz_visual, "color", colors)
     _set_visual_index_data(self.dvz, dvz_visual, indices)
@@ -1012,7 +1028,7 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
 
     for index, text_value in enumerate(visual.texts):
         text = self.dvz.dvz_text(self.panel, 0)
-        if text is None:
+        if _is_null_handle(text):
             raise DatovizV04Unsupported("Datoviz text object allocation failed")
 
         style = self.dvz.dvz_text_style()
