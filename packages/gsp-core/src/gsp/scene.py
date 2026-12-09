@@ -14,6 +14,7 @@ from .protocol import (
     ExplicitPanelLayoutV1,
     FigureImageLayer,
     LegendGuide,
+    FigureTitleGuide,
     ImageVisual,
     MarkerVisual,
     MeshVisual,
@@ -33,6 +34,7 @@ from .protocol import (
     VisualAttachment,
     VectorVisual,
 )
+from .protocol.figure_title import rects_intersect
 from .protocol.ids import validate_id
 
 SceneVisual = (
@@ -70,6 +72,7 @@ class Scene:
     canvas_size: CanvasSize | None = None
     figure_layers: tuple[FigureImageLayer, ...] = ()
     legend_guides: tuple[LegendGuide, ...] = ()
+    figure_title_guides: tuple[FigureTitleGuide, ...] = ()
 
     def __post_init__(self) -> None:
         """Reject ambiguous panel, view, visual, attachment, and guide relationships."""
@@ -89,6 +92,7 @@ class Scene:
                 or self.panel_text_guides
                 or self.colorbar_guides
                 or self.legend_guides
+                or self.figure_title_guides
             ):
                 raise ValueError("figure layers v1 require 2D panels without semantic guides")
             entities = (
@@ -226,6 +230,25 @@ class Scene:
                     raise ValueError(
                         f"legend guide {legend_guide.id!r} links visual {visual_id!r} "
                         "that is not attached to its panel"
+                    )
+
+        self._validate_figure_title_guides(panel_ids)
+
+    def _validate_figure_title_guides(self, panel_ids: list[str]) -> None:
+        object.__setattr__(self, "figure_title_guides", tuple(self.figure_title_guides))
+        if any(not isinstance(g, FigureTitleGuide) for g in self.figure_title_guides):
+            raise TypeError("Scene.figure_title_guides must contain only FigureTitleGuide values")
+        if len(self.figure_title_guides) > 1:
+            raise ValueError("a scene has at most one figure title guide")
+        entity_ids = {self.id, *panel_ids, *(view.id for view in (*self.views2d, *self.views3d))}
+        entity_ids |= {visual.id for visual in self.visuals}
+        for guide in self.figure_title_guides:
+            if guide.id in entity_ids:
+                raise ValueError("figure title guide id must not collide with scene entities")
+            for placement in self.panel_layout.placements:
+                if rects_intersect(guide.rect, placement.allocation_rect):
+                    raise ValueError(
+                        f"figure title band intersects panel allocation {placement.panel_id!r}"
                     )
 
     def view(self, view_id: str) -> View2D | View3D:

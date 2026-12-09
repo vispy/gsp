@@ -48,6 +48,7 @@ from ._live_view2d import _MatplotlibLiveView2DBinding
 from ._live_view3d import _MatplotlibLiveView3DBinding
 from ._point_update import update_point_collection
 from . import _figure_layers
+from ._figure_title import render_figure_title_guides
 from gsp.updates import prepare_figure_layer_update
 from ._native_point_query import native_point_query
 from ._panel_state import (
@@ -226,6 +227,7 @@ class MatplotlibSession:
                 panel_results.append(panel_result)
 
             result = _combine_panel_results(panel_results, consumed=layout_snapshot is not None)
+            render_figure_title_guides(result.figure, scene.figure_title_guides)
             _figure_layers.install_figure_layers(scene, result)
             if layout_snapshot is not None:
                 figure.canvas.draw()

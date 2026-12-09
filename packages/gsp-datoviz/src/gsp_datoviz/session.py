@@ -69,6 +69,7 @@ from ._consumed_axes import (
     assert_consumed_axes_geometry,
     require_consumed_axes_api,
 )
+from ._figure_title import FIGURE_TITLE_ADAPTATION, add_figure_title
 from ._titles import TITLE_ADAPTATION, TITLE_UNSUPPORTED, add_panel_title, title_api_ready
 from .legends import LEGEND_ADAPTATION, add_legend_guide, validate_legend_guide
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
@@ -160,6 +161,8 @@ class DatovizSession:
             for legend_guide in scene.legend_guides:
                 validate_legend_guide(legend_guide)
             self._diagnostics.append(LEGEND_ADAPTATION)
+        if scene.figure_title_guides and FIGURE_TITLE_ADAPTATION not in self._diagnostics:
+            self._diagnostics.append(FIGURE_TITLE_ADAPTATION)
         if kwargs:
             raise TypeError(f"unsupported Datoviz render options: {sorted(kwargs)!r}")
         renderer = (
@@ -759,6 +762,8 @@ class DatovizSession:
                 for guide in scene.legend_guides:
                     if guide.panel_id == panel.id:
                         renderer.legend_handles[guide.id] = add_legend_guide(renderer, guide)
+            for figure_title in scene.figure_title_guides:
+                add_figure_title(renderer, figure_title)
             if scene.figure_layers:
                 add_phase(renderer, FigureLayerPhase.OVERLAY)
             set_layout = getattr(renderer, "set_authoritative_scene_layout_snapshot", None)

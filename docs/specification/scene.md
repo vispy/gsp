@@ -69,6 +69,7 @@ Guides express semantic annotation intent:
 - `PanelTextGuide` defines panel-level text roles such as a title.
 - `ColorbarGuide` represents the display of a scalar color scale.
 - `LegendGuide` lists labelled entries describing plotted visuals of one panel (`guide.legend.v1`).
+- `FigureTitleGuide` is one figure-level title above all panels (`Scene.figure_title_guides`).
 
 Guides are not pre-rendered decorations. Query geometry and exact layout require separate backend capabilities.
 
@@ -110,6 +111,17 @@ outside v1 and must be refused by producers. Backends report legend support thro
 `GuideLayoutCapability.legend`; an adapter that cannot realize a legend fails explicitly rather
 than omitting it. Consumed layout snapshots do not carry legend geometry, so adapters refuse
 legends together with a consumed layout.
+
+`GSP-SCENE-017`: `Scene.figure_title_guides` holds at most one `FigureTitleGuide`:
+an ID, one non-empty line of plain text, a `NormalizedRenderTargetRect` band in
+top-left render-target coordinates and a `FigureTitleGuideStyle` (optional
+logical-pixel font size, bold flag, optional straight RGBA color; `None` selects
+the backend theme). It is not attached to a panel and is non-queryable. The text
+is centred horizontally and vertically in the band. The producer reserves the
+band: it must not intersect any panel allocation (shared edges are allowed), so
+panel guides keep their own reserves below it. The guide ID must not collide
+with scene entities, and figure image layers reject it like other guides.
+Backends that cannot draw the line inside the band fail explicitly.
 
 ## State relationships
 

@@ -7,6 +7,7 @@ coexist with the legacy object graph while the protocol layer is introduced.
 PROTOCOL_VERSION = "0.2"
 
 from .figure_layers import FigureImageLayer, FigureLayerPhase
+from .figure_title import FigureTitleGuide, FigureTitleGuideStyle
 
 from .capabilities import (
     AdaptationDecision,
@@ -516,6 +517,8 @@ __all__ = [
     "Panel",
     "PanelLayoutIntent",
     "PanelPlacement",
+    "FigureTitleGuide",
+    "FigureTitleGuideStyle",
     "PanelTextGuide",
     "PanelTextGuideStyle",
     "PanelTextRole",

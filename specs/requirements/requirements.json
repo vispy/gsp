@@ -813,6 +813,20 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-017",
+      "notes": "Figure-level title guide for producer-reserved bands (Matplotlib Figure.suptitle import); real native capture requires the GPU lease.",
+      "source": "docs/specification/scene.md",
+      "statement": "At most one non-queryable single-line figure title is centred in a producer-reserved band that intersects no panel allocation.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_figure_title_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_figure_title.py",
+        "packages/gsp-datoviz/tests/test_datoviz_figure_title.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",
