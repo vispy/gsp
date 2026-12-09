@@ -139,11 +139,15 @@ def _text_anchor_x_value(anchor: TextAnchorX) -> float:
 
 
 def _text_anchor_y_value(anchor: TextAnchorY) -> float:
+    # Datoviz's single-line SDF layout box ends at the baseline (y-down box fraction
+    # 1.0); descenders extend below it. BASELINE is therefore exact, while BOTTOM
+    # shares the baseline and leaves descenders below the anchor (an approximation
+    # until Datoviz exposes descent-inclusive box anchors).
     if anchor == TextAnchorY.TOP:
         return 0.0
-    if anchor in (TextAnchorY.CENTER, TextAnchorY.BASELINE):
+    if anchor == TextAnchorY.CENTER:
         return 0.5
-    if anchor == TextAnchorY.BOTTOM:
+    if anchor in (TextAnchorY.BOTTOM, TextAnchorY.BASELINE):
         return 1.0
     raise ValueError(f"unsupported text vertical anchor: {anchor.value}")
 

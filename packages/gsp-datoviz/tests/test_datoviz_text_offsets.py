@@ -40,16 +40,21 @@ def test_glyph_frame_offsets_undo_text_rotation() -> None:
     np.testing.assert_allclose(local, [[5.0, 0.0]], atol=1e-5)
 
 
-def _scene(offset: tuple[float, float] | None, rotation: float = 0.0) -> Scene:
+def _scene(
+    offset: tuple[float, float] | None,
+    rotation: float = 0.0,
+    anchor_y: TextAnchorY = TextAnchorY.CENTER,
+    string: str = "MMMM",
+) -> Scene:
     text = TextVisual(
         "label",
-        ("MMMM",),
+        (string,),
         np.array([[0.5, 0.5]]),
         CoordinateSpace.DATA,
         rgba=np.array([0, 0, 0, 255], dtype=np.uint8),
         font_size_px=24.0,
         anchor_x=TextAnchorX.CENTER,
-        anchor_y=TextAnchorY.CENTER,
+        anchor_y=anchor_y,
         rotation_rad=rotation,
         offset_px=None if offset is None else np.array([offset], dtype=np.float32),
     )
@@ -91,3 +96,32 @@ def test_native_offset_moves_ink_right_and_up_on_screen(tmp_path: Any, rotation:
     # Rows grow downward: +y (up) in GSP decreases the row index.
     assert abs((x1 - x0) - 30.0 * scale) < 2.0 * scale
     assert abs((y1 - y0) + 20.0 * scale) < 2.0 * scale
+
+
+def test_baseline_and_bottom_anchor_lower_to_the_datoviz_box_baseline() -> None:
+    from gsp_datoviz.text import _text_anchor_y_value
+
+    assert _text_anchor_y_value(TextAnchorY.BASELINE) == 1.0
+    assert _text_anchor_y_value(TextAnchorY.BOTTOM) == 1.0
+    assert _text_anchor_y_value(TextAnchorY.TOP) == 0.0
+
+
+@pytest.mark.skipif(
+    os.environ.get("GSP_NATIVE_AXIS_QUALIFICATION") != "1",
+    reason="requires native runtime and shared GPU lease",
+)
+def test_native_baseline_anchor_puts_the_baseline_on_the_anchor(tmp_path: Any) -> None:
+    from PIL import Image
+    from gsp_datoviz.session import DatovizSession
+
+    scene = _scene(None, anchor_y=TextAnchorY.BASELINE, string="HHH")
+    with DatovizSession(request=SessionRequest()) as session:
+        png = session.render(scene).capture_png_bytes()
+    (tmp_path / "baseline.png").write_bytes(png)
+    rgb = np.asarray(Image.open(BytesIO(png)).convert("RGB")).astype(int)
+    rows = np.nonzero((rgb.sum(axis=2) < 300).any(axis=1))[0]
+    anchor_row = rgb.shape[0] / 2.0
+    scale = rgb.shape[1] / 400.0
+    # Capital letters have no descender: their ink ends on the baseline.
+    assert abs((rows.max() + 1) - anchor_row) <= 2.0 * scale
+    assert rows.min() < anchor_row - 8.0 * scale
