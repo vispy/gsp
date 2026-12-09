@@ -40,6 +40,7 @@ from gsp.protocol import (
     SPHERE_VISUAL_SHADING_UNLIT_RGBA_CAPABILITY,
     SPHERE_VISUAL_SHADING_LAMBERT_CAPABILITY,
     TEXT_VISUAL_BILLBOARD3D_CAPABILITY,
+    TEXT_VISUAL_PIXEL_OFFSET_CAPABILITY,
     VECTOR_VISUAL_POSITIONS3D_DATA_VIEW3D_CAPABILITY,
     VECTOR_VISUAL_STRAIGHT_CAPABILITY,
     VECTOR_VISUAL_TRIANGLE_HEAD_CAPABILITY,
@@ -620,6 +621,8 @@ def gsp_capability_snapshot_from_datoviz(
                 VECTOR_VISUAL_TRIANGLE_HEAD_CAPABILITY,
             )
         )
+    if text_ready:
+        general_visual_capabilities.append(TEXT_VISUAL_PIXEL_OFFSET_CAPABILITY)
     if primitive_ready:
         general_visual_capabilities.extend(
             (

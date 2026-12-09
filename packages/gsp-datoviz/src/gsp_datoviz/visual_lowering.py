@@ -1002,6 +1002,10 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
     rotations = visual.rotation_values()
     anchor_x = visual.anchor_x_values()
     anchor_y = visual.anchor_y_values()
+    offsets = _glyph_frame_offsets(
+        self._scale_canvas_px_array(visual.offset_values().reshape(-1)).reshape(-1, 2),
+        rotations,
+    )
     placement_space = CoordinateSpace.NDC if is_billboard3d else visual.coordinate_space
     mode = _text_placement_mode_value(self.dvz, placement_space)
     texts: list[Any] = []
@@ -1052,6 +1056,8 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
         placement.position[0] = position_x
         placement.position[1] = position_y
         placement.position[2] = 0.0
+        placement.offset[0] = float(offsets[index, 0])
+        placement.offset[1] = float(offsets[index, 1])
         placement.text_anchor[0] = _text_anchor_x_value(anchor_x[index])
         placement.text_anchor[1] = _text_anchor_y_value(anchor_y[index])
         placement.has_text_anchor = True
@@ -1067,6 +1073,21 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
             _RetainedView3DTextAttachment(visual=visual, native_texts=tuple(texts))
         )
     return tuple(texts)
+
+
+def _glyph_frame_offsets(
+    offsets: npt.NDArray[np.float32], rotations: npt.NDArray[np.float32]
+) -> npt.NDArray[np.float32]:
+    """Map display-plane offsets (+y up, unrotated) into Datoviz glyph-frame offsets.
+
+    Datoviz adds ``DvzTextPlacement.offset`` to the glyph layout before rotating it
+    about the anchor, in a y-down frame. Rotating by the inverse angle and flipping y
+    keeps the GSP offset fixed on screen for any text rotation.
+    """
+    cos, sin = np.cos(rotations), np.sin(rotations)
+    dx, dy = offsets[:, 0], offsets[:, 1]
+    local = np.stack((cos * dx + sin * dy, -(-sin * dx + cos * dy)), axis=1)
+    return np.ascontiguousarray(local, dtype=np.float32)
 
 
 def _update_billboard_text_placements(self: DatovizV04ProtocolRenderer, view3d: View3D) -> None:

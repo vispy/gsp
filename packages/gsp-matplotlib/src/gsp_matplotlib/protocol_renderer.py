@@ -1822,9 +1822,20 @@ def render_text_visual(
     anchor_y_values = visual.anchor_y_values()
     rotations = np.rad2deg(visual.rotation_values())
     font_family = _FONT_FAMILIES_MPL.get(visual.font_role)
+    offsets = visual.offset_values() * np.float32(_pixel_to_point(axes))
 
     artists: list[matplotlib.text.Text] = []
     for index, text in enumerate(visual.texts):
+        item_transform = transform
+        if visual.offset_px is not None and np.any(offsets[index]):
+            # Display-plane offset in points: unrotated, independent of navigation.
+            item_transform = matplotlib.transforms.offset_copy(
+                transform,
+                fig=axes.figure,
+                x=float(offsets[index, 0]),
+                y=float(offsets[index, 1]),
+                units="points",
+            )
         artist = axes.text(
             float(positions[index, 0]),
             float(positions[index, 1]),
@@ -1836,7 +1847,7 @@ def render_text_visual(
             verticalalignment=_TEXT_ANCHOR_Y_MPL[anchor_y_values[index]],
             rotation=float(rotations[index]),
             rotation_mode="anchor",
-            transform=transform,
+            transform=item_transform,
             zorder=visual.z_order,
         )
         artist.set_gid(visual.id)

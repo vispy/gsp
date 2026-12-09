@@ -164,8 +164,11 @@ The default `legacy` shading preserves existing v1 backend appearance and does n
 | `rotation` | finite radians | scalar or `(N,)`; default `0`
 | `colors` | RGBA | `(N,4)`
 | `font_role` | default/sans/serif/monospace | generic role, not a font handle |
+| `offset_px` | finite float logical pixels, +x right, +y up | `(N,2)` or absent (zero); 2D positions only |
 
 `GSP-VIS-010`: anchor semantics refer to the resolved text layout box. A backend that cannot shape or measure the requested text may adapt only under an advertised font/text capability and reports the deviation. Guide text retains guide identity.
+
+`GSP-VIS-020`: `textvisual.pixel_offset.v1` shifts each resolved 2D anchor by its display-plane logical-pixel offset before the layout-box anchor applies. The offset is not rotated with the text and does not scale with navigation, so DATA text keeps a fixed on-screen distance from its DATA point (Matplotlib `annotate(..., textcoords="offset points")`). Backends without the capability fail explicitly.
 
 `GSP-VIS-019`: `textvisual.billboard3d.v1` preserves the projected DATA anchor, logical-pixel font size, RGBA, layout-box anchor, display-plane rotation, item order, and visual overlay order across retained camera updates. Billboard text is a logical overlay and does not imply fragment depth occlusion. `textvisual.billboard3d.depth_occlusion.v1` is registered but remains unadvertised until strict depth behavior is proven. Multiline layout, rich text, exact font files, shaping guarantees, glyph identity, atlas access, and text/glyph query are deferred.
 

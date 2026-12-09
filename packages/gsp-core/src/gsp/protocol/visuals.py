@@ -237,6 +237,7 @@ PRIMITIVE_VISUAL_TRIANGLE_LIST_CAPABILITY = "primitivevisual.triangle_list"
 PRIMITIVE_VISUAL_TRIANGLE_STRIP_CAPABILITY = "primitivevisual.triangle_strip"
 TEXT_VISUAL_BILLBOARD3D_CAPABILITY = "textvisual.billboard3d.v1"
 TEXT_VISUAL_BILLBOARD3D_DEPTH_OCCLUSION_CAPABILITY = "textvisual.billboard3d.depth_occlusion.v1"
+TEXT_VISUAL_PIXEL_OFFSET_CAPABILITY = "textvisual.pixel_offset.v1"
 PRIMITIVE_VISUAL_TOPOLOGY_CAPABILITIES: Mapping[PrimitiveTopology, str] = {
     PrimitiveTopology.POINT_LIST: PRIMITIVE_VISUAL_POINT_LIST_CAPABILITY,
     PrimitiveTopology.LINE_LIST: PRIMITIVE_VISUAL_LINE_LIST_CAPABILITY,
@@ -844,6 +845,9 @@ class TextVisual:
     ``font_size_px`` values are logical screen pixels. ``rotation_rad`` values are
     display-plane radians around the resolved anchor. Three-dimensional DATA
     positions are screen-facing billboard anchors when attached to a View3D.
+    ``offset_px`` optionally shifts each resolved 2D anchor by a display-plane
+    logical-pixel offset (+x right, +y up) that is not rotated with the text and
+    does not scale with navigation (``textvisual.pixel_offset.v1``).
     """
 
     id: str
@@ -858,11 +862,14 @@ class TextVisual:
     rotation_rad: FloatArray | float = 0.0
     z_order: int = 0
     transform: VisualTransformBinding | None = None
+    offset_px: FloatArray | None = None
 
     def __post_init__(self) -> None:
         validate_id(self.id)
         _validate_visual_transform(self.transform)
         text_count = _validate_texts(self.texts)
+        if self.offset_px is not None:
+            _validate_text_offsets(self.offset_px, text_count, self.positions)
         if _validate_positions(self.positions) != text_count:
             raise ValueError("positions length must match texts")
         if not isinstance(self.coordinate_space, CoordinateSpace):
@@ -910,6 +917,25 @@ class TextVisual:
         if isinstance(self.rotation_rad, np.ndarray):
             return np.ascontiguousarray(np.asarray(self.rotation_rad, dtype=np.float32).reshape(-1))
         return np.full((len(self.texts),), float(self.rotation_rad), dtype=np.float32)
+
+    def offset_values(self) -> npt.NDArray[np.float32]:
+        """Return one display-plane logical-pixel offset (+x right, +y up) per text item."""
+        if self.offset_px is None:
+            return np.zeros((len(self.texts), 2), dtype=np.float32)
+        return np.ascontiguousarray(np.asarray(self.offset_px, dtype=np.float32))
+
+
+def _validate_text_offsets(offsets: object, text_count: int, positions: object) -> None:
+    if not isinstance(offsets, np.ndarray):
+        raise TypeError("offset_px must be a numpy array")
+    if offsets.shape != (text_count, 2):
+        raise ValueError("offset_px must have shape (N, 2) matching texts")
+    if offsets.dtype not in (np.dtype(np.float32), np.dtype(np.float64)):
+        raise TypeError("offset_px must be float32 or float64")
+    if not np.all(np.isfinite(offsets)):
+        raise ValueError("offset_px must be finite")
+    if isinstance(positions, np.ndarray) and positions.ndim == 2 and positions.shape[1] == 3:
+        raise ValueError("offset_px is only defined for 2D text positions")
 
 
 def _validate_positions(positions: FloatArray) -> int:

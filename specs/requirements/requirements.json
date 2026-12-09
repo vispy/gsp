@@ -1166,6 +1166,20 @@
       ]
     },
     {
+      "destination": "docs/specification/visuals.md",
+      "domain": "vis",
+      "id": "GSP-VIS-020",
+      "notes": "textvisual.pixel_offset.v1 for Matplotlib annotate/bar_label offsets; Datoviz lowers to DvzTextPlacement.offset pre-rotated into the glyph frame; real native capture requires the GPU lease.",
+      "source": "docs/specification/visuals.md",
+      "statement": "A 2D TextVisual may shift each resolved anchor by an unrotated display-plane logical-pixel offset that does not scale with navigation; adapters realize it or fail explicitly.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_text_offset_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_text_offsets.py",
+        "packages/gsp-datoviz/tests/test_datoviz_text_offsets.py"
+      ]
+    },
+    {
       "destination": "docs/specification/transports-extensions.md",
       "domain": "xport",
       "id": "GSP-XPORT-001",
