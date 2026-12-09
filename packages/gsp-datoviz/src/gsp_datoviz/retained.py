@@ -41,13 +41,19 @@ def target(
 def snapshot(session: DatovizSession, scene_id: str | None) -> tuple[View2D, ...]:
     scene, renderer = target(session, scene_id)
     live = {n.view.id: n.view for n in renderer.live_navigations.values()}
-    return tuple(live.get(v.id, v) for v in scene.views2d)
+    shown = renderer.fixed_aspect_views
+    return tuple(live.get(v.id, shown.get(v.id, v)) for v in scene.views2d)
 
 
 def update(
     session: DatovizSession, proposed: Scene, expected_revision: int, scene_id: str | None
 ) -> int:
     old, renderer = target(session, scene_id)
+    if any(view.fixed_aspect for view in (*old.views2d, *proposed.views2d)):
+        raise ValueError(
+            "GSP_VIEW2D_ASPECT_UNSUPPORTED: Datoviz resolves fixed aspect once at render; "
+            "retained 2D updates of fixed-aspect views require a new render"
+        )
     revision = session._scene_revisions[old.id]
     if type(expected_revision) is not int or expected_revision != revision:
         raise ValueError("retained 2D update has a stale or invalid expected_revision")

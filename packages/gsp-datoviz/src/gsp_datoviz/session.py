@@ -70,6 +70,7 @@ from ._consumed_axes import (
     require_consumed_axes_api,
 )
 from ._figure_title import FIGURE_TITLE_ADAPTATION, add_figure_title
+from ._fixed_aspect import FIXED_ASPECT_ADAPTATION, apply_fixed_aspect
 from ._titles import TITLE_ADAPTATION, TITLE_UNSUPPORTED, add_panel_title, title_api_ready
 from .legends import LEGEND_ADAPTATION, add_legend_guide, validate_legend_guide
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
@@ -163,6 +164,14 @@ class DatovizSession:
             self._diagnostics.append(LEGEND_ADAPTATION)
         if scene.figure_title_guides and FIGURE_TITLE_ADAPTATION not in self._diagnostics:
             self._diagnostics.append(FIGURE_TITLE_ADAPTATION)
+        if any(view.fixed_aspect for view in scene.views2d):
+            if layout_snapshot is not None or scene.figure_layers:
+                raise ValueError(
+                    "GSP_VIEW2D_ASPECT_UNSUPPORTED: fixed-aspect View2D requires "
+                    "adapter-resolved layout (not consumed layout or figure layers)"
+                )
+            if FIXED_ASPECT_ADAPTATION not in self._diagnostics:
+                self._diagnostics.append(FIXED_ASPECT_ADAPTATION)
         if kwargs:
             raise TypeError(f"unsupported Datoviz render options: {sorted(kwargs)!r}")
         renderer = (
@@ -666,6 +675,8 @@ class DatovizSession:
         if not scene.views2d:
             return
         for index, view in enumerate(scene.views2d):
+            if view.fixed_aspect:
+                view = renderer.fixed_aspect_views.get(view.id, view)
             if len(scene.views2d) == 1:
                 renderer.enable_gsp_view2d_navigation(view)
             else:
@@ -759,6 +770,10 @@ class DatovizSession:
                 for guide in scene.colorbar_guides:
                     if guide.panel_id == panel.id:
                         renderer.add_colorbar_guide(guide)
+                if isinstance(view, View2D) and view.fixed_aspect:
+                    # Before legends, which are placed against the final plot rectangle.
+                    renderer.fixed_aspect_views[view.id] = apply_fixed_aspect(renderer, view)
+                    renderer._store_active_panel_state()
                 for guide in scene.legend_guides:
                     if guide.panel_id == panel.id:
                         renderer.legend_handles[guide.id] = add_legend_guide(renderer, guide)

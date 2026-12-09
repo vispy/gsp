@@ -234,6 +234,13 @@ class MatplotlibSession:
                 _assert_consumed_axis_fit(result, scene, layout_snapshot)
             for view2d in () if scene.figure_layers else scene.views2d:
                 axes = result.axes_for_panel(view2d.panel_id)
+                if view2d.fixed_aspect:
+                    # DATALIM views start from the adapter-resolved effective limits.
+                    view2d = replace(
+                        view2d,
+                        x_range=tuple(float(v) for v in axes.get_xlim()),
+                        y_range=tuple(float(v) for v in axes.get_ylim()),
+                    )
                 bindings[axes] = _MatplotlibLiveView2DBinding(
                     result=result,
                     scene=scene,

@@ -231,6 +231,7 @@ def capability_snapshot() -> CapabilitySnapshot:
                 "consumed_axes_visible_xy_empty_labels_fit_checked_colorbar_excluded",
                 "layout_strict-awaits-readback-snapshot-contract",
             ),
+            view2d_fixed_aspect="native",
         ),
         guide_layout_capability=GuideLayoutCapability(
             axis_native=True,

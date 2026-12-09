@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ._fixed_aspect import fixed_aspect_api_ready
 from .figure_layers import figure_layers_ready, frame_updates_ready
 from gsp.retained import RETAINED_2D_CAPABILITY
 
@@ -909,6 +910,7 @@ def gsp_capability_snapshot_from_datoviz(
                 "layout_strict_false",
                 "consumed_axes_visible_xy_empty_labels_fit_checked_colorbar_excluded",
             ),
+            view2d_fixed_aspect="adapted" if fixed_aspect_api_ready(dvz) else "unsupported",
         ),
         guide_layout_capability=GuideLayoutCapability(
             axis_native=True,

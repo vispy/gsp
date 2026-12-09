@@ -841,6 +841,20 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-019",
+      "notes": "Fixed data aspect for View2D (Matplotlib set_aspect/axis('equal') import). Matplotlib realizes it live through its aspect machinery; Datoviz resolves it once at render with panel padding or expanded limits as an adaptation; real native capture requires the GPU lease.",
+      "source": "docs/specification/scene.md",
+      "statement": "An EQUAL View2D keeps one y data unit data_aspect times as long on screen as one x data unit by shrinking and anchoring the plot rectangle (box) or expanding one axis range about its centre (datalim); adapters realize it or fail explicitly.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_fixed_aspect_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_fixed_aspect.py",
+        "packages/gsp-datoviz/tests/test_datoviz_fixed_aspect.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",

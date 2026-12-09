@@ -187,11 +187,15 @@ from .navigation import (
     zoom_view2d_about,
 )
 from .panels import (
+    AspectAdjustable,
     AspectPolicy,
     ClipScope,
     Panel,
     View2D,
     VisualAttachment,
+    fixed_aspect_box_ratio,
+    fixed_aspect_plot_rect,
+    fixed_aspect_view_limits,
     resolved_attachment_clip_rect,
 )
 from .view3d import (
@@ -394,6 +398,7 @@ __all__ = [
     "AdaptationDecision",
     "AdaptationOutcome",
     "AffineTransform2DResource",
+    "AspectAdjustable",
     "AspectPolicy",
     "AttributeSource",
     "AxisProviderCapability",
@@ -692,6 +697,9 @@ __all__ = [
     "quantize_normalized_edge",
     "quantize_logical_rect",
     "resolve_panel_layout_intent",
+    "fixed_aspect_box_ratio",
+    "fixed_aspect_plot_rect",
+    "fixed_aspect_view_limits",
     "resolved_attachment_clip_rect",
     "resolved_plot_aspect_ratio",
     "mesh_pick_barycentric_2d",

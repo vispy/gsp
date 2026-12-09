@@ -267,8 +267,15 @@ class LayoutCapability:
     layout_strict: bool = False
     raster_pixel_parity: bool = False
     diagnostics: tuple[str, ...] = ()
+    # GSP-SCENE-019 fixed-aspect View2D realization: native (live through resize and
+    # navigation), adapted (resolved at render; see adapter diagnostics) or unsupported.
+    view2d_fixed_aspect: GuideRealizationStatus = "unsupported"
 
     def __post_init__(self) -> None:
+        if self.view2d_fixed_aspect not in ("native", "resolved", "adapted", "unsupported"):
+            raise ValueError(
+                "view2d_fixed_aspect must be native, resolved, adapted, or unsupported"
+            )
         if self.resolved_layout_produce not in ("none", "partial", "full"):
             raise ValueError("resolved_layout_produce must be none, partial, or full")
         if self.resolved_layout_consume not in ("none", "partial", "full"):

@@ -44,8 +44,10 @@ from gsp.protocol import (
     ResolvedCanvas,
     ResolvedLayoutSnapshot,
     RenderTarget,
+    TransformDiagnosticCode,
     View2D,
     View3D,
+    fixed_aspect_view_limits,
     View3DDiagnosticCode,
     View3DProjectionSnapshot,
     project_view3d_data_point,
@@ -329,6 +331,15 @@ def _render_protocol_scene_with_layout(
     axis_guide_tuple = tuple(axis_guides)
     panel_text_guide_tuple = tuple(panel_text_guides)
     colorbar_guide_tuple = tuple(colorbar_guides)
+    if (
+        view is not None
+        and view.fixed_aspect
+        and (layout_snapshot is not None or decorations_owned_by_layers)
+    ):
+        raise ValueError(
+            f"{TransformDiagnosticCode.VIEW2D_ASPECT_UNSUPPORTED.value}: fixed-aspect View2D "
+            "requires adapter-resolved layout (not consumed layout or figure layers)"
+        )
     if layout_snapshot is not None:
         _validate_consumed_layout_view(layout_snapshot, view=view, view3d=view3d)
         _validate_consumed_layout_inputs(
@@ -431,7 +442,7 @@ def _render_protocol_scene_with_layout(
     if view is not None:
         axes.set_xlim(view.x_range)
         axes.set_ylim(view.y_range)
-        axes.set_aspect("equal" if view.aspect_policy.value == "equal" else "auto")
+        axes.set_aspect("auto")
         render_axis_guides(axes, view, axis_guide_tuple)
     elif view3d is not None and not axis_guide_tuple:
         # View3D has no implicit semantic axes.  Keep panel text guides, but do
@@ -453,6 +464,8 @@ def _render_protocol_scene_with_layout(
     if layout_snapshot is None:
         if not decorations_owned_by_layers:
             _fit_guides_inside_panel(axes, colorbars, resolved_panel_rect, target)
+            if view is not None and view.fixed_aspect:
+                view = _apply_fixed_aspect(axes, view, axis_guide_tuple, colorbars, target)
         snapshot = resolve_matplotlib_layout_snapshot(
             figure,
             axes,
@@ -2011,6 +2024,42 @@ def _fit_guides_inside_panel(
         )
         for guide, cax in colorbars:
             cax.set_position(_colorbar_bounds(axes, guide))
+
+
+def _apply_fixed_aspect(
+    axes: matplotlib.axes.Axes,
+    view: View2D,
+    axis_guides: tuple[AxisGuide, ...],
+    colorbars: Sequence[tuple[ColorbarGuide, matplotlib.axes.Axes]],
+    target: RenderTarget,
+) -> View2D:
+    """Realize a GSP-SCENE-019 fixed data aspect with Matplotlib's own aspect machinery.
+
+    The guide-fitted axes box is the available plot rectangle. DATALIM limits are
+    expanded by the shared GSP resolver so the initial view never shrinks; BOX
+    shrinking and anchoring are Matplotlib's ``apply_aspect``, which computes the
+    same rectangle as ``fixed_aspect_plot_rect`` and stays live on resize.
+    """
+    pos = axes.get_position(original=True)
+    width, height = target.logical_width_px, target.logical_height_px
+    available = LogicalPixelRect(
+        pos.x0 * width, (1.0 - pos.y1) * height, pos.width * width, pos.height * height
+    )
+    effective = fixed_aspect_view_limits(view, available)
+    if effective != view:
+        axes.set_xlim(effective.x_range)
+        axes.set_ylim(effective.y_range)
+        render_axis_guides(axes, effective, axis_guides)
+    anchor_x, anchor_y = view.aspect_anchor
+    axes.set_aspect(
+        view.data_aspect,
+        adjustable=view.aspect_adjustable.value,
+        anchor=(anchor_x, 1.0 - anchor_y),
+    )
+    axes.apply_aspect()
+    for guide, cax in colorbars:
+        cax.set_position(_colorbar_bounds(axes, guide))
+    return effective
 
 
 def _figure_canvas_size_px(figure: Any) -> tuple[float, float]:

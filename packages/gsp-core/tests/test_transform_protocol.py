@@ -116,7 +116,7 @@ def test_point_visual_accepts_transform_binding_without_applying_it():
         )
 
 
-def test_view2d_accepts_reversed_limits_and_rejects_degenerate_or_equal_aspect():
+def test_view2d_accepts_reversed_limits_and_rejects_degenerate_or_bad_aspect():
     view = View2D(
         id="view:main",
         panel_id="panel:main",
@@ -134,12 +134,11 @@ def test_view2d_accepts_reversed_limits_and_rejects_degenerate_or_equal_aspect()
     with pytest.raises(ValueError, match="GSP_VIEW2D_NONFINITE"):
         View2D(id="view:bad", panel_id="panel:main", y_range=(0.0, np.nan))
 
+    assert View2D(
+        id="view:eq", panel_id="panel:main", aspect_policy=AspectPolicy.EQUAL
+    ).fixed_aspect
     with pytest.raises(ValueError, match="GSP_VIEW2D_ASPECT_UNSUPPORTED"):
-        View2D(
-            id="view:bad",
-            panel_id="panel:main",
-            aspect_policy=AspectPolicy.EQUAL,
-        )
+        View2D(id="view:bad", panel_id="panel:main", data_aspect=2.0)
 
 
 def test_transform_query_payload_validates_coordinate_chain_and_status():

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, replace
 from enum import Enum
 
 from .ids import validate_id
@@ -11,10 +12,22 @@ from .transforms import TransformDiagnosticCode, ViewKind, validate_view2d_limit
 
 
 class AspectPolicy(str, Enum):
-    """2D view aspect policy."""
+    """2D view aspect policy.
+
+    ``AUTO`` stretches the data limits over the whole resolved plot rectangle.
+    ``EQUAL`` fixes the data aspect (GSP-SCENE-019): one y data unit spans
+    ``View2D.data_aspect`` times the screen length of one x data unit.
+    """
 
     AUTO = "auto"
     EQUAL = "equal"
+
+
+class AspectAdjustable(str, Enum):
+    """What a fixed-aspect View2D adjusts to honour its data aspect."""
+
+    BOX = "box"
+    DATALIM = "datalim"
 
 
 class ClipScope(str, Enum):
@@ -45,19 +58,54 @@ class View2D:
     y_range: tuple[float, float] = (-1.0, 1.0)
     aspect_policy: AspectPolicy = AspectPolicy.AUTO
     kind: ViewKind = ViewKind.VIEW2D_LINEAR
+    data_aspect: float = 1.0
+    aspect_adjustable: AspectAdjustable = AspectAdjustable.BOX
+    aspect_anchor: tuple[float, float] = (0.5, 0.5)
 
     def __post_init__(self) -> None:
         validate_id(self.id)
         validate_id(self.panel_id)
         if self.kind is not ViewKind.VIEW2D_LINEAR:
             raise ValueError("only VIEW2D_LINEAR views are accepted in S027")
-        if self.aspect_policy is not AspectPolicy.AUTO:
+        code = TransformDiagnosticCode.VIEW2D_ASPECT_UNSUPPORTED.value
+        for name, enum in (
+            ("aspect_policy", AspectPolicy),
+            ("aspect_adjustable", AspectAdjustable),
+        ):
+            value = getattr(self, name)
+            if not isinstance(value, enum):
+                try:
+                    object.__setattr__(self, name, enum(value))
+                except ValueError as exc:
+                    raise ValueError(f"{code}: unknown {name} {value!r}") from exc
+        if isinstance(self.data_aspect, bool) or not isinstance(self.data_aspect, (int, float)):
+            raise TypeError("data_aspect must be a real number")
+        if not math.isfinite(self.data_aspect) or self.data_aspect <= 0.0:
+            raise ValueError(f"{code}: data_aspect must be finite and positive")
+        object.__setattr__(self, "data_aspect", float(self.data_aspect))
+        anchor = tuple(self.aspect_anchor)
+        if len(anchor) != 2 or not all(
+            not isinstance(v, bool) and isinstance(v, (int, float)) and 0.0 <= v <= 1.0
+            for v in anchor
+        ):
+            raise ValueError(f"{code}: aspect_anchor must be two fractions in [0, 1]")
+        object.__setattr__(self, "aspect_anchor", (float(anchor[0]), float(anchor[1])))
+        if self.aspect_policy is AspectPolicy.AUTO and (
+            self.data_aspect != 1.0
+            or self.aspect_adjustable is not AspectAdjustable.BOX
+            or self.aspect_anchor != (0.5, 0.5)
+        ):
             raise ValueError(
-                f"{TransformDiagnosticCode.VIEW2D_ASPECT_UNSUPPORTED.value}: "
-                "equal/fixed aspect layout is deferred"
+                f"{code}: data_aspect, aspect_adjustable and aspect_anchor require "
+                "aspect_policy=EQUAL"
             )
         validate_view2d_limits("x_range", self.x_range)
         validate_view2d_limits("y_range", self.y_range)
+
+    @property
+    def fixed_aspect(self) -> bool:
+        """Whether the view constrains its data aspect (GSP-SCENE-019)."""
+        return self.aspect_policy is AspectPolicy.EQUAL
 
     @property
     def xlim(self) -> tuple[float, float]:
@@ -68,6 +116,74 @@ class View2D:
     def ylim(self) -> tuple[float, float]:
         """S027 alias for the y data limits."""
         return self.y_range
+
+
+def fixed_aspect_box_ratio(view: View2D) -> float:
+    """Height/width ratio of a plot rectangle that honours the view's data aspect."""
+    if not view.fixed_aspect:
+        raise ValueError("fixed_aspect_box_ratio requires aspect_policy=EQUAL")
+    x0, x1 = view.x_range
+    y0, y1 = view.y_range
+    return view.data_aspect * abs(y1 - y0) / abs(x1 - x0)
+
+
+def fixed_aspect_plot_rect(view: View2D, available: LogicalPixelRect) -> LogicalPixelRect:
+    """Return the plot rectangle a View2D uses inside an available plot rectangle.
+
+    ``available`` is the plot rectangle the adapter resolves without the aspect
+    constraint (panel allocation minus guide reserves, top-left origin). AUTO and
+    DATALIM views use it unchanged. BOX views shrink exactly one dimension to
+    ``fixed_aspect_box_ratio`` and place the result by ``aspect_anchor``
+    (fractions of the slack from the left and from the top).
+    """
+    if not isinstance(available, LogicalPixelRect):
+        raise TypeError("available must be a LogicalPixelRect")
+    if not view.fixed_aspect or view.aspect_adjustable is not AspectAdjustable.BOX:
+        return available
+    if available.width <= 0.0 or available.height <= 0.0:
+        raise ValueError("fixed aspect requires a non-empty available plot rectangle")
+    ratio = fixed_aspect_box_ratio(view)
+    width, height = available.width, available.height
+    if height / width > ratio:
+        height = width * ratio
+    else:
+        width = height / ratio
+    fx, fy = view.aspect_anchor
+    return LogicalPixelRect(
+        available.x + fx * (available.width - width),
+        available.y + fy * (available.height - height),
+        width,
+        height,
+    )
+
+
+def fixed_aspect_view_limits(view: View2D, plot: LogicalPixelRect) -> View2D:
+    """Return the effective View2D shown in a resolved plot rectangle.
+
+    DATALIM views expand exactly one axis about its centre, never shrinking either
+    requested range, so that the data aspect holds for ``plot``; orientation
+    (reversed limits) is preserved. Other views are returned unchanged.
+    """
+    if not isinstance(plot, LogicalPixelRect):
+        raise TypeError("plot must be a LogicalPixelRect")
+    if not view.fixed_aspect or view.aspect_adjustable is not AspectAdjustable.DATALIM:
+        return view
+    if plot.width <= 0.0 or plot.height <= 0.0:
+        raise ValueError("fixed aspect requires a non-empty plot rectangle")
+    (x0, x1), (y0, y1) = view.x_range, view.y_range
+    # Data units per pixel along each axis; the aspect needs y_scale = x_scale / data_aspect.
+    x_scale = abs(x1 - x0) / plot.width
+    y_scale = abs(y1 - y0) / plot.height
+    target_y = x_scale / view.data_aspect
+    if math.isclose(target_y, y_scale, rel_tol=1e-12):
+        return view
+    if target_y > y_scale:
+        half = 0.5 * target_y * plot.height * math.copysign(1.0, y1 - y0)
+        centre = 0.5 * (y0 + y1)
+        return replace(view, y_range=(centre - half, centre + half))
+    half = 0.5 * y_scale * view.data_aspect * plot.width * math.copysign(1.0, x1 - x0)
+    centre = 0.5 * (x0 + x1)
+    return replace(view, x_range=(centre - half, centre + half))
 
 
 @dataclass(frozen=True, slots=True)
