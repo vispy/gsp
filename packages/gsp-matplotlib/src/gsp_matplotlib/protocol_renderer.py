@@ -129,8 +129,10 @@ def _filled_cross_path() -> matplotlib.path.Path:
     return matplotlib.path.Path(np.asarray(vertices, dtype=np.float32), codes)
 
 
+# Closed, so a stroke joins at the top tip instead of leaving open butt ends.
 _DIAMOND_PATH = matplotlib.path.Path(
-    np.array([[0.0, 0.5], [0.5, 0.0], [0.0, -0.5], [-0.5, 0.0], [0.0, 0.5]], dtype=np.float32)
+    np.array([[0.0, 0.5], [0.5, 0.0], [0.0, -0.5], [-0.5, 0.0], [0.0, 0.5]], dtype=np.float32),
+    closed=True,
 )
 
 _STROKE_CAPS_MPL = {
@@ -1608,10 +1610,10 @@ def render_marker_visual(
     offsets, transform = _render_positions(
         axes, visual, visual.positions, view, transform_resources
     )
-    areas = _marker_area_values(axes, visual.sizes, offsets.shape[0])
+    shapes = visual.shape_values()
+    areas = _marker_area_values(axes, _inset_marker_diameters(visual, shapes), offsets.shape[0])
     fill_colors = _marker_fill_colors(visual, color_scales=color_scales)
     stroke_color = _rgba_tuple(_rgba_for_matplotlib(visual.stroke_color))
-    shapes = visual.shape_values()
     angles = visual.angle_values()
 
     collections: list[matplotlib.collections.PathCollection] = []
@@ -1626,6 +1628,9 @@ def render_marker_visual(
             linewidths=_linewidth_from_pixel_width(axes, visual.stroke_width),
         )
         collection.set_transform(matplotlib.transforms.IdentityTransform())
+        if shape in _STROKE_INSET_FACTOR:
+            # The inset outline keeps the shape's sharp outer corners.
+            collection.set_joinstyle("miter")
         axes.add_collection(collection)
         collection.set_gid(visual.id)
         collections.append(collection)
@@ -2354,6 +2359,36 @@ def _logical_figure_dpi(figure: object) -> float:
     """Return the caller-requested DPI when GUI backends apply device scaling."""
     dpi = getattr(figure, "_original_dpi", getattr(figure, "dpi"))
     return float(dpi)
+
+
+# GSP-VIS-008: disc, square and diamond strokes lie inside the marker outline.
+# Matplotlib centres a stroke on its path, so shrink the path by the stroke's
+# reach (half on each side of the outline) along the shape's inradius.
+_STROKE_INSET_FACTOR = {
+    MarkerShape.DISC: 1.0,
+    MarkerShape.SQUARE: 1.0,
+    MarkerShape.DIAMOND: float(np.sqrt(2.0)),
+}
+
+
+def _inset_marker_diameters(
+    visual: MarkerVisual, shapes: tuple[MarkerShape, ...]
+) -> npt.NDArray[np.float32] | np.ndarray | float:
+    """Return path diameters whose centred stroke paints within ``visual.sizes``."""
+    if visual.stroke_width <= 0 or int(visual.stroke_color[3]) == 0:
+        return visual.sizes
+    count = len(shapes)
+    diameters = np.array(
+        np.broadcast_to(np.asarray(visual.sizes, dtype=np.float64).reshape(-1), (count,))
+        if isinstance(visual.sizes, np.ndarray)
+        else np.full((count,), float(visual.sizes)),
+        dtype=np.float64,
+    )
+    for index, shape in enumerate(shapes):
+        factor = _STROKE_INSET_FACTOR.get(shape)
+        if factor is not None:
+            diameters[index] = max(diameters[index] - factor * visual.stroke_width, 0.0)
+    return diameters.astype(np.float32)
 
 
 def _marker_path(shape: MarkerShape, angle: float) -> matplotlib.path.Path:

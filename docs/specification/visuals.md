@@ -103,6 +103,8 @@ The default `legacy` shading preserves existing v1 backend appearance and does n
 
 `GSP-VIS-007`: marker angle is radians, measured according to the panel orientation contract. Marker shape substitution is adapted support and reports the requested and realized shapes.
 
+`GSP-VIS-008`: for disc, square and diamond markers the stroke lies inside the marker outline. `sizes` is the outer painted extent (diameter, side or diagonal) and the stroke covers the outermost `stroke_width` pixels, measured perpendicular to the outline; a fully transparent fill leaves a hollow outline. Stroke placement for triangle and cross markers is not yet specified.
+
 ## Segments and paths
 
 `SegmentVisual` represents independent line segments. `PathVisual` represents connected path topology and subpaths. Width, cap, and join semantics are explicit; connectivity must not be guessed from NaN separators unless the contract explicitly accepts that encoding.

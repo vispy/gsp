@@ -229,6 +229,43 @@ def test_cross_marker_keeps_distinct_fill_and_stroke() -> None:
         plt.close(figure)
 
 
+@pytest.mark.parametrize(
+    ("shape", "outer"),
+    [(MarkerShape.DISC, 40.0), (MarkerShape.SQUARE, 40.0), (MarkerShape.DIAMOND, 40.0)],
+)
+def test_marker_stroke_lies_inside_the_outline(shape: MarkerShape, outer: float) -> None:
+    """GSP-VIS-008: ``sizes`` is the outer extent; a transparent fill stays hollow."""
+    visual = MarkerVisual(
+        id="visual:hollow",
+        positions=np.array([[0.0, 0.0]], dtype=np.float32),
+        shape=shape,
+        fill_colors=np.array([[0, 0, 0, 0]], dtype=np.uint8),
+        sizes=outer,
+        stroke_color=np.array([255, 0, 0, 255], dtype=np.uint8),
+        stroke_width=8.0,
+    )
+    view = View2D(id="view:hollow", panel_id="panel:hollow")
+    result = render_protocol_scene_with_layout(
+        visuals=(visual,),
+        view=view,
+        canvas_size=CanvasSize.pixel_exact(200, 200),
+        panel_id=view.panel_id,
+    )
+    result.axes.set_axis_off()
+    image = _raster(result.figure)
+    try:
+        red = (image[..., 0] >= 200) & (image[..., 1] <= 80) & (image[..., 2] <= 80)
+        rows, columns = np.flatnonzero(red.any(1)), np.flatnonzero(red.any(0))
+        # Outer painted extent equals ``sizes`` (antialiasing: one pixel either way).
+        assert abs((columns.max() - columns.min() + 1) - outer) <= 2.0
+        assert abs((rows.max() - rows.min() + 1) - outer) <= 2.0
+        # Hollow centre: the transparent fill leaves the background visible.
+        center = result.axes.transAxes.transform((0.5, 0.5))
+        assert _is_white(_pixel(image, float(center[0]), float(center[1])))
+    finally:
+        plt.close(result.figure)
+
+
 # --------------------------------------------------------------------------------------
 # (3) Automatic layout keeps complete guides inside panel/figure bounds.
 # --------------------------------------------------------------------------------------
