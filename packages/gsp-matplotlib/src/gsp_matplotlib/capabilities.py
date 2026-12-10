@@ -67,6 +67,7 @@ def matplotlib_axis_provider_capability() -> AxisProviderCapability:
         supports_style_basic=True,
         supports_guide_query=True,
         supports_text_query=False,
+        supports_tick_visibility=True,
     )
 
 
@@ -232,6 +233,7 @@ def capability_snapshot() -> CapabilitySnapshot:
                 "layout_strict-awaits-readback-snapshot-contract",
             ),
             view2d_fixed_aspect="native",
+            view2d_links="native",
         ),
         guide_layout_capability=GuideLayoutCapability(
             axis_native=True,

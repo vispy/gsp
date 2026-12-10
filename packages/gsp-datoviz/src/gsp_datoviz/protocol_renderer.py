@@ -15,6 +15,8 @@ from gsp.frames import FrameSubscription
 from gsp.path_rendering import PathRenderingOptions
 
 from gsp.protocol import (
+    View2DLink,
+    linked_view2d_updates,
     FigureImageLayer,
     FigureLayerPhase,
     AffineTransform2DResource,
@@ -903,6 +905,8 @@ class DatovizV04ProtocolRenderer:
     legend_handles: dict[str, dict[str, Any]] = field(default_factory=dict, init=False)
     # Effective (shown) View2D of each fixed-aspect view, by view id (GSP-SCENE-019).
     fixed_aspect_views: dict[str, View2D] = field(default_factory=dict, init=False)
+    # GSP-SCENE-021 range links propagated by live navigation.
+    view2d_links: tuple[View2DLink, ...] = field(default=(), kw_only=True)
     figure_title_handles: dict[str, tuple[Any, Any]] = field(default_factory=dict, init=False)
     figure_layers: tuple[FigureImageLayer, ...] = field(default=(), kw_only=True)
     figure_layer_handles: dict[str, tuple[Any, Any]] = field(default_factory=dict, init=False)
@@ -1641,6 +1645,10 @@ class DatovizV04ProtocolRenderer:
         y_spine: bool = True,
         x_ticks_none: bool = False,
         y_ticks_none: bool = False,
+        x_tick_marks: bool = True,
+        y_tick_marks: bool = True,
+        x_tick_labels_visible: bool = True,
+        y_tick_labels_visible: bool = True,
     ) -> None:
         """Configure Datoviz v0.4-dev native panel domains and panel-owned axes.
 
@@ -1674,8 +1682,20 @@ class DatovizV04ProtocolRenderer:
         x_axis = self.dvz.dvz_panel_axis(self.panel, dim_x)
         y_axis = self.dvz.dvz_panel_axis(self.panel, dim_y)
 
-        _configure_axis_review_style(self.dvz, x_axis, show_spine=x_spine)
-        _configure_axis_review_style(self.dvz, y_axis, show_spine=y_spine)
+        _configure_axis_review_style(
+            self.dvz,
+            x_axis,
+            show_spine=x_spine,
+            show_tick_marks=x_tick_marks,
+            show_tick_labels=x_tick_labels_visible,
+        )
+        _configure_axis_review_style(
+            self.dvz,
+            y_axis,
+            show_spine=y_spine,
+            show_tick_marks=y_tick_marks,
+            show_tick_labels=y_tick_labels_visible,
+        )
         _configure_axis_review_plot_margins(self.dvz, x_axis)
         _configure_axis_review_plot_margins(self.dvz, y_axis)
 
@@ -1738,6 +1758,27 @@ class DatovizV04ProtocolRenderer:
             ),
         }
         return panel_view
+
+    def propagate_view2d_links(self, source: View2D) -> tuple[View2D, ...]:
+        """Apply a navigated view's linked ranges to its linked live views (GSP-SCENE-021)."""
+        if not self.view2d_links:
+            return ()
+        navigations = {nav.view.id: nav for nav in self.live_navigations.values()}
+        views = {view_id: nav.view for view_id, nav in navigations.items()}
+        missing = {v for link in self.view2d_links for v in link.view_ids} - views.keys()
+        if missing:
+            raise DatovizV04Unsupported(
+                f"view links require live navigation on every linked view; missing {sorted(missing)}"
+            )
+        updated = linked_view2d_updates(self.view2d_links, views, source)
+        try:
+            for view in updated:
+                navigations[view.id].accept_linked_view(view)
+                self.activate_panel(view.panel_id)
+                self.apply_retained_view2d_navigation(view)
+        finally:
+            self.activate_panel(source.panel_id)
+        return updated
 
     def apply_retained_view2d_navigation(self, view: View2D) -> Any:
         """Apply an accepted S035 navigation View2D as a retained panel update."""

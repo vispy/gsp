@@ -364,9 +364,31 @@ class _DatovizLiveView2DNavigation:
         )
         self.adapter.accept_navigation_result(result)
         self.renderer.apply_retained_view2d_navigation(result.view)
+        propagate = getattr(self.renderer, "propagate_view2d_links", None)
+        if propagate is not None:
+            propagate(result.view)
         request_frame = getattr(self.renderer.dvz, "dvz_view_request_frame", None)
         if request_frame is not None:
             request_frame(self.live_view)
+
+    def accept_linked_view(self, view: View2D) -> None:
+        """Adopt a range imposed by a linked view's navigation (GSP-SCENE-021)."""
+        if view.id != self.view.id:
+            raise ValueError("linked navigation targets a different View2D")
+        result = NavigationResult(
+            accepted=True,
+            controller_id=self.controller.id,
+            old_view2d_revision=self.controller.current_view2d_revision,
+            new_view2d_revision=self._next_revision(),
+            view=view,
+            view_snapshot_id=f"view-snapshot:datoviz-live-{self.revision_index}",
+            layout_snapshot_id=self.layout_snapshot_id,
+        )
+        self.view = view
+        self.controller = replace(
+            self.controller, current_view2d_revision=result.new_view2d_revision
+        )
+        self.adapter.accept_navigation_result(result)
 
     def _refresh_view_after_viewport_change(self) -> None:
         self.renderer.update_view2d_axes(self.view)

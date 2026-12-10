@@ -164,6 +164,11 @@ class DatovizSession:
             self._diagnostics.append(LEGEND_ADAPTATION)
         if scene.figure_title_guides and FIGURE_TITLE_ADAPTATION not in self._diagnostics:
             self._diagnostics.append(FIGURE_TITLE_ADAPTATION)
+        if scene.view2d_links and layout_snapshot is not None:
+            raise ValueError(
+                "Datoviz view links (GSP-SCENE-021) require adapter-resolved layout, "
+                "not a consumed layout snapshot"
+            )
         if any(view.fixed_aspect for view in scene.views2d):
             if layout_snapshot is not None or scene.figure_layers:
                 raise ValueError(
@@ -726,6 +731,7 @@ class DatovizSession:
             dvz=self._dvz,
             path_rendering=self._path_rendering,
             figure_layers=scene.figure_layers,
+            view2d_links=scene.view2d_links,
             color_scales={item.id: item for item in scene.color_scales},
             texture_resources={item.id: item for item in scene.textures},
             canvas_size=(
@@ -839,6 +845,10 @@ class DatovizSession:
             y_spine=y_guide.spine_visible,
             x_ticks_none=x_guide.tick_spec.kind is TickSpecKind.NONE,
             y_ticks_none=y_guide.tick_spec.kind is TickSpecKind.NONE,
+            x_tick_marks=x_guide.tick_marks_visible,
+            y_tick_marks=y_guide.tick_marks_visible,
+            x_tick_labels_visible=x_guide.tick_labels_visible,
+            y_tick_labels_visible=y_guide.tick_labels_visible,
         )
         if renderer.consumed_layout_snapshot is not None:
             configure_consumed_axes(renderer, guides)

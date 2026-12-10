@@ -30,6 +30,7 @@ from .protocol import (
     TextVisual,
     Texture2D,
     View2D,
+    View2DLink,
     View3D,
     VisualAttachment,
     VectorVisual,
@@ -73,6 +74,7 @@ class Scene:
     figure_layers: tuple[FigureImageLayer, ...] = ()
     legend_guides: tuple[LegendGuide, ...] = ()
     figure_title_guides: tuple[FigureTitleGuide, ...] = ()
+    view2d_links: tuple[View2DLink, ...] = ()
 
     def __post_init__(self) -> None:
         """Reject ambiguous panel, view, visual, attachment, and guide relationships."""
@@ -233,6 +235,45 @@ class Scene:
                     )
 
         self._validate_figure_title_guides(panel_ids)
+        self._validate_view2d_links()
+
+    def _validate_view2d_links(self) -> None:
+        """GSP-SCENE-021: links name distinct linear auto-aspect View2Ds sharing one range."""
+        object.__setattr__(self, "view2d_links", tuple(self.view2d_links))
+        if any(not isinstance(link, View2DLink) for link in self.view2d_links):
+            raise TypeError("Scene.view2d_links must contain only View2DLink values")
+        link_ids = [link.id for link in self.view2d_links]
+        if len(set(link_ids)) != len(link_ids):
+            raise ValueError("view links must have unique ids")
+        if self.view2d_links and self.figure_layers:
+            raise ValueError("figure layers v1 do not support view links")
+        views = {view.id: view for view in self.views2d}
+        seen: set[tuple[str, str]] = set()
+        for link in self.view2d_links:
+            first = None
+            for view_id in link.view_ids:
+                view = views.get(view_id)
+                if view is None:
+                    raise ValueError(f"view link {link.id!r} references unknown View2D {view_id!r}")
+                if view.fixed_aspect:
+                    raise ValueError(
+                        f"GSP_VIEW2D_ASPECT_UNSUPPORTED: view link {link.id!r} cannot link "
+                        f"fixed-aspect View2D {view_id!r}"
+                    )
+                key = (view_id, link.dimension.value)
+                if key in seen:
+                    raise ValueError(
+                        f"View2D {view_id!r} is in more than one {link.dimension.value} view link"
+                    )
+                seen.add(key)
+                value = getattr(view, link.range_field)
+                if first is None:
+                    first = value
+                elif value != first:
+                    raise ValueError(
+                        f"view link {link.id!r}: linked views must start with equal "
+                        f"{link.range_field}"
+                    )
 
     def _validate_figure_title_guides(self, panel_ids: list[str]) -> None:
         object.__setattr__(self, "figure_title_guides", tuple(self.figure_title_guides))

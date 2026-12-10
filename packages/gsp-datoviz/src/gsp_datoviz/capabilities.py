@@ -911,6 +911,7 @@ def gsp_capability_snapshot_from_datoviz(
                 "consumed_axes_visible_xy_empty_labels_fit_checked_colorbar_excluded",
             ),
             view2d_fixed_aspect="adapted" if fixed_aspect_api_ready(dvz) else "unsupported",
+            view2d_links="native",
         ),
         guide_layout_capability=GuideLayoutCapability(
             axis_native=True,
@@ -1245,6 +1246,7 @@ def datoviz_v04_axis_provider_capability(
         supports_grid=hasattr(dvz, "dvz_axis_set_grid"),
         supports_style_basic=hasattr(dvz, "dvz_axis_set_style"),
         supports_visible_domain_readback=hasattr(dvz, "dvz_panel_visible_domain"),
+        supports_tick_visibility=_tick_label_visibility_ready(dvz),
         supports_guide_query=guide_query_supported,
         supports_text_query=False,
         diagnostics=(
@@ -1345,3 +1347,9 @@ def _unsupported(diagnostic: str) -> AxisProviderCapability:
         provider_status="unsupported",
         diagnostics=(diagnostic,),
     )
+
+
+def _tick_label_visibility_ready(dvz: Any) -> bool:
+    from .guides import tick_label_visibility_ready  # Deferred: guides imports this module.
+
+    return tick_label_visibility_ready(dvz)

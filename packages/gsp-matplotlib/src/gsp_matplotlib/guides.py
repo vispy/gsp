@@ -64,6 +64,10 @@ def _render_x_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
     label_kwargs = _axis_label_kwargs(axes, guide.style)
     axes.set_xlabel(guide.label_text or "", **label_kwargs)
     _apply_tick_style(axes, "x", guide.style)
+    # GSP-SCENE-020: hidden tick labels/marks keep the axis, spine and label.
+    axes.tick_params(
+        axis="x", bottom=guide.tick_marks_visible, labelbottom=guide.tick_labels_visible
+    )
     if guide.visible:
         ticks = resolve_ticks(guide.tick_spec, view.x_range)
         axes.set_xticks(ticks.values)
@@ -85,6 +89,7 @@ def _render_y_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
     label_kwargs = _axis_label_kwargs(axes, guide.style)
     axes.set_ylabel(guide.label_text or "", **label_kwargs)
     _apply_tick_style(axes, "y", guide.style)
+    axes.tick_params(axis="y", left=guide.tick_marks_visible, labelleft=guide.tick_labels_visible)
     if guide.visible:
         ticks = resolve_ticks(guide.tick_spec, view.y_range)
         axes.set_yticks(ticks.values)

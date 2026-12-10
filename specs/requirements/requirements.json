@@ -855,6 +855,34 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-020",
+      "notes": "Matplotlib label_outer/sharex inner tick labels and tick_params tick-mark visibility. Matplotlib realizes it with tick_params; Datoviz needs DvzAxisStyle.show_tick_labels (local feature wheel) and refuses hidden labels without it.",
+      "source": "docs/specification/scene.md",
+      "statement": "AxisGuide tick marks and tick labels can be hidden independently; hidden tick labels take no reserve; adapters realize it or fail explicitly.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_view_links_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_view_links.py",
+        "packages/gsp-datoviz/tests/test_datoviz_view_links.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-021",
+      "notes": "Matplotlib shared x/y axes. Matplotlib realizes links with limit callbacks (tickers not shared); Datoviz propagates linked ranges in its GSP live navigation; consumed layouts refuse links.",
+      "source": "docs/specification/scene.md",
+      "statement": "View2DLink keeps one range dimension equal across linked View2Ds through navigation without touching their guides; adapters realize it or fail explicitly.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_view_links_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_view_links.py",
+        "packages/gsp-datoviz/tests/test_datoviz_view_links.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",

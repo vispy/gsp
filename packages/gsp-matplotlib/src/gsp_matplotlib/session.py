@@ -247,6 +247,7 @@ class MatplotlibSession:
                     view=view2d,
                     axes=axes,
                 )
+            _link_view2d_axes(result, scene)
             for view3d in scene.views3d:
                 axes = result.axes_for_panel(view3d.panel_id)
                 bindings3d[axes] = _MatplotlibLiveView3DBinding(
@@ -750,3 +751,36 @@ class MatplotlibSession:
 
     def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
         self.close()
+
+
+def _link_view2d_axes(result: Any, scene: Scene) -> None:
+    """Keep GSP-SCENE-021 linked ranges equal through Matplotlib limit callbacks.
+
+    Tickers are not shared (unlike ``Axes.sharex``), so each axes keeps its own
+    explicit ticks and tick-label visibility; only the linked range propagates.
+    """
+    views = {view.id: view for view in scene.views2d}
+    for link in scene.view2d_links:
+        group = [result.axes_for_panel(views[view_id].panel_id) for view_id in link.view_ids]
+        name = "xlim_changed" if link.range_field == "x_range" else "ylim_changed"
+        busy = [False]
+
+        def propagate(
+            changed: Any, group: list[Any] = group, busy: list[bool] = busy, name: str = name
+        ) -> None:
+            if busy[0]:
+                return
+            busy[0] = True
+            try:
+                for axes in group:
+                    if axes is changed:
+                        continue
+                    if name == "xlim_changed":
+                        axes.set_xlim(changed.get_xlim())
+                    else:
+                        axes.set_ylim(changed.get_ylim())
+            finally:
+                busy[0] = False
+
+        for axes in group:
+            axes.callbacks.connect(name, propagate)

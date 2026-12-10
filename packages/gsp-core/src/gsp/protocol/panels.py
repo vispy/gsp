@@ -6,6 +6,7 @@ import math
 from dataclasses import dataclass, replace
 from enum import Enum
 
+from .guides import AxisDimension
 from .ids import validate_id
 from .layout import LogicalPixelRect, ResolvedLayoutSnapshot
 from .transforms import TransformDiagnosticCode, ViewKind, validate_view2d_limits
@@ -116,6 +117,53 @@ class View2D:
     def ylim(self) -> tuple[float, float]:
         """S027 alias for the y data limits."""
         return self.y_range
+
+
+@dataclass(frozen=True, slots=True)
+class View2DLink:
+    """GSP-SCENE-021: View2Ds that always show the same range in one dimension.
+
+    ``view_ids`` names at least two distinct View2Ds. Navigation that changes the
+    linked range of one view applies the same range to every other linked view;
+    the other dimension of each view is unchanged.
+    """
+
+    id: str
+    view_ids: tuple[str, ...]
+    dimension: AxisDimension
+
+    def __post_init__(self) -> None:
+        validate_id(self.id)
+        object.__setattr__(self, "view_ids", tuple(self.view_ids))
+        for view_id in self.view_ids:
+            validate_id(view_id)
+        if len(self.view_ids) < 2 or len(set(self.view_ids)) != len(self.view_ids):
+            raise ValueError("View2DLink requires at least two distinct view ids")
+        if not isinstance(self.dimension, AxisDimension):
+            object.__setattr__(self, "dimension", AxisDimension(self.dimension))
+
+    @property
+    def range_field(self) -> str:
+        """The View2D range field this link shares."""
+        return "x_range" if self.dimension is AxisDimension.X else "y_range"
+
+
+def linked_view2d_updates(
+    links: tuple[View2DLink, ...], views: dict[str, View2D], source: View2D
+) -> tuple[View2D, ...]:
+    """Views that must change so every link containing ``source`` shares its range."""
+    updated: dict[str, View2D] = {}
+    for link in links:
+        if source.id not in link.view_ids:
+            continue
+        value = getattr(source, link.range_field)
+        for view_id in link.view_ids:
+            if view_id == source.id:
+                continue
+            current = updated.get(view_id, views[view_id])
+            if getattr(current, link.range_field) != value:
+                updated[view_id] = replace(current, **{link.range_field: value})
+    return tuple(updated.values())
 
 
 def fixed_aspect_box_ratio(view: View2D) -> float:

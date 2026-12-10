@@ -571,6 +571,8 @@ def _validate_consumed_layout_inputs(
         )
     if any(guide.view_id != snapshot.only_panel().view_id for guide in axis_guides):
         raise ValueError("supplied AxisGuide view_id must match the consumed layout view_id")
+    if any(not g.tick_marks_visible or not g.tick_labels_visible for g in axis_guides):
+        raise ValueError("consumed Matplotlib layout does not support hidden tick marks or labels")
     title_guides = tuple(guide for guide in panel_text_guides if guide.role.value == "title")
     if len(title_guides) != len(panel_text_guides) or len(title_guides) > 1:
         raise ValueError("consumed Matplotlib layout supports at most one title PanelTextGuide")

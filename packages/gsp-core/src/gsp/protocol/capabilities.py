@@ -218,6 +218,8 @@ class AxisProviderCapability:
     supports_text_query: bool = False
     supports_visible_domain_readback: bool = False
     diagnostics: tuple[str, ...] = ()
+    # GSP-SCENE-020: AxisGuide.tick_marks_visible / tick_labels_visible realized.
+    supports_tick_visibility: bool = False
 
     def __post_init__(self) -> None:
         if not self.provider_id:
@@ -270,12 +272,17 @@ class LayoutCapability:
     # GSP-SCENE-019 fixed-aspect View2D realization: native (live through resize and
     # navigation), adapted (resolved at render; see adapter diagnostics) or unsupported.
     view2d_fixed_aspect: GuideRealizationStatus = "unsupported"
+    # GSP-SCENE-021 View2D range links: native (navigation keeps linked ranges equal)
+    # or unsupported.
+    view2d_links: GuideRealizationStatus = "unsupported"
 
     def __post_init__(self) -> None:
         if self.view2d_fixed_aspect not in ("native", "resolved", "adapted", "unsupported"):
             raise ValueError(
                 "view2d_fixed_aspect must be native, resolved, adapted, or unsupported"
             )
+        if self.view2d_links not in ("native", "unsupported"):
+            raise ValueError("view2d_links must be native or unsupported")
         if self.resolved_layout_produce not in ("none", "partial", "full"):
             raise ValueError("resolved_layout_produce must be none, partial, or full")
         if self.resolved_layout_consume not in ("none", "partial", "full"):

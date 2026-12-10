@@ -35,7 +35,21 @@ from .native_api import (
 )
 
 
-def _configure_axis_review_style(dvz: Any, axis: Any, *, show_spine: bool = True) -> None:
+def tick_label_visibility_ready(dvz: Any) -> bool:
+    """Whether the native axis style can hide tick labels (GSP-SCENE-020)."""
+    style_type = getattr(dvz, "DvzAxisStyle", None) if dvz is not None else None
+    fields = getattr(style_type, "_fields_", ())
+    return any(field[0] == "show_tick_labels" for field in fields)
+
+
+def _configure_axis_review_style(
+    dvz: Any,
+    axis: Any,
+    *,
+    show_spine: bool = True,
+    show_tick_marks: bool = True,
+    show_tick_labels: bool = True,
+) -> None:
     style_factory = getattr(dvz, "dvz_axis_style", None)
     style_setter = getattr(dvz, "dvz_axis_set_style", None)
     if style_factory is None or style_setter is None:
@@ -74,9 +88,17 @@ def _configure_axis_review_style(dvz: Any, axis: Any, *, show_spine: bool = True
     elif not show_spine:
         raise DatovizV04Unsupported("Datoviz axis style cannot hide the spine")
     if hasattr(style, "show_major_ticks"):
-        style.show_major_ticks = True
+        style.show_major_ticks = show_tick_marks
+    elif not show_tick_marks:
+        raise DatovizV04Unsupported("Datoviz axis style cannot hide tick marks")
     if hasattr(style, "show_minor_ticks"):
-        style.show_minor_ticks = True
+        style.show_minor_ticks = show_tick_marks
+    if tick_label_visibility_ready(dvz):
+        style.show_tick_labels = show_tick_labels
+    elif not show_tick_labels:
+        raise DatovizV04Unsupported(
+            "Datoviz axis style cannot hide tick labels (needs DvzAxisStyle.show_tick_labels)"
+        )
     _assign_style_color(style, "spine_color", (32, 32, 32, 255))
     _assign_style_color(style, "major_tick_color", (32, 32, 32, 255))
     _assign_style_color(style, "minor_tick_color", (90, 90, 90, 220))

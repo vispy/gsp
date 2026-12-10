@@ -121,12 +121,19 @@ class AxisGuide:
     tick_spec: TickSpec = field(default_factory=TickSpec)
     query_policy: GuideQueryPolicy = GuideQueryPolicy.NON_QUERYABLE
     style: AxisGuideStyle = field(default_factory=AxisGuideStyle)
+    # GSP-SCENE-020: tick marks and tick labels can be hidden independently while the
+    # axis, spine, axis label and grid stay; hidden tick labels reserve no space.
+    tick_marks_visible: bool = True
+    tick_labels_visible: bool = True
 
     def __post_init__(self) -> None:
         validate_id(self.id)
         validate_id(self.view_id)
         if not isinstance(self.style, AxisGuideStyle):
             raise TypeError("AxisGuide style must be an AxisGuideStyle")
+        for name in ("tick_marks_visible", "tick_labels_visible"):
+            if not isinstance(getattr(self, name), bool):
+                raise TypeError(f"AxisGuide {name} must be a bool")
         if self.dimension == AxisDimension.X and self.side != AxisSide.BOTTOM:
             raise ValueError("the first axis guide slice supports x guides on the bottom side only")
         if self.dimension == AxisDimension.Y and self.side != AxisSide.LEFT:

@@ -192,10 +192,12 @@ from .panels import (
     ClipScope,
     Panel,
     View2D,
+    View2DLink,
     VisualAttachment,
     fixed_aspect_box_ratio,
     fixed_aspect_plot_rect,
     fixed_aspect_view_limits,
+    linked_view2d_updates,
     resolved_attachment_clip_rect,
 )
 from .view3d import (
@@ -656,6 +658,7 @@ __all__ = [
     "TransformQueryPayload",
     "TransformRef",
     "View2D",
+    "View2DLink",
     "View3D",
     "View3DDiagnosticCode",
     "View3DProjectionSnapshot",
@@ -700,6 +703,7 @@ __all__ = [
     "fixed_aspect_box_ratio",
     "fixed_aspect_plot_rect",
     "fixed_aspect_view_limits",
+    "linked_view2d_updates",
     "resolved_attachment_clip_rect",
     "resolved_plot_aspect_ratio",
     "mesh_pick_barycentric_2d",
