@@ -1044,31 +1044,43 @@ def _set_path_subpaths(dvz: Any, visual: Any, count: int, subpaths: npt.NDArray[
 
 
 PATH_DASH_SETTER = "dvz_path_set_dash"
-"""Native GPU path dash entry point (GSP-VIS-022, engine contract.json)."""
+"""Native GPU path dash entry point (GSP-VIS-022, engine contract.json revision 1)."""
+STROKE_DASH_TYPE = "DvzStrokeDash"
+"""Native dash record: ``count``, ``pattern_px[16]``, ``offset_px`` and dash-end ``cap``."""
 
 
 def path_dash_ready(dvz: Any) -> bool:
     """Whether Datoviz dashes paths on the GPU (GSP-VIS-022); inspects symbols only."""
-    return dvz is not None and callable(getattr(dvz, PATH_DASH_SETTER, None))
+    return (
+        dvz is not None
+        and callable(getattr(dvz, PATH_DASH_SETTER, None))
+        and getattr(dvz, STROKE_DASH_TYPE, None) is not None
+    )
 
 
-def path_dash_arguments(
-    dash: StrokeDash | None, scale: float
-) -> tuple[int, npt.NDArray[np.float32], float]:
-    """Native ``(count, pattern, offset)`` for a dash in canvas pixels times ``scale``.
+def fill_stroke_dash(native: Any, dash: StrokeDash | None, scale: float, cap: int) -> Any:
+    """Fill a native ``DvzStrokeDash`` with a dash in canvas pixels times ``scale``.
 
     ``scale`` is the adapter's canvas-pixel scale, the same factor applied to stroke
-    widths. ``None`` maps to the solid ``(0, [], 0)`` request.
+    widths. ``None`` is the solid record (count 0). Every dash end gets ``cap``, the
+    GSP one-cap model (``PathVisual.cap``; butt for guides).
     """
     if dash is None:
-        return 0, np.zeros(0, dtype=np.float32), 0.0
+        native.count = 0
+        return native
     if len(dash.pattern) > STROKE_DASH_MAX_ENTRIES:  # Normalized records never exceed it.
         raise DatovizV04Unsupported("Datoviz path dash pattern is too long")
-    pattern = np.ascontiguousarray(np.asarray(dash.pattern, dtype=np.float64) * scale)
-    return len(dash.pattern), pattern.astype(np.float32), float(dash.offset * scale)
+    pattern = (np.asarray(dash.pattern, dtype=np.float64) * scale).astype(np.float32)
+    native.count = len(pattern)
+    native.pattern_px[: len(pattern)] = [float(value) for value in pattern]
+    native.offset_px = float(dash.offset * scale)
+    native.cap = int(cap)
+    return native
 
 
-def _set_path_dash(dvz: Any, visual: Any, dash: StrokeDash | None, scale: float) -> None:
+def _set_path_dash(
+    dvz: Any, visual: Any, dash: StrokeDash | None, scale: float, cap: StrokeCap
+) -> None:
     """Configure GPU dashing for one native path; refuse rather than draw solid."""
     if not path_dash_ready(dvz):
         if dash is None:
@@ -1079,13 +1091,10 @@ def _set_path_dash(dvz: Any, visual: Any, dash: StrokeDash | None, scale: float)
         )
     if dash is None:
         return  # Native paths are solid until a dash is set.
-    count, pattern, offset = path_dash_arguments(dash, scale)
-    setter = getattr(dvz, PATH_DASH_SETTER)
-    try:
-        result = setter(visual, count, pattern, offset)
-    except (ctypes.ArgumentError, TypeError):
-        pointer = pattern.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
-        result = setter(visual, count, pointer, offset)
+    factory = getattr(dvz, "dvz_stroke_dash", None)
+    native = factory() if callable(factory) else getattr(dvz, STROKE_DASH_TYPE)()
+    fill_stroke_dash(native, dash, scale, _stroke_cap_value(dvz, cap))
+    result = getattr(dvz, PATH_DASH_SETTER)(visual, _ctypes_pointer_arg(native))
     _require_datoviz_success(result, "Datoviz path dash configuration failed")
 
 

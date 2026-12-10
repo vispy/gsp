@@ -21,6 +21,7 @@ from gsp.protocol import (
     AxisGuideStyle,
     LegendHandle,
     LegendHandleKind,
+    StrokeCap,
     StrokeDash,
 )
 from gsp_datoviz import guides as dvz_guides
@@ -29,7 +30,7 @@ from gsp_datoviz.native_api import (
     PATH_DASH_SETTER,
     DatovizV04Unsupported,
     _set_path_dash,
-    path_dash_arguments,
+    fill_stroke_dash,
     path_dash_ready,
 )
 from gsp_datoviz.path_lines import style_reason
@@ -40,16 +41,35 @@ native = pytest.mark.skipif(
 )
 
 
+class _StrokeDash(ctypes.Structure):
+    """The engine's DvzStrokeDash layout (contract.json revision 1)."""
+
+    _fields_ = [
+        ("count", ctypes.c_uint32),
+        ("pattern_px", ctypes.c_float * 16),
+        ("offset_px", ctypes.c_float),
+        ("cap", ctypes.c_int32),
+    ]
+
+
 class _Recorder:
     """Facade exposing only the native dash entry point; records every call."""
 
+    DvzStrokeDash = _StrokeDash
+    DVZ_SEGMENT_CAP_BUTT, DVZ_SEGMENT_CAP_ROUND, DVZ_SEGMENT_CAP_SQUARE = 1, 2, 5
+
     def __init__(self, result: int = 0) -> None:
-        self.calls: list[tuple[object, int, list[float], float]] = []
+        self.calls: list[tuple[object, int, list[float], float, int]] = []
         self.result = result
 
-    def dvz_path_set_dash(self, visual, count, pattern, offset):  # noqa: ANN001
-        self.calls.append((visual, count, [float(v) for v in pattern[:count]], offset))
+    def dvz_path_set_dash(self, visual, dash):  # noqa: ANN001
+        record = dash._obj  # ctypes.byref target: the struct passed by pointer.
+        pattern = [float(v) for v in record.pattern_px[: record.count]]
+        self.calls.append((visual, record.count, pattern, record.offset_px, record.cap))
         return self.result
+
+
+BUTT = StrokeCap.BUTT
 
 
 class _Old:
@@ -74,35 +94,35 @@ def test_metadata_probe_needs_no_graphics_resources() -> None:
 
 def test_old_engines_refuse_dashes_instead_of_drawing_solid() -> None:
     with pytest.raises(DatovizV04Unsupported, match="GSP-VIS-022"):
-        _set_path_dash(_Old(), object(), StrokeDash((4.0, 2.0)), 1.0)
-    _set_path_dash(_Old(), object(), None, 1.0)  # Solid needs nothing native.
+        _set_path_dash(_Old(), object(), StrokeDash((4.0, 2.0)), 1.0, BUTT)
+    _set_path_dash(_Old(), object(), None, 1.0, BUTT)  # Solid needs nothing native.
 
 
 def test_solid_paths_make_no_native_dash_call() -> None:
     recorder = _Recorder()
-    _set_path_dash(recorder, object(), None, 2.0)
+    _set_path_dash(recorder, object(), None, 2.0, BUTT)
     assert recorder.calls == []
 
 
 def test_dash_lengths_scale_with_the_canvas_like_widths() -> None:
     recorder, visual = _Recorder(), object()
-    _set_path_dash(recorder, visual, StrokeDash((6.0, 2.0, 1.0), -1.0), 1.5)
-    ((target, count, pattern, offset),) = recorder.calls
-    assert target is visual and count == 6
+    _set_path_dash(recorder, visual, StrokeDash((6.0, 2.0, 1.0), -1.0), 1.5, StrokeCap.ROUND)
+    ((target, count, pattern, offset, cap),) = recorder.calls
+    assert target is visual and count == 6 and cap == recorder.DVZ_SEGMENT_CAP_ROUND
     assert pattern == pytest.approx([9.0, 3.0, 1.5, 9.0, 3.0, 1.5])
     assert offset == pytest.approx(25.5)  # (-1 mod 18) * 1.5.
 
 
 def test_native_failures_are_errors() -> None:
     with pytest.raises(Exception, match="dash"):
-        _set_path_dash(_Recorder(result=-1), object(), StrokeDash((1.0, 1.0)), 1.0)
+        _set_path_dash(_Recorder(result=-1), object(), StrokeDash((1.0, 1.0)), 1.0, BUTT)
 
 
-def test_arguments_are_float32_and_never_tessellated() -> None:
-    count, pattern, offset = path_dash_arguments(StrokeDash((1.0,) * 16, 3.0), 2.0)
-    assert count == 16 and pattern.dtype == np.float32 and pattern.shape == (16,)
-    assert offset == 6.0
-    assert path_dash_arguments(None, 2.0)[0] == 0
+def test_native_records_hold_the_pattern_never_tessellated_dashes() -> None:
+    record = fill_stroke_dash(_StrokeDash(), StrokeDash((1.0,) * 16, 3.0), 2.0, 5)
+    assert record.count == 16 and list(record.pattern_px) == [2.0] * 16
+    assert record.offset_px == 6.0 and record.cap == 5
+    assert fill_stroke_dash(record, None, 2.0, 5).count == 0
 
 
 def test_dashed_paths_never_use_line_modes() -> None:
@@ -111,25 +131,18 @@ def test_dashed_paths_never_use_line_modes() -> None:
     assert style_reason(horizontal_dash_scene(None).visuals[0]) is None
 
 
-class _DashField(ctypes.Structure):
-    _fields_ = [
-        ("count", ctypes.c_uint32),
-        ("pattern", ctypes.c_float * 16),
-        ("offset", ctypes.c_float),
-    ]
-
-
 class _Style(ctypes.Structure):
     _fields_ = [
-        ("grid_dash", _DashField),
-        ("spine_dash", _DashField),
-        ("major_tick_dash", _DashField),
-        ("minor_tick_dash", _DashField),
+        ("grid_dash", _StrokeDash),
+        ("spine_dash", _StrokeDash),
+        ("major_tick_dash", _StrokeDash),
+        ("minor_tick_dash", _StrokeDash),
     ]
 
 
 class _AxisFacade:
     DvzAxisStyle = _Style
+    DVZ_SEGMENT_CAP_BUTT = 1
 
 
 def test_guide_dashes_fill_the_native_style_fields() -> None:
@@ -140,11 +153,13 @@ def test_guide_dashes_fill_the_native_style_fields() -> None:
         tick_dash=StrokeDash((1.0, 1.0)),
     )
     dvz_guides._assign_axis_dashes(_AxisFacade(), style, guide_style)
-    assert (style.grid_dash.count, list(style.grid_dash.pattern[:2])) == (2, [4.0, 2.0])
-    assert style.grid_dash.offset == 1.0
-    assert (style.spine_dash.count, list(style.spine_dash.pattern[:2])) == (2, [3.0, 3.0])
+    assert (style.grid_dash.count, list(style.grid_dash.pattern_px[:2])) == (2, [4.0, 2.0])
+    assert style.grid_dash.offset_px == 1.0
+    assert (style.spine_dash.count, list(style.spine_dash.pattern_px[:2])) == (2, [3.0, 3.0])
     for tick in (style.major_tick_dash, style.minor_tick_dash):
-        assert (tick.count, list(tick.pattern[:2])) == (2, [1.0, 1.0])
+        assert (tick.count, list(tick.pattern_px[:2])) == (2, [1.0, 1.0])
+    fields = (style.grid_dash, style.spine_dash, style.major_tick_dash, style.minor_tick_dash)
+    assert {field.cap for field in fields} == {1}  # GSP-SCENE-028: butt guide dash ends.
 
 
 def test_solid_guides_leave_native_styles_untouched() -> None:
@@ -194,8 +209,8 @@ def test_legend_line_handles_use_the_same_native_dash(monkeypatch: pytest.Monkey
     monkeypatch.setattr(legends, "_set_blended", lambda *args: None)
     handle = LegendHandle(LegendHandleKind.LINE, (0, 0, 0, 1), 2.0, dash=StrokeDash((3, 1), 1))
     legends._add_handle(_Renderer(), 0, handle, (10.0, 10.0, 40.0, 10.0), 2.0)
-    ((_dvz, visual, dash, scale),) = calls
-    assert visual == "visual" and scale == 1.0
+    ((_dvz, visual, dash, scale, cap),) = calls
+    assert visual == "visual" and scale == 1.0 and cap is handle.cap
     assert dash == StrokeDash((6.0, 2.0), 2.0)  # Canvas-scaled like the handle width.
 
 

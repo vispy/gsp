@@ -11,6 +11,7 @@ from gsp.protocol import (
     ColorbarOrientation,
     ColorbarPlacement,
     ColorMapId,
+    StrokeCap,
 )
 
 from ._state import (
@@ -33,7 +34,8 @@ from .native_api import (
     _ctypes_pointer_arg,
     _enum_value,
     _require_datoviz_success,
-    path_dash_arguments,
+    _stroke_cap_value,
+    fill_stroke_dash,
 )
 
 # GSP-SCENE-028 semantic dash fields and the native DvzAxisStyle fields they set
@@ -57,6 +59,7 @@ def _assign_axis_dashes(dvz: Any, style: Any, guide_style: AxisGuideStyle | None
     """Set native guide dashes (logical px, unscaled like guide widths) or refuse."""
     if guide_style is None:
         return
+    butt = _stroke_cap_value(dvz, StrokeCap.BUTT)
     for semantic, native_fields in AXIS_DASH_FIELDS.items():
         dash = getattr(guide_style, semantic)
         if dash is None:
@@ -66,12 +69,9 @@ def _assign_axis_dashes(dvz: Any, style: Any, guide_style: AxisGuideStyle | None
                 f"Datoviz axis style cannot dash guides (GSP-SCENE-028 {semantic} needs "
                 f"DvzAxisStyle.{'/'.join(native_fields)})"
             )
-        count, pattern, offset = path_dash_arguments(dash, 1.0)
         for name in native_fields:
-            native = getattr(style, name)
-            native.count = count
-            native.pattern[:count] = [float(value) for value in pattern]
-            native.offset = offset
+            # GSP-SCENE-028 guide dashes have butt ends.
+            fill_stroke_dash(getattr(style, name), dash, 1.0, butt)
 
 
 def tick_label_visibility_ready(dvz: Any) -> bool:

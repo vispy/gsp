@@ -113,9 +113,11 @@ def test_guides_take_unscaled_grid_and_spine_dashes() -> None:
                 offset, pattern = line._dash_pattern  # noqa: SLF001 - resolved pattern
                 assert offset == pytest.approx(1.0 * pt)
                 assert pattern == pytest.approx([4.0 * pt, 2.0 * pt])
+                assert line.get_dash_capstyle() == "butt"
         for side in ("bottom", "left"):
             offset, pattern = axes.spines[side]._dash_pattern  # noqa: SLF001
             assert offset == 0 and pattern == pytest.approx([8.0 * pt, 4.0 * pt])
+            assert axes.spines[side].get_capstyle() == "butt"
         (patch,) = [p for p in axes.patches if p.get_gid() == "visual:sine"]
         assert patch._dash_pattern[1] == pytest.approx([6.0 * pt, 3.0 * pt])  # noqa: SLF001
         plt.close(result.figure)

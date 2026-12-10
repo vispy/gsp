@@ -722,7 +722,7 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
         "Datoviz path subpath configuration failed",
     )
     # GSP-VIS-022: lengths scale with the canvas exactly like stroke widths.
-    _set_path_dash(self.dvz, dvz_visual, visual.dash, self._canvas_px_scale())
+    _set_path_dash(self.dvz, dvz_visual, visual.dash, self._canvas_px_scale(), visual.cap)
     _set_alpha_mode_if_translucent(self.dvz, dvz_visual, colors)
     _set_query_capabilities(self.dvz, dvz_visual, DVZ_QUERY_CAPABILITY_ITEM)
     _set_visual_data(self.dvz, dvz_visual, "position", positions)

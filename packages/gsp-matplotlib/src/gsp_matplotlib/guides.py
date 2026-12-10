@@ -172,6 +172,7 @@ def _grid_kwargs(axes: matplotlib.axes.Axes, style: AxisGuideStyle) -> dict[str,
         kwargs["linewidth"] = _px_to_points(axes, style.grid_width_px)
     if style.grid_dash is not None:
         kwargs["linestyle"] = matplotlib_dashes(axes, style.grid_dash)
+        kwargs["dash_capstyle"] = "butt"  # GSP-SCENE-028 guide dashes have butt ends.
     return kwargs
 
 
@@ -187,8 +188,10 @@ def _render_grid(axes: matplotlib.axes.Axes, axis: Literal["x", "y"], guide: Axi
 def _dash_spine(axes: matplotlib.axes.Axes, side: str, dash: StrokeDash | None) -> None:
     if dash is None:
         return
+    spine = axes.spines[side]
     with unscaled_dashes():
-        axes.spines[side].set_linestyle(matplotlib_dashes(axes, dash))
+        spine.set_linestyle(matplotlib_dashes(axes, dash))
+    spine.set_capstyle("butt")  # Matplotlib spines project; guide dashes are butt.
 
 
 def _px_to_points(axes: matplotlib.axes.Axes, logical_px: float) -> float:

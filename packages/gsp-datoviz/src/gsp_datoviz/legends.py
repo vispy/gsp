@@ -450,7 +450,7 @@ def _add_path(
     _require_datoviz_success(
         _set_path_subpaths(dvz, visual, len(paths), lengths), "legend path subpaths"
     )
-    _set_path_dash(dvz, visual, dash, 1.0)  # Already in canvas pixels.
+    _set_path_dash(dvz, visual, dash, 1.0, StrokeCap(cap))  # Already in canvas pixels.
     colors = _rgba8(rgba, len(positions))
     _set_blended(dvz, visual)
     _set_visual_data(dvz, visual, "position", _positions3(positions))
