@@ -37,6 +37,9 @@ class ImageInterpolation(str, Enum):
 
     NEAREST = "nearest"
     LINEAR = "linear"
+    # GSP-VIS-021: Agg-style Hanning resampling of the RGBA image (Matplotlib 'hanning'
+    # at the rgba stage); advertised as imagevisual.interpolation.hanning.v1.
+    HANNING = "hanning"
 
 
 class ImageOrigin(str, Enum):
@@ -242,6 +245,7 @@ PRIMITIVE_VISUAL_TRIANGLE_STRIP_CAPABILITY = "primitivevisual.triangle_strip"
 TEXT_VISUAL_BILLBOARD3D_CAPABILITY = "textvisual.billboard3d.v1"
 TEXT_VISUAL_BILLBOARD3D_DEPTH_OCCLUSION_CAPABILITY = "textvisual.billboard3d.depth_occlusion.v1"
 TEXT_VISUAL_PIXEL_OFFSET_CAPABILITY = "textvisual.pixel_offset.v1"
+IMAGE_VISUAL_HANNING_CAPABILITY = "imagevisual.interpolation.hanning.v1"
 PRIMITIVE_VISUAL_TOPOLOGY_CAPABILITIES: Mapping[PrimitiveTopology, str] = {
     PrimitiveTopology.POINT_LIST: PRIMITIVE_VISUAL_POINT_LIST_CAPABILITY,
     PrimitiveTopology.LINE_LIST: PRIMITIVE_VISUAL_LINE_LIST_CAPABILITY,

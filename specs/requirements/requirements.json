@@ -1292,6 +1292,20 @@
       ]
     },
     {
+      "destination": "docs/specification/visuals.md",
+      "domain": "vis",
+      "id": "GSP-VIS-021",
+      "notes": "Matplotlib: imshow interpolation='hanning', interpolation_stage='rgba'. Datoviz: DVZ_IMAGE_SAMPLING_HANNING (local feature wheel v7), measured within 2/255 of Agg for 2.3x upsampling, 2.5x downsampling and non-square scales.",
+      "source": "docs/specification/visuals.md",
+      "statement": "ImageVisual Hanning interpolation resamples the colour-mapped RGBA image with Agg's Hanning kernel scaled to the display footprint; adapters realize it or fail explicitly.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_image_hanning_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_image_hanning.py",
+        "packages/gsp-datoviz/tests/test_datoviz_image_hanning.py"
+      ]
+    },
+    {
       "destination": "docs/specification/transports-extensions.md",
       "domain": "xport",
       "id": "GSP-XPORT-001",

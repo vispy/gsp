@@ -1914,7 +1914,11 @@ def render_image_visual(
     color_scales: Mapping[str, ColorScale] | None = None,
 ) -> matplotlib.image.AxesImage:
     """Render a protocol image visual into a Matplotlib axes."""
-    interpolation = "nearest" if visual.interpolation == ImageInterpolation.NEAREST else "bilinear"
+    interpolation = {
+        ImageInterpolation.NEAREST: "nearest",
+        ImageInterpolation.LINEAR: "bilinear",
+        ImageInterpolation.HANNING: "hanning",
+    }[visual.interpolation]
     image_data = visual.image
     cmap = None
     if visual.color_scale_id is not None:
@@ -1930,6 +1934,8 @@ def render_image_visual(
         interpolation=interpolation,
         origin=visual.origin.value,
         cmap=cmap,
+        # GSP-VIS-021 resamples the colour-mapped RGBA image.
+        **({"interpolation_stage": "rgba"} if interpolation == "hanning" else {}),
     )
     if visual.clim is not None and visual.color_scale_id is None:
         image.set_clim(*visual.clim)

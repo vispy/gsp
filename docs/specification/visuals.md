@@ -143,10 +143,12 @@ The default `legacy` shading preserves existing v1 backend appearance and does n
 | `image` | contiguous array | required; `(H,W,4)` RGBA or `(H,W)` scalar
 | `extent` | four finite values | required for DATA placement; panel-NDC default may be full panel
 | `origin` | `upper` or `lower` | required; no backend default
-| `interpolation` | `nearest` or `linear` | default `nearest`
+| `interpolation` | `nearest`, `linear` or `hanning` | default `nearest`
 | `color_encoding` | scalar encoding | required for non-RGBA scalar mapping beyond the fixed gray shorthand |
 
 `GSP-VIS-009`: image row orientation is defined before view transforms. Interpolation describes sampling, not color normalization. Scalar normalization uses the color-scale contract; NaN/under/ over behavior must be explicit when supported.
+
+`GSP-VIS-021`: `ImageInterpolation.HANNING` resamples the colour-mapped RGBA image (after scalar colour mapping) with a separable Hanning kernel w(d) = 0.5 + 0.5·cos(π·d/r) at texel centres, clamped edges and premultiplied-alpha averaging. The radius r per image axis is max(1, source texels per display pixel), so upsampling is cosine interpolation between the two nearest texels and downsampling averages the display-pixel footprint. This is Agg's `image_filter_hanning` as Matplotlib draws `interpolation="hanning"` at the `rgba` stage. Adapters advertise `imagevisual.interpolation.hanning.v1` and refuse it otherwise.
 
 ## Text
 

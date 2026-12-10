@@ -47,6 +47,7 @@ from gsp.protocol import (
     SPHERE_VISUAL_SHADING_LAMBERT_CAPABILITY,
     TEXT_VISUAL_BILLBOARD3D_CAPABILITY,
     TEXT_VISUAL_PIXEL_OFFSET_CAPABILITY,
+    IMAGE_VISUAL_HANNING_CAPABILITY,
     VECTOR_VISUAL_POSITIONS3D_DATA_VIEW3D_CAPABILITY,
     VECTOR_VISUAL_STRAIGHT_CAPABILITY,
     VECTOR_VISUAL_TRIANGLE_HEAD_CAPABILITY,
@@ -629,6 +630,10 @@ def gsp_capability_snapshot_from_datoviz(
         )
     if text_ready:
         general_visual_capabilities.append(TEXT_VISUAL_PIXEL_OFFSET_CAPABILITY)
+    from .native_api import image_hanning_ready  # Deferred like the guide probes.
+
+    if image_hanning_ready(dvz):
+        general_visual_capabilities.append(IMAGE_VISUAL_HANNING_CAPABILITY)
     if primitive_ready:
         general_visual_capabilities.extend(
             (

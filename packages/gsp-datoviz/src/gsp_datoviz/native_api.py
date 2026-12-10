@@ -865,6 +865,15 @@ def _enum_value(dvz: Any, enum_type_name: str, name: str, fallback: int) -> int:
     return fallback
 
 
+def image_hanning_ready(dvz: Any) -> bool:
+    """Whether Datoviz resamples images with Agg's Hanning filter (GSP-VIS-021)."""
+    return (
+        dvz is not None
+        and getattr(dvz, "DVZ_IMAGE_SAMPLING_HANNING", None) is not None
+        and hasattr(dvz, "dvz_image_set_sampling")
+    )
+
+
 def _image_sampling_value(dvz: Any, interpolation: ImageInterpolation) -> int:
     if interpolation == ImageInterpolation.NEAREST:
         name = "DVZ_IMAGE_SAMPLING_NEAREST"
@@ -872,6 +881,12 @@ def _image_sampling_value(dvz: Any, interpolation: ImageInterpolation) -> int:
     elif interpolation == ImageInterpolation.LINEAR:
         name = "DVZ_IMAGE_SAMPLING_LINEAR"
         fallback = DVZ_IMAGE_SAMPLING_LINEAR
+    elif interpolation == ImageInterpolation.HANNING:
+        if not image_hanning_ready(dvz):
+            raise DatovizV04Unsupported(
+                "Datoviz image Hanning sampling needs DVZ_IMAGE_SAMPLING_HANNING"
+            )
+        return int(dvz.DVZ_IMAGE_SAMPLING_HANNING)
     else:
         raise DatovizV04Unsupported(f"unsupported Datoviz image interpolation: {interpolation}")
 
@@ -887,6 +902,8 @@ def _image_sampling_value(dvz: Any, interpolation: ImageInterpolation) -> int:
 def _set_image_sampling(dvz: Any, visual: Any, interpolation: ImageInterpolation) -> None:
     setter = getattr(dvz, "dvz_image_set_sampling", None)
     if setter is None:
+        if interpolation == ImageInterpolation.HANNING:
+            raise DatovizV04Unsupported("Datoviz image Hanning sampling is unavailable")
         return
     _require_datoviz_success(
         setter(visual, _image_sampling_value(dvz, interpolation)),
