@@ -95,6 +95,11 @@ from .extensions import (
     tiled_image_extension_manifest,
     validate_extension_manifest,
 )
+from .dashes import (
+    PATH_VISUAL_DASH_CAPABILITY,
+    STROKE_DASH_MAX_ENTRIES,
+    StrokeDash,
+)
 from .guides import (
     AxisDimension,
     AxisGuide,
@@ -654,6 +659,9 @@ __all__ = [
     "TickSpec",
     "TickSpecKind",
     "StrokeCap",
+    "StrokeDash",
+    "STROKE_DASH_MAX_ENTRIES",
+    "PATH_VISUAL_DASH_CAPABILITY",
     "StrokeJoin",
     "TiledImageQueryPayload",
     "TiledImageSource",

@@ -105,6 +105,7 @@ from .native_api import (
     _set_filled_point_style,
     _set_image_sampling,
     _set_marker_style,
+    _set_path_dash,
     _set_path_subpaths,
     _set_query_capabilities,
     _set_visual_data,
@@ -720,6 +721,8 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
         _set_path_subpaths(self.dvz, dvz_visual, len(visual.path_lengths), subpaths),
         "Datoviz path subpath configuration failed",
     )
+    # GSP-VIS-022: lengths scale with the canvas exactly like stroke widths.
+    _set_path_dash(self.dvz, dvz_visual, visual.dash, self._canvas_px_scale())
     _set_alpha_mode_if_translucent(self.dvz, dvz_visual, colors)
     _set_query_capabilities(self.dvz, dvz_visual, DVZ_QUERY_CAPABILITY_ITEM)
     _set_visual_data(self.dvz, dvz_visual, "position", positions)

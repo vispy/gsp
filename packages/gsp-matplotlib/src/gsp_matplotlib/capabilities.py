@@ -28,6 +28,7 @@ from gsp.protocol import (
     TEXT_VISUAL_BILLBOARD3D_CAPABILITY,
     TEXT_VISUAL_PIXEL_OFFSET_CAPABILITY,
     IMAGE_VISUAL_HANNING_CAPABILITY,
+    PATH_VISUAL_DASH_CAPABILITY,
     VECTOR_VISUAL_POSITIONS3D_DATA_VIEW3D_CAPABILITY,
     VECTOR_VISUAL_STRAIGHT_CAPABILITY,
     VECTOR_VISUAL_TRIANGLE_HEAD_CAPABILITY,
@@ -70,6 +71,11 @@ def matplotlib_axis_provider_capability() -> AxisProviderCapability:
         supports_text_query=False,
         supports_tick_visibility=True,
         supports_tick_label_rotation=True,
+        # GSP-SCENE-028: grid lines and spines take Matplotlib dashes; tick marks
+        # are markers and cannot be dashed.
+        supports_grid_dash=True,
+        supports_spine_dash=True,
+        supports_tick_dash=False,
     )
 
 
@@ -153,6 +159,7 @@ def capability_snapshot() -> CapabilitySnapshot:
             TEXT_VISUAL_BILLBOARD3D_CAPABILITY,
             TEXT_VISUAL_PIXEL_OFFSET_CAPABILITY,
             IMAGE_VISUAL_HANNING_CAPABILITY,
+            PATH_VISUAL_DASH_CAPABILITY,
             VECTOR_VISUAL_STRAIGHT_CAPABILITY,
             VECTOR_VISUAL_POSITIONS3D_DATA_VIEW3D_CAPABILITY,
             VECTOR_VISUAL_TRIANGLE_HEAD_CAPABILITY,

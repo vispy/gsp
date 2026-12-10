@@ -56,7 +56,12 @@ from gsp.protocol import (
     resolve_panel_layout_intent,
     validate_mesh_visual_flat_lambert,
 )
-from gsp_matplotlib.guides import render_axis_guides, render_panel_text_guides
+from gsp_matplotlib.guides import (
+    matplotlib_dashes,
+    render_axis_guides,
+    render_panel_text_guides,
+    unscaled_dashes,
+)
 from gsp_matplotlib.layout import resolve_matplotlib_layout_snapshot
 from gsp.protocol.visuals import (
     CoordinateSpace,
@@ -1750,20 +1755,25 @@ def render_path_visual(
         else np.full((len(subpaths),), float(linewidths), dtype=np.float32)
     )
 
+    dash = None if visual.dash is None else matplotlib_dashes(axes, visual.dash)
     patches: list[matplotlib.patches.PathPatch] = []
     for index, vertices in enumerate(subpaths):
         codes = np.full((vertices.shape[0],), matplotlib.path.Path.LINETO, dtype=np.uint8)
         codes[0] = matplotlib.path.Path.MOVETO
         path = matplotlib.path.Path(vertices, codes)
-        patch = matplotlib.patches.PathPatch(
-            path,
-            facecolor="none",
-            edgecolor=colors[index],
-            linewidth=float(width_values[index]),
-            capstyle=_STROKE_CAPS_MPL[visual.cap],
-            joinstyle=_STROKE_JOINS_MPL[visual.join],
-            fill=False,
-        )
+        # GSP-VIS-022: one patch per subpath restarts the pattern at each subpath;
+        # Patch strokes use capstyle/joinstyle for every dash end and join.
+        with unscaled_dashes():
+            patch = matplotlib.patches.PathPatch(
+                path,
+                facecolor="none",
+                edgecolor=colors[index],
+                linewidth=float(width_values[index]),
+                linestyle="solid" if dash is None else dash,
+                capstyle=_STROKE_CAPS_MPL[visual.cap],
+                joinstyle=_STROKE_JOINS_MPL[visual.join],
+                fill=False,
+            )
         patch.set_transform(transform)
         patch.set_gid(visual.id)
         axes.add_patch(patch)

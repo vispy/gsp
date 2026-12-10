@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from gsp_matplotlib.guides import unscaled_dashes
 from gsp.protocol import (
     LegendGuide,
     LegendHandle,
@@ -105,15 +106,24 @@ def _proxy(handle: LegendHandle, pixel_to_point: float) -> Any:
     marker_kwargs = _marker_kwargs(handle.marker, pixel_to_point)
     if handle.kind is LegendHandleKind.MARKER:
         return Line2D([], [], linestyle="none", **marker_kwargs)
-    return Line2D(
-        [],
-        [],
-        color=handle.rgba,
-        linewidth=handle.width_px * pixel_to_point,
-        linestyle="-" if handle.width_px > 0.0 else "none",
-        solid_capstyle=_CAPSTYLES[handle.cap],
-        **marker_kwargs,
-    )
+    linestyle: Any = "-" if handle.width_px > 0.0 else "none"
+    if handle.dash is not None:
+        # GSP-VIS-022: canvas-pixel dash; the legend copies the resolved pattern.
+        linestyle = (
+            handle.dash.offset * pixel_to_point,
+            tuple(length * pixel_to_point for length in handle.dash.pattern),
+        )
+    with unscaled_dashes():
+        return Line2D(
+            [],
+            [],
+            color=handle.rgba,
+            linewidth=handle.width_px * pixel_to_point,
+            linestyle=linestyle,
+            solid_capstyle=_CAPSTYLES[handle.cap],
+            dash_capstyle=_CAPSTYLES[handle.cap],
+            **marker_kwargs,
+        )
 
 
 def _marker_kwargs(marker: LegendMarker | None, pixel_to_point: float) -> dict[str, Any]:

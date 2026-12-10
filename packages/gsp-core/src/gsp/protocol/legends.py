@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 import math
 
+from .dashes import StrokeDash, validate_optional_stroke_dash
 from .guides import GuideQueryPolicy
 from .ids import validate_id
 from .visuals import MarkerShape, StrokeCap
@@ -90,7 +91,8 @@ class LegendHandle:
 
     ``LINE`` draws a horizontal stroke across the handle box with ``rgba``,
     ``width_px`` and ``cap`` (caps extend past the box as stroke caps do),
-    plus an optional centred marker. ``PATCH`` fills the handle
+    plus an optional centred marker; ``dash`` (GSP-VIS-022, canvas pixels like
+    ``width_px``) dashes that stroke from the box's left edge. ``PATCH`` fills the handle
     box with ``rgba`` and strokes it with ``edge_rgba``/``edge_width_px``.
     ``MARKER`` draws only ``marker`` at the box centre.
     """
@@ -102,10 +104,16 @@ class LegendHandle:
     edge_width_px: float = 0.0
     marker: LegendMarker | None = None
     cap: StrokeCap = StrokeCap.SQUARE
+    dash: StrokeDash | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.cap, StrokeCap):
             raise TypeError("LegendHandle cap must be a StrokeCap")
+        validate_optional_stroke_dash("LegendHandle dash", self.dash)
+        if self.dash is not None and not (
+            self.kind is LegendHandleKind.LINE and self.width_px > 0.0
+        ):
+            raise ValueError("only a stroked line handle can carry a dash")
         if not isinstance(self.kind, LegendHandleKind):
             raise TypeError("LegendHandle kind must be a LegendHandleKind")
         object.__setattr__(self, "rgba", _rgba("rgba", self.rgba))

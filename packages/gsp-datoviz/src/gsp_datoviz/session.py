@@ -878,6 +878,8 @@ class DatovizSession:
             x_tick_labels_visible=x_guide.tick_labels_visible,
             y_tick_labels_visible=y_guide.tick_labels_visible,
             x_tick_label_rotation_rad=x_guide.tick_label_rotation_rad,
+            x_style=x_guide.style,
+            y_style=y_guide.style,
         )
         if renderer.consumed_layout_snapshot is not None:
             configure_consumed_axes(renderer, guides)

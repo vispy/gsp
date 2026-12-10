@@ -23,7 +23,8 @@ A non-default mode is requested only when the path is both:
   and does not follow later window resizes.
 - **eligible**: DATA coordinates on a 2D view without figure layers; no x/y coupling
   in the affine transform; finite positions with constant z; x monotone (either
-  direction) across all subpaths; one opaque color and one width.
+  direction) across all subpaths; one opaque color and one width; no dash pattern
+  (dashed paths, GSP-VIS-022, are always stroked: reason `ineligible_dashed`).
 
 All other paths stay stroked. `envelope` and `auto` change how a line is drawn, so
 stroke details such as caps, joins and anti-aliasing are not guaranteed to match.

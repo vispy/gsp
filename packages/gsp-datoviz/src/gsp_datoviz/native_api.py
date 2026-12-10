@@ -39,6 +39,7 @@ from gsp.protocol import (
     View3DDiagnosticCode,
 )
 from gsp.protocol.color_mapping import resolve_color_scale
+from gsp.protocol.dashes import STROKE_DASH_MAX_ENTRIES, StrokeDash
 from gsp.protocol.visuals import CoordinateSpace, ImageInterpolation
 
 from gsp_datoviz.capabilities import (
@@ -1040,6 +1041,52 @@ def _set_path_subpaths(dvz: Any, visual: Any, count: int, subpaths: npt.NDArray[
     except (ctypes.ArgumentError, TypeError):
         pointer = subpaths.ctypes.data_as(ctypes.POINTER(ctypes.c_uint32))
         return dvz.dvz_path_set_subpaths(visual, count, pointer)
+
+
+PATH_DASH_SETTER = "dvz_path_set_dash"
+"""Native GPU path dash entry point (GSP-VIS-022, engine contract.json)."""
+
+
+def path_dash_ready(dvz: Any) -> bool:
+    """Whether Datoviz dashes paths on the GPU (GSP-VIS-022); inspects symbols only."""
+    return dvz is not None and callable(getattr(dvz, PATH_DASH_SETTER, None))
+
+
+def path_dash_arguments(
+    dash: StrokeDash | None, scale: float
+) -> tuple[int, npt.NDArray[np.float32], float]:
+    """Native ``(count, pattern, offset)`` for a dash in canvas pixels times ``scale``.
+
+    ``scale`` is the adapter's canvas-pixel scale, the same factor applied to stroke
+    widths. ``None`` maps to the solid ``(0, [], 0)`` request.
+    """
+    if dash is None:
+        return 0, np.zeros(0, dtype=np.float32), 0.0
+    if len(dash.pattern) > STROKE_DASH_MAX_ENTRIES:  # Normalized records never exceed it.
+        raise DatovizV04Unsupported("Datoviz path dash pattern is too long")
+    pattern = np.ascontiguousarray(np.asarray(dash.pattern, dtype=np.float64) * scale)
+    return len(dash.pattern), pattern.astype(np.float32), float(dash.offset * scale)
+
+
+def _set_path_dash(dvz: Any, visual: Any, dash: StrokeDash | None, scale: float) -> None:
+    """Configure GPU dashing for one native path; refuse rather than draw solid."""
+    if not path_dash_ready(dvz):
+        if dash is None:
+            return  # Engines without dashing draw solid paths, which is the request.
+        raise DatovizV04Unsupported(
+            f"Datoviz GPU path dashing is unavailable (needs {PATH_DASH_SETTER}; "
+            "GSP-VIS-022 pathvisual.dash.logical_px.v1)"
+        )
+    if dash is None:
+        return  # Native paths are solid until a dash is set.
+    count, pattern, offset = path_dash_arguments(dash, scale)
+    setter = getattr(dvz, PATH_DASH_SETTER)
+    try:
+        result = setter(visual, count, pattern, offset)
+    except (ctypes.ArgumentError, TypeError):
+        pointer = pattern.ctypes.data_as(ctypes.POINTER(ctypes.c_float))
+        result = setter(visual, count, pointer, offset)
+    _require_datoviz_success(result, "Datoviz path dash configuration failed")
 
 
 def _set_marker_style(

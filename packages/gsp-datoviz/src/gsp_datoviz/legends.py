@@ -29,6 +29,7 @@ from gsp.protocol import (
     LegendLayout,
     LegendMarker,
     MarkerShape,
+    StrokeDash,
 )
 
 from ._state import DatovizV04Unsupported
@@ -252,6 +253,7 @@ def _add_handle(
             _Z_HANDLE,
             "miter",
             cap=handle.cap.value,
+            dash=None if handle.dash is None else handle.dash.scaled(scale),
         )
     if handle.marker is not None:
         out[f"marker:{index}"] = _add_marker(renderer, handle.marker, (cx, cy), scale)
@@ -419,10 +421,12 @@ def _add_path(
     z_layer: int,
     join: str,
     cap: str = "butt",
+    dash: StrokeDash | None = None,
 ) -> Any:
     from gsp.protocol import StrokeCap, StrokeJoin
 
     from .native_api import (
+        _set_path_dash,
         _set_path_subpaths,
         _set_visual_data,
         _stroke_cap_value,
@@ -446,6 +450,7 @@ def _add_path(
     _require_datoviz_success(
         _set_path_subpaths(dvz, visual, len(paths), lengths), "legend path subpaths"
     )
+    _set_path_dash(dvz, visual, dash, 1.0)  # Already in canvas pixels.
     colors = _rgba8(rgba, len(positions))
     _set_blended(dvz, visual)
     _set_visual_data(dvz, visual, "position", _positions3(positions))

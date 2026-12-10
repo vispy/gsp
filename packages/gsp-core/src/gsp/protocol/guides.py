@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 import math
 
+from .dashes import StrokeDash, validate_optional_stroke_dash
 from .ids import validate_id
 
 
@@ -66,8 +67,15 @@ class AxisGuideStyle:
     axis_label_padding_px: float | None = None
     grid_width_px: float | None = None
     guide_margin_px: float | None = None
+    # GSP-SCENE-028: GSP-VIS-022 dash patterns for grid lines, the axis line (spine)
+    # and tick marks; None keeps them solid.
+    grid_dash: StrokeDash | None = None
+    spine_dash: StrokeDash | None = None
+    tick_dash: StrokeDash | None = None
 
     def __post_init__(self) -> None:
+        for name in ("grid_dash", "spine_dash", "tick_dash"):
+            validate_optional_stroke_dash(f"AxisGuideStyle {name}", getattr(self, name))
         for field_name in (
             "axis_label_font_size_px",
             "tick_label_font_size_px",

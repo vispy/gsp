@@ -15,6 +15,7 @@ from gsp.frames import FrameSubscription
 from gsp.path_rendering import PathRenderingOptions
 
 from gsp.protocol import (
+    AxisGuideStyle,
     View2DLink,
     linked_view2d_updates,
     FigureImageLayer,
@@ -1652,6 +1653,8 @@ class DatovizV04ProtocolRenderer:
         x_tick_labels_visible: bool = True,
         y_tick_labels_visible: bool = True,
         x_tick_label_rotation_rad: float = 0.0,
+        x_style: AxisGuideStyle | None = None,
+        y_style: AxisGuideStyle | None = None,
     ) -> None:
         """Configure Datoviz v0.4-dev native panel domains and panel-owned axes.
 
@@ -1692,6 +1695,7 @@ class DatovizV04ProtocolRenderer:
             show_tick_marks=x_tick_marks,
             show_tick_labels=x_tick_labels_visible,
             tick_label_rotation_rad=x_tick_label_rotation_rad,
+            guide_style=x_style,
         )
         _configure_axis_review_style(
             self.dvz,
@@ -1699,6 +1703,7 @@ class DatovizV04ProtocolRenderer:
             show_spine=y_spine,
             show_tick_marks=y_tick_marks,
             show_tick_labels=y_tick_labels_visible,
+            guide_style=y_style,
         )
         _configure_axis_review_plot_margins(self.dvz, x_axis)
         _configure_axis_review_plot_margins(self.dvz, y_axis)

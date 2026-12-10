@@ -222,6 +222,10 @@ class AxisProviderCapability:
     supports_tick_visibility: bool = False
     # GSP-SCENE-025: AxisGuide.tick_label_rotation_rad realized on x guides.
     supports_tick_label_rotation: bool = False
+    # GSP-SCENE-028: AxisGuideStyle grid_dash / spine_dash / tick_dash realized.
+    supports_grid_dash: bool = False
+    supports_spine_dash: bool = False
+    supports_tick_dash: bool = False
 
     def __post_init__(self) -> None:
         if not self.provider_id:

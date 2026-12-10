@@ -8,6 +8,7 @@ from typing import Any
 from gsp.protocol import AxisDimension, GuideQueryPolicy, PixelOrigin, TickSpecKind
 
 from ._state import DatovizV04Unsupported
+from .guides import _assign_axis_dashes
 from .native_api import _ctypes_pointer_arg, _require_datoviz_success
 
 
@@ -122,6 +123,7 @@ def configure_consumed_axes(renderer: Any, guides: tuple[Any, ...]) -> None:
             value = getattr(guide.style, semantic)
             if value is not None:
                 setattr(style, native, value)
+        _assign_axis_dashes(dvz, style, guide.style)
         _require_datoviz_success(dvz.dvz_axis_set_style(axis, style), "consumed axis style failed")
         _require_datoviz_success(
             dvz.dvz_axis_set_plot_margins(axis, 0, 0, 0, 0), "consumed axis margins failed"

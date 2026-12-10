@@ -953,6 +953,20 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-028",
+      "notes": "Maintainer decision D2b: Datoviz guides (grid, spines, ticks) use the same native path dash primitive as data paths. Matplotlib realizes grid and spine dashes and refuses tick dashes.",
+      "source": "docs/specification/scene.md",
+      "statement": "AxisGuideStyle grid_dash, spine_dash and tick_dash dash guide lines with GSP-VIS-022 rules; adapters realize them or fail explicitly.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_path_dash_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_path_dash.py",
+        "packages/gsp-datoviz/tests/test_datoviz_path_dash.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",
@@ -1303,6 +1317,20 @@
         "packages/gsp-core/tests/test_image_hanning_protocol.py",
         "packages/gsp-matplotlib/tests/test_matplotlib_image_hanning.py",
         "packages/gsp-datoviz/tests/test_datoviz_image_hanning.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/visuals.md",
+      "domain": "vis",
+      "id": "GSP-VIS-022",
+      "notes": "Maintainer decision D2b (2026-12-10): Datoviz realizes it with GPU fragment dashing over a per-view screen-space arc-length scan (engine contract.json); no CPU dash splitting or solid fallback. Matplotlib realizes it with unscaled Agg dashes per subpath patch.",
+      "source": "docs/specification/visuals.md",
+      "statement": "PathVisual.dash dashes every subpath with one logical-pixel StrokeDash measured along the on-screen stroke and restarted at each subpath; adapters realize it or fail explicitly.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_path_dash_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_path_dash.py",
+        "packages/gsp-datoviz/tests/test_datoviz_path_dash.py"
       ]
     },
     {

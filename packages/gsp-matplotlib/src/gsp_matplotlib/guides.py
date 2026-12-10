@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import math
+from contextlib import contextmanager
+from collections.abc import Iterator
 
 from typing import Any, Literal
 
+import matplotlib
 import matplotlib.axes
 
 from gsp.protocol import (
@@ -16,16 +19,43 @@ from gsp.protocol import (
     PanelTextGuide,
     PanelTextRole,
     ResolvedCanvas,
+    StrokeDash,
     View2D,
     logical_px_to_points,
     resolve_ticks,
 )
 
 
+def matplotlib_dashes(
+    axes: matplotlib.axes.Axes, dash: StrokeDash
+) -> tuple[float, tuple[float, ...]]:
+    """GSP-VIS-022 logical-pixel dash as a Matplotlib ``(offset, pattern)`` in points.
+
+    Apply it inside ``unscaled_dashes()``: GSP lengths never follow the line width.
+    """
+    return _px_to_points(axes, dash.offset), tuple(
+        _px_to_points(axes, length) for length in dash.pattern
+    )
+
+
+@contextmanager
+def unscaled_dashes() -> Iterator[None]:
+    """Keep Matplotlib from multiplying dash lengths by the line width while styling."""
+    with matplotlib.rc_context({"lines.scale_dashes": False}):
+        yield
+
+
 def render_axis_guides(
     axes: matplotlib.axes.Axes, view: View2D, guides: tuple[AxisGuide, ...]
 ) -> None:
     """Realize semantic axis guides through Matplotlib native axis artists."""
+    for guide in guides:
+        if guide.style.tick_dash is not None:
+            # Matplotlib tick marks are markers, which Agg never dashes.
+            raise ValueError(
+                "Matplotlib reference adapter cannot dash tick marks "
+                "(GSP-SCENE-028 AxisGuideStyle.tick_dash)"
+            )
     x_guides = tuple(guide for guide in guides if guide.dimension == AxisDimension.X)
     y_guides = tuple(guide for guide in guides if guide.dimension == AxisDimension.Y)
     _render_x_guide(axes, view, x_guides[0] if x_guides else None)
@@ -84,7 +114,8 @@ def _render_x_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
     else:
         axes.set_xticks(())
         axes.set_xticklabels(())
-    axes.grid(guide.grid_visible, axis="x", **_grid_kwargs(axes, guide.style))
+    _render_grid(axes, "x", guide)
+    _dash_spine(axes, "bottom", guide.style.spine_dash)
 
 
 def _render_y_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide | None) -> None:
@@ -106,7 +137,8 @@ def _render_y_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
     else:
         axes.set_yticks(())
         axes.set_yticklabels(())
-    axes.grid(guide.grid_visible, axis="y", **_grid_kwargs(axes, guide.style))
+    _render_grid(axes, "y", guide)
+    _dash_spine(axes, "left", guide.style.spine_dash)
 
 
 def _axis_label_kwargs(axes: matplotlib.axes.Axes, style: AxisGuideStyle) -> dict[str, Any]:
@@ -135,9 +167,28 @@ def _apply_tick_style(
 
 
 def _grid_kwargs(axes: matplotlib.axes.Axes, style: AxisGuideStyle) -> dict[str, Any]:
-    if style.grid_width_px is None:
-        return {}
-    return {"linewidth": _px_to_points(axes, style.grid_width_px)}
+    kwargs: dict[str, Any] = {}
+    if style.grid_width_px is not None:
+        kwargs["linewidth"] = _px_to_points(axes, style.grid_width_px)
+    if style.grid_dash is not None:
+        kwargs["linestyle"] = matplotlib_dashes(axes, style.grid_dash)
+    return kwargs
+
+
+def _render_grid(axes: matplotlib.axes.Axes, axis: Literal["x", "y"], guide: AxisGuide) -> None:
+    kwargs = _grid_kwargs(axes, guide.style) if guide.grid_visible else {}
+    with unscaled_dashes():
+        if "linestyle" in kwargs:
+            # Ticks made later copy the first tick's resolved (unscaled) dash pattern.
+            getattr(axes, f"{axis}axis").get_major_ticks()
+        axes.grid(guide.grid_visible, axis=axis, **kwargs)
+
+
+def _dash_spine(axes: matplotlib.axes.Axes, side: str, dash: StrokeDash | None) -> None:
+    if dash is None:
+        return
+    with unscaled_dashes():
+        axes.spines[side].set_linestyle(matplotlib_dashes(axes, dash))
 
 
 def _px_to_points(axes: matplotlib.axes.Axes, logical_px: float) -> float:

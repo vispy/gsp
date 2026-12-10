@@ -102,6 +102,8 @@ Guides are not pre-rendered decorations. Query geometry and exact layout require
 
 `GSP-SCENE-026`: A `VisualAttachment` with `clip_scope` `panel` on a 2D `TextVisual` in `CoordinateSpace.DATA` attached to a `View2D` keeps its DATA anchor (following navigation and layout like plot-clipped text) but clips its glyphs to the panel rectangle instead of the plot rectangle, so text may extend over the guide reserves (Matplotlib `clip_on=False` axes text). `gsp.scene.is_panel_clippable_text` is the normative predicate for version 1. Adapters advertise `LayoutCapability.panel_clip_text` and refuse `panel` scope for other visuals, other coordinate spaces, and where they cannot realize it, including with consumed layouts.
 
+`GSP-SCENE-028`: `AxisGuideStyle.grid_dash`, `spine_dash` and `tick_dash` (each a `StrokeDash` or null, default null) dash the guide's grid lines, axis line (spine) and tick marks with the `GSP-VIS-022` rules. Each grid line and each tick mark is its own subpath, so its pattern starts at the line's start (grid lines and spines at the plot rectangle edge with lower data value: the bottom for vertical lines and the left for horizontal ones; tick marks at the spine); navigation never changes dash lengths. Null keeps today's solid guides; tick selection, reserves, colours and widths are unchanged. Adapters advertise `AxisProviderCapability.supports_grid_dash`, `supports_spine_dash` and `supports_tick_dash` and refuse dashes they cannot realize, including with consumed layouts. Matplotlib realizes grid and spine dashes and refuses tick dashes (its tick marks are markers).
+
 ### Legend guides
 
 `GSP-SCENE-018`: the `guide.legend.v1` contract adds `Scene.legend_guides`, a tuple of

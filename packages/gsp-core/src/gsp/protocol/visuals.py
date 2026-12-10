@@ -10,6 +10,7 @@ from typing import cast
 import numpy as np
 import numpy.typing as npt
 
+from .dashes import StrokeDash, validate_optional_stroke_dash
 from .color import (
     ScalarColorDomain,
     ScalarColorEncoding,
@@ -616,7 +617,10 @@ class PathVisual:
     ``path_lengths`` partitions ordered vertices into open subpaths. ``widths`` are
     rendered screen-pixel stroke widths and are scalar or per subpath. ``colors``
     may be ``None`` only when ``color_encoding`` maps one scalar per subpath through
-    a color scale (slot ``color``, domain ``item``).
+    a color scale (slot ``color``, domain ``item``). ``dash`` (GSP-VIS-022) dashes
+    every subpath with one logical-pixel pattern restarted at each subpath start;
+    ``cap`` then applies to both ends of every dash and ``join`` inside dashes.
+    ``None`` is solid.
     """
 
     id: str
@@ -630,10 +634,12 @@ class PathVisual:
     coordinate_space: CoordinateSpace = CoordinateSpace.NDC
     transform: VisualTransformBinding | None = None
     color_encoding: ScalarColorEncoding | None = None
+    dash: StrokeDash | None = None
 
     def __post_init__(self) -> None:
         validate_id(self.id)
         _validate_visual_transform(self.transform)
+        validate_optional_stroke_dash("PathVisual dash", self.dash)
         point_count = _validate_positions(self.positions)
         if not self.path_lengths:
             raise ValueError("path_lengths must not be empty")

@@ -122,6 +122,8 @@ def geometry_reason(
 
 
 def style_reason(visual: PathVisual) -> str | None:
+    if visual.dash is not None:
+        return "ineligible_dashed"  # GSP-VIS-022: only stroked paths dash.
     if visual.color_encoding is not None:
         return "ineligible_non_uniform_style"  # Scalar colours vary per subpath.
     colors = np.asarray(visual.colors)

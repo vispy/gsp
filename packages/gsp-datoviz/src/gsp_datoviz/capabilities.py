@@ -48,6 +48,7 @@ from gsp.protocol import (
     TEXT_VISUAL_BILLBOARD3D_CAPABILITY,
     TEXT_VISUAL_PIXEL_OFFSET_CAPABILITY,
     IMAGE_VISUAL_HANNING_CAPABILITY,
+    PATH_VISUAL_DASH_CAPABILITY,
     VECTOR_VISUAL_POSITIONS3D_DATA_VIEW3D_CAPABILITY,
     VECTOR_VISUAL_STRAIGHT_CAPABILITY,
     VECTOR_VISUAL_TRIANGLE_HEAD_CAPABILITY,
@@ -636,6 +637,10 @@ def gsp_capability_snapshot_from_datoviz(
 
     if image_hanning_ready(dvz):
         general_visual_capabilities.append(IMAGE_VISUAL_HANNING_CAPABILITY)
+    from .native_api import path_dash_ready
+
+    if path_dash_ready(dvz):  # GSP-VIS-022 GPU path dashing.
+        general_visual_capabilities.append(PATH_VISUAL_DASH_CAPABILITY)
     if primitive_ready:
         general_visual_capabilities.extend(
             (
@@ -1264,6 +1269,9 @@ def datoviz_v04_axis_provider_capability(
         supports_visible_domain_readback=hasattr(dvz, "dvz_panel_visible_domain"),
         supports_tick_visibility=_tick_label_visibility_ready(dvz),
         supports_tick_label_rotation=_tick_label_rotation_ready(dvz),
+        supports_grid_dash=_axis_dash_ready(dvz, "grid_dash"),
+        supports_spine_dash=_axis_dash_ready(dvz, "spine_dash"),
+        supports_tick_dash=_axis_dash_ready(dvz, "tick_dash"),
         supports_guide_query=guide_query_supported,
         supports_text_query=False,
         diagnostics=(
@@ -1388,3 +1396,9 @@ def _tick_label_visibility_ready(dvz: Any) -> bool:
     from .guides import tick_label_visibility_ready  # Deferred: guides imports this module.
 
     return tick_label_visibility_ready(dvz)
+
+
+def _axis_dash_ready(dvz: Any, semantic: str) -> bool:
+    from .guides import axis_dash_ready  # Deferred like the other guide probes.
+
+    return axis_dash_ready(dvz, semantic)

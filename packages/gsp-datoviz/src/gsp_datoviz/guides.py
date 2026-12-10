@@ -6,6 +6,7 @@ from typing import Any
 
 import numpy as np
 from gsp.protocol import (
+    AxisGuideStyle,
     ColorbarGuide,
     ColorbarOrientation,
     ColorbarPlacement,
@@ -32,7 +33,45 @@ from .native_api import (
     _ctypes_pointer_arg,
     _enum_value,
     _require_datoviz_success,
+    path_dash_arguments,
 )
+
+# GSP-SCENE-028 semantic dash fields and the native DvzAxisStyle fields they set
+# (engine contract.json). The engine draws guides with the same GPU path dashing
+# as data paths; nothing here splits guide lines on the CPU.
+AXIS_DASH_FIELDS: dict[str, tuple[str, ...]] = {
+    "grid_dash": ("grid_dash",),
+    "spine_dash": ("spine_dash",),
+    "tick_dash": ("major_tick_dash", "minor_tick_dash"),
+}
+
+
+def axis_dash_ready(dvz: Any, semantic: str) -> bool:
+    """Whether DvzAxisStyle carries the native dash fields for one GSP-SCENE-028 field."""
+    style_type = getattr(dvz, "DvzAxisStyle", None) if dvz is not None else None
+    fields = {field[0] for field in getattr(style_type, "_fields_", ())}
+    return set(AXIS_DASH_FIELDS[semantic]) <= fields
+
+
+def _assign_axis_dashes(dvz: Any, style: Any, guide_style: AxisGuideStyle | None) -> None:
+    """Set native guide dashes (logical px, unscaled like guide widths) or refuse."""
+    if guide_style is None:
+        return
+    for semantic, native_fields in AXIS_DASH_FIELDS.items():
+        dash = getattr(guide_style, semantic)
+        if dash is None:
+            continue  # Native guide styles default to solid.
+        if not axis_dash_ready(dvz, semantic):
+            raise DatovizV04Unsupported(
+                f"Datoviz axis style cannot dash guides (GSP-SCENE-028 {semantic} needs "
+                f"DvzAxisStyle.{'/'.join(native_fields)})"
+            )
+        count, pattern, offset = path_dash_arguments(dash, 1.0)
+        for name in native_fields:
+            native = getattr(style, name)
+            native.count = count
+            native.pattern[:count] = [float(value) for value in pattern]
+            native.offset = offset
 
 
 def tick_label_visibility_ready(dvz: Any) -> bool:
@@ -59,10 +98,15 @@ def _configure_axis_review_style(
     show_tick_marks: bool = True,
     show_tick_labels: bool = True,
     tick_label_rotation_rad: float = 0.0,
+    guide_style: AxisGuideStyle | None = None,
 ) -> None:
     style_factory = getattr(dvz, "dvz_axis_style", None)
     style_setter = getattr(dvz, "dvz_axis_set_style", None)
     if style_factory is None or style_setter is None:
+        if guide_style is not None and any(
+            getattr(guide_style, name) is not None for name in AXIS_DASH_FIELDS
+        ):
+            raise DatovizV04Unsupported("Datoviz axis style is unavailable for guide dashes")
         return
     style = style_factory()
     if hasattr(style, "spine_width"):
@@ -124,6 +168,7 @@ def _configure_axis_review_style(
     _assign_style_color(style, "major_tick_color", (32, 32, 32, 255))
     _assign_style_color(style, "minor_tick_color", (90, 90, 90, 220))
     _assign_style_color(style, "grid_color", (150, 150, 150, 190))
+    _assign_axis_dashes(dvz, style, guide_style)
     _require_datoviz_success(
         style_setter(axis, style),
         "Datoviz axis style configuration failed",
