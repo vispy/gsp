@@ -6,7 +6,12 @@ from ._fixed_aspect import fixed_aspect_api_ready
 from .figure_layers import figure_layers_ready, frame_updates_ready
 from gsp.retained import RETAINED_2D_CAPABILITY
 
-from ._titles import TITLE_ADAPTATION, TITLE_UNSUPPORTED, title_api_ready
+from ._titles import (
+    TITLE_ADAPTATION,
+    TITLE_UNSUPPORTED,
+    title_alignment_ready,
+    title_api_ready,
+)
 
 import ctypes
 import os
@@ -922,6 +927,7 @@ def gsp_capability_snapshot_from_datoviz(
             axis_grid_clip_to_plot_rect=grid_clip_supported,
             axis_query=guide_query_supported,
             panel_text_title="adapted" if title_api_ready(dvz) else "unsupported",
+            panel_text_title_alignment=title_alignment_ready(dvz),
             panel_text_participates_in_layout=False,
             panel_text_query=False,
             colorbar="adapted",

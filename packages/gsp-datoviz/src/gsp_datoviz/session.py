@@ -71,7 +71,13 @@ from ._consumed_axes import (
 )
 from ._figure_title import FIGURE_TITLE_ADAPTATION, add_figure_title
 from ._fixed_aspect import FIXED_ASPECT_ADAPTATION, apply_fixed_aspect
-from ._titles import TITLE_ADAPTATION, TITLE_UNSUPPORTED, add_panel_title, title_api_ready
+from ._titles import (
+    TITLE_ADAPTATION,
+    TITLE_UNSUPPORTED,
+    add_panel_title,
+    title_alignment_ready,
+    title_api_ready,
+)
 from .legends import LEGEND_ADAPTATION, add_legend_guide, validate_legend_guide
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
@@ -768,9 +774,13 @@ class DatovizSession:
                 self._configure_guides(renderer, scene, panel.id)
                 titles = [guide for guide in scene.panel_text_guides if guide.panel_id == panel.id]
                 if titles and title_api_ready(self._dvz):
-                    if len(titles) != 1:
-                        raise ValueError("Datoviz supports one panel title per panel")
-                    add_panel_title(renderer, titles[0], panel_layout)
+                    if len(titles) != 1 and (
+                        not title_alignment_ready(self._dvz)
+                        or len({t.alignment for t in titles}) != len(titles)
+                    ):
+                        raise ValueError("Datoviz supports one panel title per alignment")
+                    for title in titles:
+                        add_panel_title(renderer, title, panel_layout)
                 for visual in _canonical_visual_emission_order(scene.visuals_for_panel(panel.id)):
                     _add_visual(renderer, visual)
                 for guide in scene.colorbar_guides:

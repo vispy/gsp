@@ -32,6 +32,14 @@ class TickSpecKind(str, Enum):
     BACKEND_ADAPTED = "backend-adapted"
 
 
+class TitleAlignment(str, Enum):
+    """Horizontal alignment of a panel title over the plot rectangle (GSP-SCENE-022)."""
+
+    CENTER = "center"
+    LEFT = "left"
+    RIGHT = "right"
+
+
 class GuideQueryPolicy(str, Enum):
     """Whether guide contributions participate in guide-scoped queries."""
 
@@ -150,10 +158,13 @@ class PanelTextGuide:
     text: str
     query_policy: GuideQueryPolicy = GuideQueryPolicy.NON_QUERYABLE
     style: PanelTextGuideStyle = field(default_factory=PanelTextGuideStyle)
+    alignment: TitleAlignment = TitleAlignment.CENTER
 
     def __post_init__(self) -> None:
         validate_id(self.id)
         validate_id(self.panel_id)
+        if not isinstance(self.alignment, TitleAlignment):
+            object.__setattr__(self, "alignment", TitleAlignment(self.alignment))
         if not isinstance(self.style, PanelTextGuideStyle):
             raise TypeError("PanelTextGuide style must be a PanelTextGuideStyle")
         if not self.text:

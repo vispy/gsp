@@ -92,6 +92,8 @@ Guides are not pre-rendered decorations. Query geometry and exact layout require
 
 `GSP-SCENE-020`: `AxisGuide.tick_marks_visible` and `AxisGuide.tick_labels_visible` (both default true) hide tick marks or tick labels of a visible axis independently; the spine, axis label and grid are unchanged. Hidden tick labels take no guide reserve, so the axis label, if any, follows the tick marks. Adapters advertise `AxisProviderCapability.supports_tick_visibility` and refuse hidden tick marks or labels they cannot realize, including with consumed layouts.
 
+`GSP-SCENE-022`: `PanelTextGuide.alignment` (`center` by default, `left` or `right`) places a title over the plot rectangle: centred, or with its left (right) edge on the plot rectangle's left (right) edge, on the same title band. Adapters realize at most one title per alignment on a panel, advertise `GuideLayoutCapability.panel_text_title_alignment` and refuse alignments they cannot realize, including with consumed layouts.
+
 ### Legend guides
 
 `GSP-SCENE-018`: the `guide.legend.v1` contract adds `Scene.legend_guides`, a tuple of

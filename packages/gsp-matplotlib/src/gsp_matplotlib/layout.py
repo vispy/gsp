@@ -175,10 +175,11 @@ def _title_boxes(
     title_guides = tuple(guide for guide in guides if guide.role == PanelTextRole.TITLE)
     if not title_guides:
         return ()
-    title_artist = axes.title
-    if not title_artist.get_visible() or not title_artist.get_text():
-        return ()
+    artists = {"center": axes.title, "left": axes._left_title, "right": axes._right_title}
     for guide in title_guides:
+        title_artist = artists[guide.alignment.value]
+        if not title_artist.get_visible() or not title_artist.get_text():
+            continue
         boxes.append(
             ResolvedGuideBox(
                 guide_id=guide.id,

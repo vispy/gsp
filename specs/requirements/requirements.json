@@ -883,6 +883,20 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-022",
+      "notes": "Matplotlib set_title(loc='left'/'right'). Matplotlib realizes it natively; Datoviz needs DVZ_PANEL_TITLE_ALIGN_* title flags (local feature wheel) and refuses otherwise.",
+      "source": "docs/specification/scene.md",
+      "statement": "Panel titles align centre, left or right over the plot rectangle, one per alignment; adapters realize it or fail explicitly.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_title_alignment_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_title_alignment.py",
+        "packages/gsp-datoviz/tests/test_datoviz_view_links.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",

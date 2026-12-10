@@ -329,6 +329,8 @@ class GuideLayoutCapability:
     legend: GuideRealizationStatus = "unsupported"
     legend_query: bool = False
     diagnostics: tuple[str, ...] = ()
+    # GSP-SCENE-022: left/right title alignment and up to one title per alignment.
+    panel_text_title_alignment: bool = False
 
     def __post_init__(self) -> None:
         for value in (self.panel_text_title, self.colorbar, self.legend):

@@ -104,6 +104,7 @@ from .guides import (
     PanelTextGuide,
     PanelTextGuideStyle,
     PanelTextRole,
+    TitleAlignment,
     TickSpec,
     TickSpecKind,
 )
@@ -530,6 +531,7 @@ __all__ = [
     "PanelTextGuide",
     "PanelTextGuideStyle",
     "PanelTextRole",
+    "TitleAlignment",
     "Pan3DPayload",
     "PanByAction",
     "pan_view2d",

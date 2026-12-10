@@ -236,6 +236,7 @@ def capability_snapshot() -> CapabilitySnapshot:
             view2d_links="native",
         ),
         guide_layout_capability=GuideLayoutCapability(
+            panel_text_title_alignment=True,
             axis_native=True,
             axis_explicit_ticks=True,
             axis_deterministic_gsp_ticks=True,

@@ -179,3 +179,14 @@ def test_live_navigation_adopts_a_linked_view_with_a_new_revision() -> None:
     assert nav.controller.home_view == view
     with pytest.raises(ValueError, match="different View2D"):
         nav.accept_linked_view(shared_x_scene().views2d[0])
+
+
+def test_title_alignment_needs_the_native_align_flags() -> None:
+    from gsp_datoviz._titles import title_alignment_ready
+
+    names = ("dvz_panel_title_desc", "dvz_panel_title", "dvz_panel_title_set_style")
+    base = {name: (lambda *a: None) for name in (*names, "dvz_text_style")}
+    assert not title_alignment_ready(SimpleNamespace(**base))
+    flags = {"DVZ_PANEL_TITLE_ALIGN_LEFT": 2, "DVZ_PANEL_TITLE_ALIGN_RIGHT": 4}
+    assert title_alignment_ready(SimpleNamespace(**base, **flags))
+    assert not title_alignment_ready(None)

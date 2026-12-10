@@ -50,7 +50,7 @@ def render_panel_text_guides(
                 kwargs["fontsize"] = _px_to_points(axes, guide.style.title_font_size_px)
             if guide.style.guide_margin_px is not None:
                 kwargs["pad"] = _px_to_points(axes, guide.style.guide_margin_px)
-            axes.set_title(guide.text, **kwargs)
+            axes.set_title(guide.text, loc=guide.alignment.value, **kwargs)
 
 
 def _render_x_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide | None) -> None:
