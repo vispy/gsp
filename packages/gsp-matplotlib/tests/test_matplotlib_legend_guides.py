@@ -4,7 +4,7 @@ import matplotlib.pyplot as plt
 import pytest
 from conformance.legend_support import BLUE, GREEN, RED, legend_scene
 from gsp.backends import SessionRequest
-from gsp.protocol import LegendLocation
+from gsp.protocol import LegendLayout, LegendLocation
 from gsp_matplotlib.session import MatplotlibSession
 
 
@@ -38,6 +38,19 @@ def test_legend_entries_handles_and_geometry(location, loc) -> None:
         box, axes = legend.get_window_extent(), result.axes.bbox
         assert axes.x0 <= box.x0 < box.x1 <= axes.x1
         assert axes.y0 <= box.y0 < box.y1 <= axes.y1
+    finally:
+        plt.close("all")
+        session.close()
+
+
+def test_legend_columns_map_to_ncols_and_columnspacing() -> None:
+    layout = LegendLayout(columns=3, column_spacing_px=20.0)
+    scene = legend_scene(layout=layout)
+    session = MatplotlibSession(request=SessionRequest())
+    try:
+        legend = session.render(scene).axes.get_legend()
+        assert legend._ncols == 3
+        assert legend.columnspacing == pytest.approx(20.0 / layout.font_size_px)
     finally:
         plt.close("all")
         session.close()

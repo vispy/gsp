@@ -13,6 +13,7 @@ from gsp.protocol import (
     LegendGuide,
     LegendHandle,
     LegendHandleKind,
+    LegendLayout,
     LegendLocation,
     LegendMarker,
     MarkerShape,
@@ -27,7 +28,11 @@ BLUE = (0.12, 0.47, 0.71, 1.0)
 GREEN = (0.17, 0.63, 0.17, 1.0)
 
 
-def legend_scene(location: LegendLocation = LegendLocation.UPPER_RIGHT, title: str | None = None):
+def legend_scene(
+    location: LegendLocation = LegendLocation.UPPER_RIGHT,
+    title: str | None = None,
+    layout: LegendLayout | None = None,
+):
     """Two plotted lines and a legend with a line, a line+marker and a patch entry."""
     view = View2D("view:legend", "panel:main", x_range=(0.0, 10.0), y_range=(-1.0, 1.0))
     x = np.linspace(0.0, 10.0, 64)
@@ -61,6 +66,7 @@ def legend_scene(location: LegendLocation = LegendLocation.UPPER_RIGHT, title: s
         ),
         location=location,
         title=title,
+        layout=layout if layout is not None else LegendLayout(),
     )
     return single_panel_scene(
         id="scene:legend",

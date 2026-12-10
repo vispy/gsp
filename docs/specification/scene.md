@@ -116,7 +116,7 @@ links record which plotted visuals the entry describes and never change how thos
 | `patch` | The box filled with `rgba` and stroked with `edge_rgba`/`edge_width_px`. |
 | `marker` | Only the centred `LegendMarker`; marker strokes follow `GSP-VIS-008`. |
 
-The legend box is a single column placed inside the panel's plot rectangle at one of ten
+The legend box is placed inside the panel's plot rectangle at one of ten
 `LegendLocation` values, inset by `border_axes_pad_px` from the plot edges the location names.
 Inside the box: `border_pad_px` padding, an optional centred single-line title, then one row per
 entry separated by `label_spacing_px`; each row holds a `handle_length_px` x `handle_height_px`
@@ -124,11 +124,19 @@ handle box, a `handle_text_pad_px` gap and the left-aligned label. `LegendFrame`
 background, border and corner radius. Sizes are canvas pixels at the reference canvas size and
 scale with the canvas like stroke widths. Text measurement uses the backend font, so box widths
 may differ between backends; layout-strict equality is not claimed. Legends are non-queryable in
-v1. Multi-column legends, anchors outside the plot rectangle, rich text and hatched handles are
-outside v1 and must be refused by producers. Backends report legend support through
+v1. Anchors outside the plot rectangle, rich text and hatched handles are outside v1 and must be
+refused by producers. Backends report legend support through
 `GuideLayoutCapability.legend`; an adapter that cannot realize a legend fails explicitly rather
 than omitting it. Consumed layout snapshots do not carry legend geometry, so adapters refuse
 legends together with a consumed layout.
+
+`GSP-SCENE-027`: `LegendLayout.columns` (int, at least 1, default 1) and
+`LegendLayout.column_spacing_px` (non-negative) lay the entries out in columns. Entries keep
+their tuple order and fill the columns one after another; with `n` entries and `c` columns the
+first `n % c` columns hold `n // c + 1` entries, the others `n // c`, and empty columns are
+dropped. Columns are top-aligned, each as wide as its widest row (handle box, gap and label), and
+separated by `column_spacing_px`. The title stays centred over the whole box. With one column
+the layout is the single-column layout above.
 
 `GSP-SCENE-017`: `Scene.figure_title_guides` holds at most one `FigureTitleGuide`:
 an ID, one non-empty line of plain text, a `NormalizedRenderTargetRect` band in

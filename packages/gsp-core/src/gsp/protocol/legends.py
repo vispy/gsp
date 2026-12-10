@@ -158,13 +158,18 @@ class LegendFrame:
 
 @dataclass(frozen=True, slots=True)
 class LegendLayout:
-    """Single-column legend box geometry in canvas pixels.
+    """Legend box geometry in canvas pixels.
 
     The box is inset ``border_axes_pad_px`` from the plot rectangle edges named
     by the location. Inside it: ``border_pad_px`` padding, an optional centred
     title, then one row per entry separated by ``label_spacing_px``. Each row
     holds a ``handle_length_px`` x ``handle_height_px`` handle box, a gap of
     ``handle_text_pad_px`` and the left-aligned label.
+
+    ``columns`` (GSP-SCENE-027) splits the entries, in order, into at most that
+    many top-aligned columns separated by ``column_spacing_px``; the first
+    ``len(entries) % columns`` columns hold one extra entry and empty columns are
+    dropped. Each column is as wide as its widest row.
     """
 
     font_size_px: float = 13.8889
@@ -175,8 +180,14 @@ class LegendLayout:
     handle_height_px: float = 9.7222
     handle_text_pad_px: float = 11.1111
     border_axes_pad_px: float = 6.9444
+    columns: int = 1
+    column_spacing_px: float = 27.7778
 
     def __post_init__(self) -> None:
+        if isinstance(self.columns, bool) or not isinstance(self.columns, int):
+            raise TypeError("LegendLayout columns must be an int")
+        if self.columns < 1:
+            raise ValueError("LegendLayout columns must be at least 1")
         _positive("font_size_px", self.font_size_px)
         _positive("title_font_size_px", self.title_font_size_px)
         _positive("handle_length_px", self.handle_length_px)
@@ -186,13 +197,14 @@ class LegendLayout:
             "label_spacing_px",
             "handle_text_pad_px",
             "border_axes_pad_px",
+            "column_spacing_px",
         ):
             _nonnegative(name, getattr(self, name))
 
 
 @dataclass(frozen=True, slots=True)
 class LegendGuide:
-    """Semantic single-column legend drawn inside one panel's plot rectangle."""
+    """Semantic legend drawn inside one panel's plot rectangle."""
 
     id: str
     panel_id: str

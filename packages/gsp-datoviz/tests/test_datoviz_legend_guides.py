@@ -6,9 +6,14 @@ import os
 import numpy as np
 import pytest
 from conformance.legend_support import legend_scene
-from gsp.protocol import LegendLocation, LegendMarker, MarkerShape
+from gsp.protocol import LegendLayout, LegendLocation, LegendMarker, MarkerShape
 from gsp_datoviz._state import DatovizV04Unsupported
-from gsp_datoviz.legends import _TextMetrics, resolve_legend_box, validate_legend_guide
+from gsp_datoviz.legends import (
+    _TextMetrics,
+    legend_columns,
+    resolve_legend_box,
+    validate_legend_guide,
+)
 
 PLOT = (60.0, 40.0, 500.0, 380.0)
 
@@ -41,6 +46,42 @@ def test_rows_follow_entry_order_and_measured_widths() -> None:
         assert hw == pytest.approx(2 * layout.handle_length_px)
         assert lx == pytest.approx(hx + hw + 2 * layout.handle_text_pad_px)
         assert ly == pytest.approx(hy + hh / 2)
+
+
+@pytest.mark.parametrize(
+    ("count", "columns", "expected"),
+    [
+        (3, 1, [[0, 1, 2]]),
+        (5, 3, [[0, 1], [2, 3], [4]]),
+        (3, 3, [[0], [1], [2]]),
+        (2, 4, [[0], [1]]),
+        (7, 2, [[0, 1, 2, 3], [4, 5, 6]]),
+    ],
+)
+def test_columns_split_entries_like_matplotlib(count, columns, expected) -> None:
+    assert legend_columns(count, columns) == expected
+    assert legend_columns(count, columns) == [
+        list(part) for part in np.array_split(np.arange(count), columns) if len(part)
+    ]
+
+
+def test_columns_are_top_aligned_and_sized_per_column() -> None:
+    layout = LegendLayout(columns=2, column_spacing_px=20.0)
+    guide = legend_scene(title="T", layout=layout).legend_guides[0]
+    widths = (30.0, 80.0, 40.0)
+    box = resolve_legend_box(guide, PLOT, _TextMetrics(widths, 10.0), 1.0)
+    (x0, y0, w, h), (x1, y1, _, _), (x2, y2, _, _) = box.handle_boxes
+    # Entries 0 and 1 fill the first column, entry 2 starts the second at the top.
+    assert x1 == pytest.approx(x0) and y1 > y0
+    assert y2 == pytest.approx(y0)
+    first_w = layout.handle_length_px + layout.handle_text_pad_px + 80.0
+    assert x2 == pytest.approx(x0 + first_w + 20.0)
+    second_w = layout.handle_length_px + layout.handle_text_pad_px + 40.0
+    assert box.width == pytest.approx(first_w + 20.0 + second_w + 2 * layout.border_pad_px)
+    single = resolve_legend_box(
+        legend_scene(title="T").legend_guides[0], PLOT, _TextMetrics(widths, 10.0), 1.0
+    )
+    assert box.height < single.height
 
 
 def test_unsupported_marker_shape_is_refused() -> None:

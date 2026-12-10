@@ -105,7 +105,7 @@ def resolve_legend_box(
     metrics: _TextMetrics,
     scale: float,
 ) -> LegendBox:
-    """Lay out a single-column legend inside ``plot_rect`` (x, y, w, h)."""
+    """Lay out the legend columns (GSP-SCENE-027) inside ``plot_rect`` (x, y, w, h)."""
     layout: LegendLayout = guide.layout
     fs = layout.font_size_px * scale
     tfs = layout.title_font_size_px * scale
@@ -115,10 +115,16 @@ def resolve_legend_box(
     handle_h = layout.handle_height_px * scale
     text_pad = layout.handle_text_pad_px * scale
     axes_pad = layout.border_axes_pad_px * scale
+    column_gap = layout.column_spacing_px * scale
 
+    columns = legend_columns(len(guide.entries), layout.columns)
     row_h = max(fs, handle_h)
-    rows_h = len(guide.entries) * row_h + (len(guide.entries) - 1) * spacing
-    rows_w = handle_w + text_pad + max(metrics.widths)
+    column_widths = [
+        handle_w + text_pad + max(metrics.widths[i] for i in column) for column in columns
+    ]
+    longest = max(len(column) for column in columns)
+    rows_h = longest * row_h + (longest - 1) * spacing
+    rows_w = sum(column_widths) + (len(columns) - 1) * column_gap
     title_h = tfs if guide.title is not None else 0.0
     title_gap = spacing if guide.title is not None else 0.0
     content_w = max(rows_w, metrics.title_width)
@@ -132,16 +138,33 @@ def resolve_legend_box(
 
     title_center = (x + width / 2.0, y + pad + title_h / 2.0) if guide.title is not None else None
     top = y + pad + title_h + title_gap
-    # Matplotlib packs the rows inside the content box at its left edge.
+    # Matplotlib packs the columns, top-aligned, from the content box's left edge.
+    handle_boxes: list[tuple[float, float, float, float]] = [(0.0, 0.0, 0.0, 0.0)] * len(
+        guide.entries
+    )
+    label_anchors: list[tuple[float, float]] = [(0.0, 0.0)] * len(guide.entries)
     left = x + pad
-    handle_boxes = []
-    label_anchors = []
-    for index in range(len(guide.entries)):
-        row_top = top + index * (row_h + spacing)
-        center_y = row_top + row_h / 2.0
-        handle_boxes.append((left, center_y - handle_h / 2.0, handle_w, handle_h))
-        label_anchors.append((left + handle_w + text_pad, center_y))
+    for column, column_w in zip(columns, column_widths, strict=True):
+        for row, index in enumerate(column):
+            row_top = top + row * (row_h + spacing)
+            center_y = row_top + row_h / 2.0
+            handle_boxes[index] = (left, center_y - handle_h / 2.0, handle_w, handle_h)
+            label_anchors[index] = (left + handle_w + text_pad, center_y)
+        left += column_w + column_gap
     return LegendBox(x, y, width, height, title_center, tuple(handle_boxes), tuple(label_anchors))
+
+
+def legend_columns(count: int, columns: int) -> list[list[int]]:
+    """Split entry indices into columns as Matplotlib does (``np.array_split``)."""
+    base, extra = divmod(count, columns)
+    out: list[list[int]] = []
+    start = 0
+    for column in range(columns):
+        size = base + (1 if column < extra else 0)
+        if size:
+            out.append(list(range(start, start + size)))
+        start += size
+    return out
 
 
 def add_legend_guide(renderer: Any, guide: LegendGuide) -> dict[str, Any]:

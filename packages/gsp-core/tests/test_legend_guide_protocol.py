@@ -62,6 +62,10 @@ def test_guide_keeps_entry_order_and_deduplicates_links() -> None:
         lambda: LegendMarker(MarkerShape.DISC, 0.0, BLUE),
         lambda: LegendLayout(font_size_px=0.0),
         lambda: LegendLayout(border_pad_px=-1.0),
+        lambda: LegendLayout(columns=0),
+        lambda: LegendLayout(columns=True),
+        lambda: LegendLayout(columns=2.0),
+        lambda: LegendLayout(column_spacing_px=-1.0),
         lambda: LegendGuide(
             "guide:l",
             "panel:main",

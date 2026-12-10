@@ -71,7 +71,8 @@ def add_legend_guide(axes: Any, guide: LegendGuide, pixel_to_point: float) -> An
         borderaxespad=em(layout.border_axes_pad_px),
         numpoints=1,
         scatterpoints=1,
-        ncols=1,
+        ncols=layout.columns,
+        columnspacing=em(layout.column_spacing_px),
     )
     patch = legend.get_frame()
     # Explicit RGBA wins over the rc frame alpha, which would override both alphas.
