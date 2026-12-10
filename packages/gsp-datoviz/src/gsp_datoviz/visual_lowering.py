@@ -989,6 +989,11 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
         raise DatovizV04Unsupported(
             "Datoviz v0.4 TextVisual support is unavailable: " + "; ".join(diagnostics)
         )
+    if visual.font_role.value in ("serif", "monospace"):
+        # The native theme resolves only its default sans face; never substitute it.
+        raise DatovizV04Unsupported(
+            f"Datoviz TextVisual font role {visual.font_role.value!r} is unsupported"
+        )
 
     is_billboard3d = visual.positions.shape[1] == 3
     if is_billboard3d:
