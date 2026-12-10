@@ -183,7 +183,7 @@ class DatovizSession:
                 "Datoviz view links (GSP-SCENE-021) require adapter-resolved layout, "
                 "not a consumed layout snapshot"
             )
-        if any(view.fixed_aspect for view in scene.views2d):
+        if any(view.constrains_plot_box for view in scene.views2d):
             if layout_snapshot is not None or scene.figure_layers:
                 raise ValueError(
                     "GSP_VIEW2D_ASPECT_UNSUPPORTED: fixed-aspect View2D requires "
@@ -694,7 +694,7 @@ class DatovizSession:
         if not scene.views2d:
             return
         for index, view in enumerate(scene.views2d):
-            if view.fixed_aspect:
+            if view.constrains_plot_box:
                 view = renderer.fixed_aspect_views.get(view.id, view)
             if len(scene.views2d) == 1:
                 renderer.enable_gsp_view2d_navigation(view)
@@ -794,7 +794,7 @@ class DatovizSession:
                 for guide in scene.colorbar_guides:
                     if guide.panel_id == panel.id:
                         renderer.add_colorbar_guide(guide)
-                if isinstance(view, View2D) and view.fixed_aspect:
+                if isinstance(view, View2D) and view.constrains_plot_box:
                     # Before legends, which are placed against the final plot rectangle.
                     renderer.fixed_aspect_views[view.id] = apply_fixed_aspect(renderer, view)
                     renderer._store_active_panel_state()

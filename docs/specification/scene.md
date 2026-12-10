@@ -96,6 +96,8 @@ Guides are not pre-rendered decorations. Query geometry and exact layout require
 
 `GSP-SCENE-023`: `CoordinateSpace.AXES` places a 2D `TextVisual` at fractions of the attached `View2D` plot rectangle: `(0, 0)` is its bottom-left corner and `(1, 1)` its top-right corner, independent of the view ranges, so labels stay fixed relative to the plot under navigation and resize. Text offsets, anchors and rotation apply as in data space. Version 1 accepts only 2D `TextVisual` with a `View2D` attachment and no visual transform; scene validation refuses other uses. Adapters advertise `LayoutCapability.axes_text` and refuse AXES text they cannot realize. Version 1 does not specify clipping for AXES text that extends outside the plot rectangle (Matplotlib clips it to the plot, Datoviz to the panel); producers needing identical results keep it inside the plot rectangle.
 
+`GSP-SCENE-024`: `View2D.box_aspect` (finite, positive, or `None`) fixes the plot rectangle's height/width ratio independently of the view ranges (Matplotlib `set_box_aspect`). The rectangle is the largest one with that ratio inside the guide-fitted plot rectangle, placed by `aspect_anchor` (`plot_box_ratio`, `fixed_aspect_plot_rect`). It combines with a `DATALIM` fixed data aspect (limits expand against the shrunk box) and is refused with a `BOX` fixed data aspect. Navigation and view links do not change the box. Adapters advertise `LayoutCapability.view2d_box_aspect` (`native` when it stays live on resize, `adapted` when resolved at render) and refuse it with consumed layouts or figure layers.
+
 ### Legend guides
 
 `GSP-SCENE-018`: the `guide.legend.v1` contract adds `Scene.legend_guides`, a tuple of

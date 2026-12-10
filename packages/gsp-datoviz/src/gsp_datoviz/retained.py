@@ -49,7 +49,7 @@ def update(
     session: DatovizSession, proposed: Scene, expected_revision: int, scene_id: str | None
 ) -> int:
     old, renderer = target(session, scene_id)
-    if any(view.fixed_aspect for view in (*old.views2d, *proposed.views2d)):
+    if any(view.constrains_plot_box for view in (*old.views2d, *proposed.views2d)):
         raise ValueError(
             "GSP_VIEW2D_ASPECT_UNSUPPORTED: Datoviz resolves fixed aspect once at render; "
             "retained 2D updates of fixed-aspect views require a new render"

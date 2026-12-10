@@ -62,6 +62,9 @@ class View2D:
     data_aspect: float = 1.0
     aspect_adjustable: AspectAdjustable = AspectAdjustable.BOX
     aspect_anchor: tuple[float, float] = (0.5, 0.5)
+    # GSP-SCENE-024: fixed plot-box height/width ratio, independent of the data
+    # limits (Matplotlib set_box_aspect); placed by aspect_anchor.
+    box_aspect: float | None = None
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -91,14 +94,28 @@ class View2D:
         ):
             raise ValueError(f"{code}: aspect_anchor must be two fractions in [0, 1]")
         object.__setattr__(self, "aspect_anchor", (float(anchor[0]), float(anchor[1])))
+        if self.box_aspect is not None:
+            if isinstance(self.box_aspect, bool) or not isinstance(self.box_aspect, (int, float)):
+                raise TypeError("box_aspect must be a real number or None")
+            if not math.isfinite(self.box_aspect) or self.box_aspect <= 0.0:
+                raise ValueError(f"{code}: box_aspect must be finite and positive")
+            object.__setattr__(self, "box_aspect", float(self.box_aspect))
+            if (
+                self.aspect_policy is AspectPolicy.EQUAL
+                and self.aspect_adjustable is AspectAdjustable.BOX
+            ):
+                raise ValueError(
+                    f"{code}: box_aspect with a fixed data aspect requires "
+                    "aspect_adjustable=DATALIM"
+                )
         if self.aspect_policy is AspectPolicy.AUTO and (
             self.data_aspect != 1.0
             or self.aspect_adjustable is not AspectAdjustable.BOX
-            or self.aspect_anchor != (0.5, 0.5)
+            or (self.aspect_anchor != (0.5, 0.5) and self.box_aspect is None)
         ):
             raise ValueError(
                 f"{code}: data_aspect, aspect_adjustable and aspect_anchor require "
-                "aspect_policy=EQUAL"
+                "aspect_policy=EQUAL (aspect_anchor also applies with box_aspect)"
             )
         validate_view2d_limits("x_range", self.x_range)
         validate_view2d_limits("y_range", self.y_range)
@@ -107,6 +124,11 @@ class View2D:
     def fixed_aspect(self) -> bool:
         """Whether the view constrains its data aspect (GSP-SCENE-019)."""
         return self.aspect_policy is AspectPolicy.EQUAL
+
+    @property
+    def constrains_plot_box(self) -> bool:
+        """Whether the plot rectangle or limits are resolved against the plot box."""
+        return self.fixed_aspect or self.box_aspect is not None
 
     @property
     def xlim(self) -> tuple[float, float]:
@@ -175,22 +197,35 @@ def fixed_aspect_box_ratio(view: View2D) -> float:
     return view.data_aspect * abs(y1 - y0) / abs(x1 - x0)
 
 
+def plot_box_ratio(view: View2D) -> float | None:
+    """Height/width ratio the plot rectangle must have, or None when unconstrained.
+
+    ``box_aspect`` (GSP-SCENE-024) fixes the ratio directly; otherwise a BOX
+    fixed-aspect view (GSP-SCENE-019) derives it from its data aspect and limits.
+    """
+    if view.box_aspect is not None:
+        return view.box_aspect
+    if view.fixed_aspect and view.aspect_adjustable is AspectAdjustable.BOX:
+        return fixed_aspect_box_ratio(view)
+    return None
+
+
 def fixed_aspect_plot_rect(view: View2D, available: LogicalPixelRect) -> LogicalPixelRect:
     """Return the plot rectangle a View2D uses inside an available plot rectangle.
 
     ``available`` is the plot rectangle the adapter resolves without the aspect
-    constraint (panel allocation minus guide reserves, top-left origin). AUTO and
-    DATALIM views use it unchanged. BOX views shrink exactly one dimension to
-    ``fixed_aspect_box_ratio`` and place the result by ``aspect_anchor``
+    constraint (panel allocation minus guide reserves, top-left origin). Views
+    without a ``plot_box_ratio`` use it unchanged. Others (BOX fixed aspect or
+    ``box_aspect``) shrink exactly one dimension to that ratio and place the result by ``aspect_anchor``
     (fractions of the slack from the left and from the top).
     """
     if not isinstance(available, LogicalPixelRect):
         raise TypeError("available must be a LogicalPixelRect")
-    if not view.fixed_aspect or view.aspect_adjustable is not AspectAdjustable.BOX:
+    ratio = plot_box_ratio(view)
+    if ratio is None:
         return available
     if available.width <= 0.0 or available.height <= 0.0:
         raise ValueError("fixed aspect requires a non-empty available plot rectangle")
-    ratio = fixed_aspect_box_ratio(view)
     width, height = available.width, available.height
     if height / width > ratio:
         height = width * ratio

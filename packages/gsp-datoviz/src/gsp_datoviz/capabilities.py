@@ -917,6 +917,7 @@ def gsp_capability_snapshot_from_datoviz(
             ),
             view2d_fixed_aspect="adapted" if fixed_aspect_api_ready(dvz) else "unsupported",
             view2d_links="native",
+            view2d_box_aspect="adapted" if fixed_aspect_api_ready(dvz) else "unsupported",
             axes_text=_axes_text_ready(dvz),
         ),
         guide_layout_capability=GuideLayoutCapability(

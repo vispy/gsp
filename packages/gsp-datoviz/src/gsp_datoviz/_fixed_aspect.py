@@ -5,8 +5,10 @@ BOX views then add panel padding (applied before reserves, so guides follow the
 shrunk plot) and DATALIM views apply the expanded effective limits; both come
 from the shared GSP resolvers. Tick-label reserves can change with the new
 geometry, so the resolution repeats until the native plot rectangle is stable.
+GSP-SCENE-024 box aspects pad the panel the same way to a constant ratio.
 The result is resolved once at render: live resize does not re-resolve it.
-Navigation keeps it because fixed-aspect zoom is uniform.
+Navigation keeps it because fixed-aspect zoom is uniform and a box aspect does
+not depend on the limits.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from gsp.protocol import (
     fixed_aspect_box_ratio,
     fixed_aspect_plot_rect,
     fixed_aspect_view_limits,
+    plot_box_ratio,
 )
 
 from ._state import DatovizV04Unsupported
@@ -71,16 +74,15 @@ def native_plot_rect(dvz: Any, panel: Any) -> LogicalPixelRect:
 
 def apply_fixed_aspect(renderer: Any, view: View2D) -> View2D:
     """Constrain the active panel's native plot rectangle or limits; return the shown view."""
-    # Lazy: native_api imports capabilities, which imports this module.
-    from .native_api import _ctypes_pointer_arg, _require_datoviz_success
-
     dvz, panel = renderer.dvz, renderer.panel
     if not fixed_aspect_api_ready(dvz):
         raise DatovizV04Unsupported(
             f"{TransformDiagnosticCode.VIEW2D_ASPECT_UNSUPPORTED.value}: Datoviz runtime lacks "
             "the panel padding and frame readback APIs fixed aspect needs"
         )
-    if view.aspect_adjustable is AspectAdjustable.DATALIM:
+    if plot_box_ratio(view) is not None:
+        _pad_to_plot_box(dvz, panel, view)
+    if view.fixed_aspect and view.aspect_adjustable is AspectAdjustable.DATALIM:
         effective = view
         for _ in range(_ITERATIONS):
             # Always resolve from the requested view so expansion never compounds.
@@ -91,6 +93,14 @@ def apply_fixed_aspect(renderer: Any, view: View2D) -> View2D:
             renderer.apply_retained_view2d_navigation(effective)
         _check_scale(effective, native_plot_rect(dvz, panel))
         return effective
+    return view
+
+
+def _pad_to_plot_box(dvz: Any, panel: Any, view: View2D) -> None:
+    """Pad the panel so its native plot rectangle has ``plot_box_ratio(view)``."""
+    # Lazy: native_api imports capabilities, which imports this module.
+    from .native_api import _ctypes_pointer_arg, _require_datoviz_success
+
     base = dvz.DvzPanelReserve()
     if not dvz.dvz_panel_get_padding(panel, _ctypes_pointer_arg(base)):
         raise DatovizV04Unsupported("Datoviz panel padding readback failed")
@@ -125,16 +135,20 @@ def apply_fixed_aspect(renderer: Any, view: View2D) -> View2D:
         _require_datoviz_success(
             dvz.dvz_panel_set_padding(panel, padding), "fixed-aspect panel padding failed"
         )
-    _check_scale(view, native_plot_rect(dvz, panel))
-    return view
+    _check_ratio(plot_box_ratio(view), native_plot_rect(dvz, panel))
 
 
 def _check_scale(view: View2D, plot: LogicalPixelRect) -> None:
-    """Fail explicitly when the native geometry did not converge to the aspect."""
-    ratio = fixed_aspect_box_ratio(view)
+    """Fail explicitly when the native geometry did not converge to the data aspect."""
+    _check_ratio(fixed_aspect_box_ratio(view), plot, f"data aspect {view.data_aspect:g}")
+
+
+def _check_ratio(ratio: float | None, plot: LogicalPixelRect, what: str = "") -> None:
+    if ratio is None:
+        return
     if abs(plot.height - ratio * plot.width) > 1.0 + 1e-3 * plot.height:
         raise DatovizV04Unsupported(
             f"{TransformDiagnosticCode.VIEW2D_ASPECT_UNSUPPORTED.value}: native plot rectangle "
-            f"{plot.width:.1f}x{plot.height:.1f} px did not converge to data aspect "
-            f"{view.data_aspect:g}"
+            f"{plot.width:.1f}x{plot.height:.1f} px did not converge to "
+            f"{what or f'box ratio {ratio:g}'}"
         )

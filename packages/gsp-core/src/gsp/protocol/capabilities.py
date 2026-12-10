@@ -277,12 +277,17 @@ class LayoutCapability:
     view2d_links: GuideRealizationStatus = "unsupported"
     # GSP-SCENE-023 TextVisual in CoordinateSpace.AXES (plot-rectangle fraction).
     axes_text: bool = False
+    # GSP-SCENE-024 View2D.box_aspect: native (live on resize), adapted (resolved at
+    # render) or unsupported.
+    view2d_box_aspect: GuideRealizationStatus = "unsupported"
 
     def __post_init__(self) -> None:
         if self.view2d_fixed_aspect not in ("native", "resolved", "adapted", "unsupported"):
             raise ValueError(
                 "view2d_fixed_aspect must be native, resolved, adapted, or unsupported"
             )
+        if self.view2d_box_aspect not in ("native", "adapted", "unsupported"):
+            raise ValueError("view2d_box_aspect must be native, adapted, or unsupported")
         if self.view2d_links not in ("native", "unsupported"):
             raise ValueError("view2d_links must be native or unsupported")
         if self.resolved_layout_produce not in ("none", "partial", "full"):

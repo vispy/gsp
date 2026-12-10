@@ -911,6 +911,20 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-024",
+      "notes": "Matplotlib realizes it with set_box_aspect (live). Datoviz pads the panel once at render (adapted), like GSP-SCENE-019 BOX views.",
+      "source": "docs/specification/scene.md",
+      "statement": "View2D.box_aspect fixes the plot rectangle's height/width ratio independently of the data ranges; adapters realize it or fail explicitly.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_box_aspect_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_box_aspect.py",
+        "packages/gsp-datoviz/tests/test_datoviz_box_aspect.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",

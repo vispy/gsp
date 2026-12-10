@@ -47,6 +47,7 @@ from gsp.protocol import (
     TransformDiagnosticCode,
     View2D,
     View3D,
+    fixed_aspect_plot_rect,
     fixed_aspect_view_limits,
     View3DDiagnosticCode,
     View3DProjectionSnapshot,
@@ -333,7 +334,7 @@ def _render_protocol_scene_with_layout(
     colorbar_guide_tuple = tuple(colorbar_guides)
     if (
         view is not None
-        and view.fixed_aspect
+        and view.constrains_plot_box
         and (layout_snapshot is not None or decorations_owned_by_layers)
     ):
         raise ValueError(
@@ -464,7 +465,7 @@ def _render_protocol_scene_with_layout(
     if layout_snapshot is None:
         if not decorations_owned_by_layers:
             _fit_guides_inside_panel(axes, colorbars, resolved_panel_rect, target)
-            if view is not None and view.fixed_aspect:
+            if view is not None and view.constrains_plot_box:
                 view = _apply_fixed_aspect(axes, view, axis_guide_tuple, colorbars, target)
         snapshot = resolve_matplotlib_layout_snapshot(
             figure,
@@ -2047,17 +2048,20 @@ def _apply_fixed_aspect(
     available = LogicalPixelRect(
         pos.x0 * width, (1.0 - pos.y1) * height, pos.width * width, pos.height * height
     )
-    effective = fixed_aspect_view_limits(view, available)
+    effective = fixed_aspect_view_limits(view, fixed_aspect_plot_rect(view, available))
     if effective != view:
         axes.set_xlim(effective.x_range)
         axes.set_ylim(effective.y_range)
         render_axis_guides(axes, effective, axis_guides)
     anchor_x, anchor_y = view.aspect_anchor
-    axes.set_aspect(
-        view.data_aspect,
-        adjustable=view.aspect_adjustable.value,
-        anchor=(anchor_x, 1.0 - anchor_y),
-    )
+    anchor = (anchor_x, 1.0 - anchor_y)
+    if view.box_aspect is not None:
+        # GSP-SCENE-024: Matplotlib's own box aspect, live on resize.
+        axes.set_box_aspect(view.box_aspect)
+    if view.fixed_aspect:
+        axes.set_aspect(view.data_aspect, adjustable=view.aspect_adjustable.value, anchor=anchor)
+    else:
+        axes.set_anchor(anchor)
     axes.apply_aspect()
     for guide, cax in colorbars:
         cax.set_position(_colorbar_bounds(axes, guide))
