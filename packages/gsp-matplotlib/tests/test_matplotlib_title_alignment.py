@@ -27,3 +27,15 @@ def test_left_centre_and_right_titles_use_matplotlib_locations() -> None:
     finally:
         plt.close(result.figure)
         session.close()
+
+
+def test_multi_line_titles_keep_their_lines() -> None:
+    titles = (PanelTextGuide("title:ml", "panel:top", PanelTextRole.TITLE, "one\ntwo"),)
+    scene = dataclasses.replace(shared_x_scene(), panel_text_guides=titles)
+    session = MatplotlibSession(request=SessionRequest())
+    result = session.render(scene)
+    try:
+        assert result.axes_for_panel("panel:top").title.get_text() == "one\ntwo"
+    finally:
+        plt.close(result.figure)
+        session.close()

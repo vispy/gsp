@@ -54,7 +54,12 @@ def add_panel_title(
     panel = renderer.panel
     font_size = guide.style.title_font_size_px
     gap = guide.style.guide_margin_px
+    multiline = "\n" in guide.text
+    if "\r" in guide.text:
+        raise DatovizV04Unsupported("Datoviz panel titles refuse carriage returns")
     if layout is not None:
+        if multiline:
+            raise DatovizV04Unsupported("consumed layouts support single-line titles only")
         bounds, font_size = _consumed_title_geometry(guide, layout)
         panel = _create_panel(dvz, renderer.figure, bounds)
         gap = 0.0
@@ -73,7 +78,12 @@ def add_panel_title(
         desc.gap_px = gap
     title = dvz.dvz_panel_title(panel, _ctypes_pointer_arg(desc))
     if not title:
-        raise DatovizV04Unsupported("Datoviz rejected the panel title")
+        raise DatovizV04Unsupported(
+            "Datoviz rejected the multi-line panel title (needs a Datoviz with multi-line "
+            "titles, GSP-SCENE-022)"
+            if multiline
+            else "Datoviz rejected the panel title"
+        )
     style = dvz.dvz_text_style()
     style.size_px = font_size if font_size is not None else 18.0
     style.color[:] = (32, 32, 32, 255)
