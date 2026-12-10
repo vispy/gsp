@@ -19,6 +19,7 @@ from gsp.protocol import (
     MarkerVisual,
     MeshVisual,
     NormalizeKind,
+    PathVisual,
     PointVisual,
     ScalarColorDomain,
     ScalarColorEncoding,
@@ -260,3 +261,40 @@ def test_mesh_visual_rejects_face_scalar_encoding_conflicts():
                 color_scale_id="scale:mesh",
             ),
         )
+
+
+def _path_encoding(values, slot=ScalarColorSlot.COLOR):
+    return ScalarColorEncoding(
+        slot=slot, values=np.asarray(values, dtype=np.float32), color_scale_id="scale:paths"
+    )
+
+
+_PATH_POSITIONS = np.array([[0.0, 0.0], [1.0, 1.0], [2.0, 0.0], [0.0, 1.0], [1.0, 2.0]])
+
+
+def test_path_visual_accepts_per_subpath_scalar_color_encoding():
+    visual = PathVisual(
+        id="visual:paths",
+        positions=_PATH_POSITIONS,
+        path_lengths=(3, 2),
+        colors=None,
+        widths=2.0,
+        color_encoding=_path_encoding([0.0, 1.0]),
+    )
+
+    assert visual.colors is None
+    assert visual.color_encoding.values.shape == (2,)
+
+
+@pytest.mark.parametrize(
+    ("colors", "encoding", "match"),
+    [
+        (np.full((2, 4), 255, dtype=np.uint8), _path_encoding([0.0, 1.0]), "mutually exclusive"),
+        (None, None, "colors is required"),
+        (None, _path_encoding([0.0, 0.5, 1.0]), "shape"),
+        (None, _path_encoding([0.0, 1.0], slot=ScalarColorSlot.FILL), "slot"),
+    ],
+)
+def test_path_visual_rejects_invalid_scalar_color_encoding(colors, encoding, match):
+    with pytest.raises(ValueError, match=match):
+        PathVisual("visual:bad", _PATH_POSITIONS, (3, 2), colors, 2.0, color_encoding=encoding)

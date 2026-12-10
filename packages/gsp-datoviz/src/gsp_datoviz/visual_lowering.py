@@ -694,7 +694,7 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
         )
     )
     _record_transform_adaptation(self.transform_adaptations, visual.id, visual.transform)
-    colors = _expand_path_colors(visual)
+    colors = _expand_path_colors(visual, self.color_scales)
     widths = self._scale_canvas_px_array(_expand_path_widths(visual))
     subpaths = np.ascontiguousarray(np.array(visual.path_lengths, dtype=np.uint32))
 

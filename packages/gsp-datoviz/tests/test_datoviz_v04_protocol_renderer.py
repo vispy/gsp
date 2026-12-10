@@ -4199,6 +4199,34 @@ def test_add_path_visual_uses_dvz_path_subpaths_styles_and_expanded_attributes()
     assert add_visual_call[:3] == ("add_visual", "panel", "path-visual")
 
 
+def test_add_path_visual_cpu_premaps_per_subpath_scalar_color_to_canonical_rgba8():
+    fake = FakeDatovizV04WithQueryCapabilities()
+    scale = _test_color_scale(colormap_id=ColorMapId.GRAY)
+    renderer = DatovizV04ProtocolRenderer(dvz=fake, color_scales={scale.id: scale})
+    visual = PathVisual(
+        id="visual:scalar-paths",
+        positions=np.array(
+            [[-0.5, 0.25], [0.0, 0.5], [0.25, 0.0], [0.5, -0.25], [0.75, 0.25]],
+            dtype=np.float32,
+        ),
+        path_lengths=(3, 2),
+        colors=None,
+        widths=2.0,
+        color_encoding=ScalarColorEncoding(
+            slot=ScalarColorSlot.COLOR,
+            values=np.array([-1.0, 0.5], dtype=np.float32),
+            color_scale_id=scale.id,
+        ),
+    )
+
+    renderer.add_path_visual(visual)
+
+    color_upload = [call for call in _calls(fake, "set_data") if call[2] == "color"][0]
+    np.testing.assert_array_equal(
+        color_upload[3], [[0, 0, 0, 255]] * 3 + [[128, 128, 128, 255]] * 2
+    )
+
+
 def test_renderer_configures_equal_aspect_ndc_panel_when_available():
     fake = FakeDatovizV04()
     DatovizV04ProtocolRenderer(dvz=fake)

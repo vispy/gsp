@@ -831,7 +831,13 @@ def _create_protocol_visual(
             axes, visual, view=view, transform_resources=transform_resources
         )
     if isinstance(visual, PathVisual):
-        return render_path_visual(axes, visual, view=view, transform_resources=transform_resources)
+        return render_path_visual(
+            axes,
+            visual,
+            view=view,
+            color_scales=color_scales,
+            transform_resources=transform_resources,
+        )
     if isinstance(visual, MeshVisual):
         return render_mesh_visual(
             axes,
@@ -1720,6 +1726,7 @@ def render_path_visual(
     visual: PathVisual,
     *,
     view: View2D | None = None,
+    color_scales: Mapping[str, ColorScale] | None = None,
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
 ) -> tuple[matplotlib.patches.PathPatch, ...]:
     """Render protocol open polyline subpaths into a Matplotlib axes."""
@@ -1727,7 +1734,15 @@ def render_path_visual(
         axes, visual, visual.positions, view, transform_resources
     )
     subpaths = _path_subpath_arrays(visual, positions)
-    colors = _rgba_for_matplotlib(visual.colors)
+    if visual.color_encoding is not None:
+        scale = resolve_color_scale(color_scales, visual.color_encoding.color_scale_id)
+        colors = map_scalar_values(
+            visual.color_encoding.values, scale, alpha=visual.color_encoding.alpha
+        )
+    elif visual.colors is None:
+        raise ValueError("PathVisual requires colors or color_encoding")
+    else:
+        colors = _rgba_for_matplotlib(visual.colors)
     linewidths = _linewidth_values_from_pixel_widths(axes, visual.widths)
     width_values = (
         linewidths

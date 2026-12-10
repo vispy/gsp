@@ -614,19 +614,22 @@ class PathVisual:
     """Semantic open polyline/subpath visual model.
 
     ``path_lengths`` partitions ordered vertices into open subpaths. ``widths`` are
-    rendered screen-pixel stroke widths and are scalar or per subpath.
+    rendered screen-pixel stroke widths and are scalar or per subpath. ``colors``
+    may be ``None`` only when ``color_encoding`` maps one scalar per subpath through
+    a color scale (slot ``color``, domain ``item``).
     """
 
     id: str
     positions: FloatArray
     path_lengths: tuple[int, ...]
-    colors: ColorArray
+    colors: ColorArray | None
     widths: FloatArray | float
     cap: StrokeCap = StrokeCap.BUTT
     join: StrokeJoin = StrokeJoin.MITER
     miter_limit: float = 4.0
     coordinate_space: CoordinateSpace = CoordinateSpace.NDC
     transform: VisualTransformBinding | None = None
+    color_encoding: ScalarColorEncoding | None = None
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -639,7 +642,19 @@ class PathVisual:
         if sum(self.path_lengths) != point_count:
             raise ValueError("path_lengths sum must match positions length")
         path_count = len(self.path_lengths)
-        _validate_rgba_array(self.colors, shape=(path_count, 4), field_name="colors")
+        if self.color_encoding is None:
+            if self.colors is None:
+                raise ValueError("colors is required when color_encoding is omitted")
+            _validate_rgba_array(self.colors, shape=(path_count, 4), field_name="colors")
+        else:
+            if self.colors is not None:
+                raise ValueError("colors and color_encoding are mutually exclusive")
+            validate_scalar_encoding_shape(
+                self.color_encoding,
+                slot=ScalarColorSlot.COLOR,
+                shape=(path_count,),
+                domain=ScalarColorDomain.ITEM,
+            )
         _validate_sizes(self.widths, path_count, field_name="widths")
         if not np.isfinite(self.miter_limit):
             raise ValueError("miter_limit must be finite")

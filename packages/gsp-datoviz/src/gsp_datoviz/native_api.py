@@ -19,6 +19,7 @@ from gsp.protocol import (
     CanvasMetricsSource,
     CanvasSize,
     CapabilitySnapshot,
+    ColorScale,
     MarkerShape,
     OrthographicProjection3D,
     PathVisual,
@@ -37,6 +38,7 @@ from gsp.protocol import (
     View3D,
     View3DDiagnosticCode,
 )
+from gsp.protocol.color_mapping import resolve_color_scale
 from gsp.protocol.visuals import CoordinateSpace, ImageInterpolation
 
 from gsp_datoviz.capabilities import (
@@ -91,6 +93,7 @@ from ._state import (
 from .colors import (
     _rgba8,
     _rgba8_scalar,
+    _rgba8_scalar_values,
 )
 
 
@@ -1133,8 +1136,18 @@ def _stroke_join_value(dvz: Any, join: StrokeJoin) -> int:
     return _STROKE_JOIN_FALLBACKS[join]
 
 
-def _expand_path_colors(visual: PathVisual) -> npt.NDArray[np.uint8]:
-    colors = _rgba8(visual.colors)
+def _expand_path_colors(
+    visual: PathVisual, color_scales: Mapping[str, ColorScale] | None = None
+) -> npt.NDArray[np.uint8]:
+    if visual.color_encoding is not None:
+        scale = resolve_color_scale(color_scales, visual.color_encoding.color_scale_id)
+        colors = _rgba8_scalar_values(
+            visual.color_encoding.values, scale, alpha=float(visual.color_encoding.alpha)
+        )
+    elif visual.colors is None:
+        raise ValueError("PathVisual requires colors or color_encoding")
+    else:
+        colors = _rgba8(visual.colors)
     return np.ascontiguousarray(np.repeat(colors, visual.path_lengths, axis=0))
 
 

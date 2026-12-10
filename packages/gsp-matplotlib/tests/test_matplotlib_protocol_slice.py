@@ -1246,6 +1246,33 @@ def test_render_path_visual_creates_open_path_patches_with_pixel_widths():
         plt.close(fig)
 
 
+def test_render_path_visual_maps_per_subpath_scalar_color_encoding():
+    """PathVisual scalar colors render through canonical S026 mapping per subpath."""
+    fig, ax = plt.subplots()
+    try:
+        scale = _test_color_scale(colormap_id=ColorMapId.GRAY)
+        visual = PathVisual(
+            id="visual:paths",
+            positions=np.array([[0.0, 0.0], [0.5, 0.5], [1.0, 0.0], [0.0, 1.0]], np.float32),
+            path_lengths=(2, 2),
+            colors=None,
+            widths=2.0,
+            color_encoding=ScalarColorEncoding(
+                slot=ScalarColorSlot.COLOR,
+                values=np.array([0.0, 0.5], dtype=np.float32),
+                color_scale_id=scale.id,
+            ),
+        )
+
+        artists = render_path_visual(ax, visual, color_scales={scale.id: scale})
+
+        expected = map_scalar_values(visual.color_encoding.values, scale)
+        for artist, rgba in zip(artists, expected, strict=True):
+            np.testing.assert_allclose(artist.get_edgecolor(), rgba)
+    finally:
+        plt.close(fig)
+
+
 def test_render_path_visual_applies_inline_transform_to_vertices():
     """Path vertices are transformed while stroke width remains screen-pixel based."""
     fig, ax = plt.subplots()

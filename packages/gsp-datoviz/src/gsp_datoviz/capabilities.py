@@ -446,8 +446,9 @@ def gsp_capability_snapshot_from_datoviz(
             ),
         },
         "s026_scalar_color": (
-            "finite eager scalar ImageVisual, PointVisual, and MarkerVisual fill "
-            "data are CPU pre-mapped to canonical GSP RGBA8; point/image scalar "
+            "finite eager scalar ImageVisual, PointVisual, MarkerVisual fill and "
+            "per-subpath PathVisual color data are CPU pre-mapped to canonical GSP "
+            "RGBA8; point/image scalar "
             "source values are retained for semantic query payloads"
         ),
         "s026_scalar_color_capabilities": (
@@ -461,6 +462,7 @@ def gsp_capability_snapshot_from_datoviz(
             "gsp.scalar-image.color-scale@0.1",
             "gsp.point.scalar-color@0.1",
             "gsp.marker.scalar-fill@0.1",
+            "gsp.path.scalar-color@0.1",
             "gsp.colorbar-guide.render@0.1",
             "gsp.scalar-query.source-value@0.1",
             "gsp.scalar-query.normalized-value@0.1",

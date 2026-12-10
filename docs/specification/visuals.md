@@ -124,11 +124,12 @@ The default `legacy` shading preserves existing v1 backend appearance and does n
 |---|---|---|
 | `positions` | float array | `(N,2)` or accepted `(N,3)`
 | `path_lengths` | positive integer tuple | sum equals `N`; each accepted subpath has at least 2 vertices
-| `colors` | RGBA | family-defined uniform or per-subpath association
+| `colors` | RGBA or null | family-defined uniform or per-subpath association; null only with `color_encoding`
 | `width` | non-negative float | logical pixels
 | `cap` | cap enum | default `butt`
 | `join` | `miter`, `round`, `bevel` | default `miter`
 | `miter_limit` | positive finite float | required for miter behavior; default contract value |
+| `color_encoding` | scalar encoding or null | one value per subpath `(len(path_lengths),)`, slot `color`, domain `item`; mutually exclusive with `colors`; default null |
 
 `GSP-VIS-008`: segment independence and path connectivity are distinct semantics. Converting one to the other is an adaptation unless topology and cap/join behavior remain exactly equivalent.
 

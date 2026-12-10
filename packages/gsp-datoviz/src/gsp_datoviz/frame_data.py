@@ -94,8 +94,11 @@ def prepare(scene: Scene, old: Scene, renderer: Any, canvas: ResolvedCanvas) -> 
                     )
                 )
                 attrs.append(("position", path_positions))
-            colors = _expand_path_colors(visual)
-            if visual.colors is not prior.colors:
+            colors = _expand_path_colors(visual, renderer.color_scales)
+            if (
+                visual.colors is not prior.colors
+                or visual.color_encoding is not prior.color_encoding
+            ):
                 attrs.append(("color", colors))
             if visual.widths is not prior.widths:
                 attrs.append(
