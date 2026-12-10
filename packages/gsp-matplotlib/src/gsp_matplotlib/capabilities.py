@@ -234,6 +234,7 @@ def capability_snapshot() -> CapabilitySnapshot:
             ),
             view2d_fixed_aspect="native",
             view2d_links="native",
+            axes_text=True,
         ),
         guide_layout_capability=GuideLayoutCapability(
             panel_text_title_alignment=True,

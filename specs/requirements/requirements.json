@@ -897,6 +897,20 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-023",
+      "notes": "Matplotlib realizes it with transAxes. Datoviz needs DVZ_SCENE_ANCHOR_PLOT (local feature wheel) and refuses otherwise.",
+      "source": "docs/specification/scene.md",
+      "statement": "A 2D TextVisual in CoordinateSpace.AXES stays at fixed fractions of its View2D plot rectangle under navigation and resize; adapters realize it or fail explicitly.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_axes_text_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_axes_text.py",
+        "packages/gsp-datoviz/tests/test_datoviz_axes_text.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",

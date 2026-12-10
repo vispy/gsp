@@ -170,6 +170,14 @@ class DatovizSession:
             self._diagnostics.append(LEGEND_ADAPTATION)
         if scene.figure_title_guides and FIGURE_TITLE_ADAPTATION not in self._diagnostics:
             self._diagnostics.append(FIGURE_TITLE_ADAPTATION)
+        if layout_snapshot is not None and any(
+            getattr(visual, "coordinate_space", None) is CoordinateSpace.AXES
+            for visual in scene.visuals
+        ):
+            raise ValueError(
+                "Datoviz AXES text (GSP-SCENE-023) requires adapter-resolved layout, "
+                "not a consumed layout snapshot"
+            )
         if scene.view2d_links and layout_snapshot is not None:
             raise ValueError(
                 "Datoviz view links (GSP-SCENE-021) require adapter-resolved layout, "

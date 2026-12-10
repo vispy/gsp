@@ -275,6 +275,8 @@ class LayoutCapability:
     # GSP-SCENE-021 View2D range links: native (navigation keeps linked ranges equal)
     # or unsupported.
     view2d_links: GuideRealizationStatus = "unsupported"
+    # GSP-SCENE-023 TextVisual in CoordinateSpace.AXES (plot-rectangle fraction).
+    axes_text: bool = False
 
     def __post_init__(self) -> None:
         if self.view2d_fixed_aspect not in ("native", "resolved", "adapted", "unsupported"):

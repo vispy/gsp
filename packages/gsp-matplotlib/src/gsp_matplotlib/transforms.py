@@ -60,6 +60,8 @@ def declared_to_plot_ndc(
     """Map a declared-space coordinate to plot NDC."""
     if coordinate_space is CoordinateSpace.DATA:
         return data_to_plot_ndc(coordinate, view)
+    if coordinate_space is CoordinateSpace.AXES:
+        return (2.0 * coordinate[0] - 1.0, 2.0 * coordinate[1] - 1.0)
     return coordinate
 
 

@@ -1067,6 +1067,8 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
                 self.panel_bounds,
             )
         else:
+            # DATA: data coordinates; AXES: plot-rectangle fractions, y up
+            # (DVZ_SCENE_ANCHOR_PLOT, GSP-SCENE-023).
             position_x = float(positions[index, 0])
             position_y = float(positions[index, 1])
         placement.position[0] = position_x

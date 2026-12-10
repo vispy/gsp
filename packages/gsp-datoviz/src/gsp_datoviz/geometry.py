@@ -59,7 +59,7 @@ def _adapt_visual_positions(
     cpu_map_data_to_view: bool = False,
 ) -> npt.NDArray[np.float32] | npt.NDArray[np.float64]:
     transformed = _cpu_adapt_affine_positions(visual_id, positions, transform, transform_resources)
-    if coordinate_space is CoordinateSpace.NDC:
+    if coordinate_space in (CoordinateSpace.NDC, CoordinateSpace.AXES):
         return transformed
     if coordinate_space is CoordinateSpace.DATA:
         if cpu_map_data_to_view:

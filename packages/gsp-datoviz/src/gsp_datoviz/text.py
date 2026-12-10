@@ -32,8 +32,18 @@ from .native_api import (
 )
 
 
+def axes_text_ready(dvz: Any) -> bool:
+    """Return whether Datoviz exposes the plot-rectangle text anchor (GSP-SCENE-023)."""
+    if dvz is None:
+        return False
+    if getattr(dvz, "DVZ_SCENE_ANCHOR_PLOT", None) is not None:
+        return True
+    enum_type = getattr(dvz, "DvzSceneAnchor", None)
+    return enum_type is not None and hasattr(enum_type, "DVZ_SCENE_ANCHOR_PLOT")
+
+
 def _text_placement_mode_value(dvz: Any, coordinate_space: CoordinateSpace) -> int:
-    if coordinate_space == CoordinateSpace.NDC:
+    if coordinate_space in (CoordinateSpace.NDC, CoordinateSpace.AXES):
         name = "DVZ_TEXT_PLACEMENT_SCREEN"
         fallback = DVZ_TEXT_PLACEMENT_SCREEN
     elif coordinate_space == CoordinateSpace.DATA:
@@ -53,6 +63,15 @@ def _text_placement_mode_value(dvz: Any, coordinate_space: CoordinateSpace) -> i
 
 
 def _text_anchor_value(dvz: Any, coordinate_space: CoordinateSpace) -> int:
+    if coordinate_space == CoordinateSpace.AXES:
+        if not axes_text_ready(dvz):
+            raise DatovizV04Unsupported(
+                "Datoviz AXES TextVisual requires DVZ_SCENE_ANCHOR_PLOT (GSP-SCENE-023)"
+            )
+        value = getattr(dvz, "DVZ_SCENE_ANCHOR_PLOT", None)
+        if value is None:
+            value = dvz.DvzSceneAnchor.DVZ_SCENE_ANCHOR_PLOT
+        return int(value)
     if coordinate_space == CoordinateSpace.NDC:
         name = "DVZ_SCENE_ANCHOR_PANEL_CENTER"
         fallback = DVZ_SCENE_ANCHOR_PANEL_CENTER

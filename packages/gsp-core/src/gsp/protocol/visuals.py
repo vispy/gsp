@@ -26,6 +26,10 @@ class CoordinateSpace(str, Enum):
 
     NDC = "ndc"
     DATA = "data"
+    # GSP-SCENE-023: plot-rectangle fraction of the attached View2D ((0, 0) bottom-left,
+    # (1, 1) top-right); fixed relative to the plot under navigation and resize.
+    # 2D TextVisual only.
+    AXES = "axes"
 
 
 class ImageInterpolation(str, Enum):

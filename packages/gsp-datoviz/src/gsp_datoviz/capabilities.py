@@ -917,6 +917,7 @@ def gsp_capability_snapshot_from_datoviz(
             ),
             view2d_fixed_aspect="adapted" if fixed_aspect_api_ready(dvz) else "unsupported",
             view2d_links="native",
+            axes_text=_axes_text_ready(dvz),
         ),
         guide_layout_capability=GuideLayoutCapability(
             axis_native=True,
@@ -1353,6 +1354,12 @@ def _unsupported(diagnostic: str) -> AxisProviderCapability:
         provider_status="unsupported",
         diagnostics=(diagnostic,),
     )
+
+
+def _axes_text_ready(dvz: Any) -> bool:
+    from .text import axes_text_ready  # Deferred like the guide probe below.
+
+    return axes_text_ready(dvz)
 
 
 def _tick_label_visibility_ready(dvz: Any) -> bool:

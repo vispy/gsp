@@ -2105,6 +2105,8 @@ def _render_positions(
         return transformed, axes.transData
     if visual.coordinate_space == CoordinateSpace.NDC:
         return plot_ndc_to_axes_fraction(transformed), axes.transAxes
+    if visual.coordinate_space == CoordinateSpace.AXES and isinstance(visual, TextVisual):
+        return np.asarray(transformed, dtype=np.float64), axes.transAxes
     raise ValueError(f"unsupported coordinate_space: {visual.coordinate_space!r}")
 
 

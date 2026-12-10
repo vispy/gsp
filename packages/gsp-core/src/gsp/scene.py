@@ -172,6 +172,20 @@ class Scene:
                 raise ValueError(
                     f"{type(visual).__name__} positions3d require CoordinateSpace.DATA"
                 )
+            if visual.coordinate_space is CoordinateSpace.AXES:
+                if not isinstance(visual, TextVisual) or dimension != 2:
+                    raise ValueError(
+                        f"CoordinateSpace.AXES is only supported for 2D TextVisual; "
+                        f"{visual.id!r} is a {type(visual).__name__}"
+                    )
+                if visual.transform is not None:
+                    raise ValueError(
+                        f"AXES TextVisual {visual.id!r} does not support a visual transform"
+                    )
+                if attachment.view_id is None or not isinstance(
+                    self.view(attachment.view_id), View2D
+                ):
+                    raise ValueError(f"AXES visual {visual.id!r} requires a View2D attachment")
             if visual.coordinate_space is CoordinateSpace.NDC:
                 if attachment.view_id is not None:
                     raise ValueError(f"NDC visual {visual.id!r} requires a viewless attachment")
