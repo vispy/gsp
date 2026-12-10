@@ -133,10 +133,22 @@ class AxisGuide:
     # axis, spine, axis label and grid stay; hidden tick labels reserve no space.
     tick_marks_visible: bool = True
     tick_labels_visible: bool = True
+    # GSP-SCENE-025: x tick labels rotated counter-clockwise by this angle; each
+    # rotated label's bounding box hangs below the tick with the edge chosen by
+    # ``rotated_tick_label_anchor`` on the tick (Matplotlib rotation_mode "xtick").
+    tick_label_rotation_rad: float = 0.0
 
     def __post_init__(self) -> None:
         validate_id(self.id)
         validate_id(self.view_id)
+        rotation = self.tick_label_rotation_rad
+        if isinstance(rotation, bool) or not isinstance(rotation, (int, float)):
+            raise TypeError("AxisGuide tick_label_rotation_rad must be a real number")
+        if not math.isfinite(rotation):
+            raise ValueError("AxisGuide tick_label_rotation_rad must be finite")
+        object.__setattr__(self, "tick_label_rotation_rad", float(rotation))
+        if rotation and self.dimension != AxisDimension.X:
+            raise ValueError("rotated tick labels are supported on x guides only")
         if not isinstance(self.style, AxisGuideStyle):
             raise TypeError("AxisGuide style must be an AxisGuideStyle")
         for name in ("tick_marks_visible", "tick_labels_visible"):
@@ -178,3 +190,23 @@ def _validate_optional_nonnegative(field_name: str, value: float | None) -> None
         raise ValueError(f"{field_name} must be finite")
     if value < 0.0:
         raise ValueError(f"{field_name} must be non-negative")
+
+
+def rotated_tick_label_anchor(rotation_rad: float) -> str:
+    """Edge of a rotated bottom x tick label's bounding box placed on its tick.
+
+    Matplotlib's rotation_mode "xtick" rule (``Text._ha_for_angle`` with the label
+    hanging below the axis): ``"center"``, ``"left"`` or ``"right"``.
+    """
+    angle = math.degrees(rotation_rad) % 360.0
+    if (
+        angle <= 10
+        or 85 <= angle <= 95
+        or angle >= 350
+        or 170 <= angle <= 190
+        or 265 <= angle <= 275
+    ):
+        return "center"
+    if 10 < angle < 85 or 190 < angle < 265:
+        return "right"
+    return "left"

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from typing import Any, Literal
 
 import matplotlib.axes
@@ -68,6 +70,13 @@ def _render_x_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
     axes.tick_params(
         axis="x", bottom=guide.tick_marks_visible, labelbottom=guide.tick_labels_visible
     )
+    if guide.tick_label_rotation_rad:
+        # GSP-SCENE-025: Matplotlib's own "xtick" rotation mode is the GSP contract.
+        axes.tick_params(
+            axis="x",
+            labelrotation=math.degrees(guide.tick_label_rotation_rad),
+            rotation_mode="xtick",
+        )
     if guide.visible:
         ticks = resolve_ticks(guide.tick_spec, view.x_range)
         axes.set_xticks(ticks.values)

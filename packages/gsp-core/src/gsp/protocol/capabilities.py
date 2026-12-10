@@ -220,6 +220,8 @@ class AxisProviderCapability:
     diagnostics: tuple[str, ...] = ()
     # GSP-SCENE-020: AxisGuide.tick_marks_visible / tick_labels_visible realized.
     supports_tick_visibility: bool = False
+    # GSP-SCENE-025: AxisGuide.tick_label_rotation_rad realized on x guides.
+    supports_tick_label_rotation: bool = False
 
     def __post_init__(self) -> None:
         if not self.provider_id:

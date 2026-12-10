@@ -42,6 +42,15 @@ def tick_label_visibility_ready(dvz: Any) -> bool:
     return any(field[0] == "show_tick_labels" for field in fields)
 
 
+def tick_label_rotation_ready(dvz: Any) -> bool:
+    """Whether the native axis style can rotate x tick labels (GSP-SCENE-025)."""
+    style_type = getattr(dvz, "DvzAxisStyle", None) if dvz is not None else None
+    fields = {field[0] for field in getattr(style_type, "_fields_", ())}
+    return {"tick_label_angle", "tick_label_anchor"} <= fields and hasattr(
+        dvz, "DVZ_AXIS_TICK_LABEL_ANCHOR_CENTER"
+    )
+
+
 def _configure_axis_review_style(
     dvz: Any,
     axis: Any,
@@ -49,6 +58,7 @@ def _configure_axis_review_style(
     show_spine: bool = True,
     show_tick_marks: bool = True,
     show_tick_labels: bool = True,
+    tick_label_rotation_rad: float = 0.0,
 ) -> None:
     style_factory = getattr(dvz, "dvz_axis_style", None)
     style_setter = getattr(dvz, "dvz_axis_set_style", None)
@@ -99,6 +109,17 @@ def _configure_axis_review_style(
         raise DatovizV04Unsupported(
             "Datoviz axis style cannot hide tick labels (needs DvzAxisStyle.show_tick_labels)"
         )
+    if tick_label_rotation_rad:
+        if not tick_label_rotation_ready(dvz):
+            raise DatovizV04Unsupported(
+                "Datoviz axis style cannot rotate tick labels "
+                "(needs DvzAxisStyle.tick_label_angle/tick_label_anchor)"
+            )
+        from gsp.protocol import rotated_tick_label_anchor
+
+        anchor = rotated_tick_label_anchor(tick_label_rotation_rad).upper()
+        style.tick_label_angle = float(tick_label_rotation_rad)
+        style.tick_label_anchor = int(getattr(dvz, f"DVZ_AXIS_TICK_LABEL_ANCHOR_{anchor}"))
     _assign_style_color(style, "spine_color", (32, 32, 32, 255))
     _assign_style_color(style, "major_tick_color", (32, 32, 32, 255))
     _assign_style_color(style, "minor_tick_color", (90, 90, 90, 220))

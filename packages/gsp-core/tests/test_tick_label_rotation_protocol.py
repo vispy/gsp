@@ -1,0 +1,30 @@
+"""GSP-SCENE-025 rotated x tick labels: validation and the xtick anchor rule."""
+
+import math
+
+import pytest
+from gsp.protocol import AxisDimension, AxisGuide, AxisSide, rotated_tick_label_anchor
+
+
+def test_x_guides_accept_a_finite_rotation() -> None:
+    guide = AxisGuide("g", "v", AxisDimension.X, AxisSide.BOTTOM, tick_label_rotation_rad=1)
+    assert guide.tick_label_rotation_rad == 1.0
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf")])
+def test_rotation_must_be_finite(value: float) -> None:
+    with pytest.raises(ValueError, match="finite"):
+        AxisGuide("g", "v", AxisDimension.X, AxisSide.BOTTOM, tick_label_rotation_rad=value)
+
+
+def test_y_guides_refuse_rotation() -> None:
+    with pytest.raises(ValueError, match="x guides only"):
+        AxisGuide("g", "v", AxisDimension.Y, AxisSide.LEFT, tick_label_rotation_rad=0.5)
+
+
+@pytest.mark.parametrize(
+    ("degrees", "anchor"),
+    [(0, "center"), (45, "right"), (90, "center"), (-30, "left"), (135, "left"), (200, "right")],
+)
+def test_anchor_follows_matplotlib_xtick_rule(degrees: float, anchor: str) -> None:
+    assert rotated_tick_label_anchor(math.radians(degrees)) == anchor

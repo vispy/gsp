@@ -1255,6 +1255,7 @@ def datoviz_v04_axis_provider_capability(
         supports_style_basic=hasattr(dvz, "dvz_axis_set_style"),
         supports_visible_domain_readback=hasattr(dvz, "dvz_panel_visible_domain"),
         supports_tick_visibility=_tick_label_visibility_ready(dvz),
+        supports_tick_label_rotation=_tick_label_rotation_ready(dvz),
         supports_guide_query=guide_query_supported,
         supports_text_query=False,
         diagnostics=(
@@ -1361,6 +1362,12 @@ def _axes_text_ready(dvz: Any) -> bool:
     from .text import axes_text_ready  # Deferred like the guide probe below.
 
     return axes_text_ready(dvz)
+
+
+def _tick_label_rotation_ready(dvz: Any) -> bool:
+    from .guides import tick_label_rotation_ready  # Deferred: guides imports this module.
+
+    return tick_label_rotation_ready(dvz)
 
 
 def _tick_label_visibility_ready(dvz: Any) -> bool:

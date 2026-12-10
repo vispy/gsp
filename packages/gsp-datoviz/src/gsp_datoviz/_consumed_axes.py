@@ -23,6 +23,8 @@ def validate_consumed_axes(guides: tuple[Any, ...]) -> None:
         raise ValueError(
             "consumed axes support visible non-queryable X/Y guides with empty axis labels"
         )
+    if any(g.tick_label_rotation_rad for g in guides):
+        raise DatovizV04Unsupported("consumed Datoviz layouts refuse rotated tick labels")
     if any(not g.tick_marks_visible or not g.tick_labels_visible for g in guides):
         raise ValueError("consumed axes do not support hidden tick marks or tick labels")
     if len({g.grid_visible for g in guides}) != 1:

@@ -68,6 +68,7 @@ def matplotlib_axis_provider_capability() -> AxisProviderCapability:
         supports_guide_query=True,
         supports_text_query=False,
         supports_tick_visibility=True,
+        supports_tick_label_rotation=True,
     )
 
 

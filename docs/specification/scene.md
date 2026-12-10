@@ -98,6 +98,8 @@ Guides are not pre-rendered decorations. Query geometry and exact layout require
 
 `GSP-SCENE-024`: `View2D.box_aspect` (finite, positive, or `None`) fixes the plot rectangle's height/width ratio independently of the view ranges (Matplotlib `set_box_aspect`). The rectangle is the largest one with that ratio inside the guide-fitted plot rectangle, placed by `aspect_anchor` (`plot_box_ratio`, `fixed_aspect_plot_rect`). It combines with a `DATALIM` fixed data aspect (limits expand against the shrunk box) and is refused with a `BOX` fixed data aspect. Navigation and view links do not change the box. Adapters advertise `LayoutCapability.view2d_box_aspect` (`native` when it stays live on resize, `adapted` when resolved at render) and refuse it with consumed layouts or figure layers.
 
+`GSP-SCENE-025`: `AxisGuide.tick_label_rotation_rad` (finite, default 0, x guides only) rotates the bottom x tick labels counter-clockwise. Each rotated label's axis-aligned bounding box hangs below the tick (its top edge on the tick-label line) with the edge given by `rotated_tick_label_anchor` on the tick: centred within 10° of 0° or 180° and within 5° of ±90°, otherwise the right edge for labels rising to the right (0° to 85°, 190° to 265°) and the left edge for the others. This is Matplotlib's `rotation_mode="xtick"`. The bottom guide reserve grows to the tallest rotated box and the axis label moves below it. Adapters advertise `AxisProviderCapability.supports_tick_label_rotation` and refuse rotations they cannot realize, including with consumed layouts.
+
 ### Legend guides
 
 `GSP-SCENE-018`: the `guide.legend.v1` contract adds `Scene.legend_guides`, a tuple of

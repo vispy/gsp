@@ -1649,6 +1649,7 @@ class DatovizV04ProtocolRenderer:
         y_tick_marks: bool = True,
         x_tick_labels_visible: bool = True,
         y_tick_labels_visible: bool = True,
+        x_tick_label_rotation_rad: float = 0.0,
     ) -> None:
         """Configure Datoviz v0.4-dev native panel domains and panel-owned axes.
 
@@ -1688,6 +1689,7 @@ class DatovizV04ProtocolRenderer:
             show_spine=x_spine,
             show_tick_marks=x_tick_marks,
             show_tick_labels=x_tick_labels_visible,
+            tick_label_rotation_rad=x_tick_label_rotation_rad,
         )
         _configure_axis_review_style(
             self.dvz,
