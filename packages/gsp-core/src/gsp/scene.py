@@ -347,6 +347,20 @@ class Scene:
         return tuple(by_id[attachment.visual_id] for _, attachment in indexed)
 
 
+def is_panel_clippable_text(scene: Scene, attachment: VisualAttachment) -> bool:
+    """GSP-SCENE-026: whether an attachment may use ClipScope.PANEL.
+
+    Version 1 accepts 2D DATA ``TextVisual`` attachments on a ``View2D`` only.
+    """
+    visual = next((v for v in scene.visuals if v.id == attachment.visual_id), None)
+    return (
+        isinstance(visual, TextVisual)
+        and visual.coordinate_space is CoordinateSpace.DATA
+        and _visual_dimension(visual) == 2
+        and any(view.id == attachment.view_id for view in scene.views2d)
+    )
+
+
 def _visual_dimension(visual: SceneVisual) -> int:
     if isinstance(visual, ImageVisual):
         return 2

@@ -100,6 +100,8 @@ Guides are not pre-rendered decorations. Query geometry and exact layout require
 
 `GSP-SCENE-025`: `AxisGuide.tick_label_rotation_rad` (finite, default 0, x guides only) rotates the bottom x tick labels counter-clockwise. Each rotated label's axis-aligned bounding box hangs below the tick (its top edge on the tick-label line) with the edge given by `rotated_tick_label_anchor` on the tick: centred within 10° of 0° or 180° and within 5° of ±90°, otherwise the right edge for labels rising to the right (0° to 85°, 190° to 265°) and the left edge for the others. This is Matplotlib's `rotation_mode="xtick"`. The bottom guide reserve grows to the tallest rotated box and the axis label moves below it. Adapters advertise `AxisProviderCapability.supports_tick_label_rotation` and refuse rotations they cannot realize, including with consumed layouts.
 
+`GSP-SCENE-026`: A `VisualAttachment` with `clip_scope` `panel` on a 2D `TextVisual` in `CoordinateSpace.DATA` attached to a `View2D` keeps its DATA anchor (following navigation and layout like plot-clipped text) but clips its glyphs to the panel rectangle instead of the plot rectangle, so text may extend over the guide reserves (Matplotlib `clip_on=False` axes text). `gsp.scene.is_panel_clippable_text` is the normative predicate for version 1. Adapters advertise `LayoutCapability.panel_clip_text` and refuse `panel` scope for other visuals, other coordinate spaces, and where they cannot realize it, including with consumed layouts.
+
 ### Legend guides
 
 `GSP-SCENE-018`: the `guide.legend.v1` contract adds `Scene.legend_guides`, a tuple of

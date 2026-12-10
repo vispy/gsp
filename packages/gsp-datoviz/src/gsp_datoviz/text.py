@@ -42,6 +42,13 @@ def axes_text_ready(dvz: Any) -> bool:
     return enum_type is not None and hasattr(enum_type, "DVZ_SCENE_ANCHOR_PLOT")
 
 
+def panel_clip_text_ready(dvz: Any) -> bool:
+    """Whether Datoviz can clip DATA text to the panel instead of the plot (GSP-SCENE-026)."""
+    if dvz is None:
+        return False
+    return getattr(dvz, "DVZ_TEXT_PLACEMENT_FLAGS_NO_PLOT_CLIP", None) is not None
+
+
 def _text_placement_mode_value(dvz: Any, coordinate_space: CoordinateSpace) -> int:
     if coordinate_space in (CoordinateSpace.NDC, CoordinateSpace.AXES):
         name = "DVZ_TEXT_PLACEMENT_SCREEN"

@@ -78,6 +78,8 @@ from ._titles import (
     title_alignment_ready,
     title_api_ready,
 )
+from gsp.scene import is_panel_clippable_text
+from .text import panel_clip_text_ready
 from .legends import LEGEND_ADAPTATION, add_legend_guide, validate_legend_guide
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
@@ -151,6 +153,11 @@ class DatovizSession:
             attachment.clip_scope
             for attachment in scene.attachments
             if attachment.clip_scope is not ClipScope.PLOT
+            and not (
+                attachment.clip_scope is ClipScope.PANEL
+                and panel_clip_text_ready(self._dvz)
+                and is_panel_clippable_text(scene, attachment)
+            )
         }
         if unsupported_clip_scopes:
             raise ValueError(
@@ -761,6 +768,9 @@ class DatovizSession:
             panel_layout=scene.panel_layout,
             consumed_layout_snapshot=first_layout,
             consumed_axes=first_layout is not None and _panel_has_axes(scene, first_panel.id),
+            panel_clip_visual_ids=frozenset(
+                item.visual_id for item in scene.attachments if item.clip_scope is ClipScope.PANEL
+            ),
         )
         try:
             for index, panel in enumerate(scene.panels):

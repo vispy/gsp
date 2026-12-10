@@ -265,6 +265,7 @@ def render_protocol_scene_with_layout(
     visual_z_orders: Mapping[str, int] | None = None,
     depth_order: str = "legacy",
     decorations_owned_by_layers: bool = False,
+    panel_clip_visual_ids: frozenset[str] = frozenset(),
 ) -> MatplotlibProtocolRenderResult:
     """Render a scene, closing only internally allocated figures on failure."""
     _validate_depth_order(depth_order)
@@ -296,6 +297,7 @@ def render_protocol_scene_with_layout(
             visual_z_orders=visual_z_orders,
             depth_order=depth_order,
             decorations_owned_by_layers=decorations_owned_by_layers,
+            panel_clip_visual_ids=panel_clip_visual_ids,
         )
     except BaseException:
         if owns_figure:
@@ -326,6 +328,7 @@ def _render_protocol_scene_with_layout(
     visual_z_orders: Mapping[str, int] | None = None,
     depth_order: str = "legacy",
     decorations_owned_by_layers: bool = False,
+    panel_clip_visual_ids: frozenset[str] = frozenset(),
 ) -> MatplotlibProtocolRenderResult:
     """Render a protocol scene and report the resolved layout snapshot used."""
     _validate_depth_order(depth_order)
@@ -429,7 +432,11 @@ def _render_protocol_scene_with_layout(
             _place_native_axes_inside_resolved_panel(axes, resolved_panel_rect, target)
 
     color_scale_map = color_scales if color_scales is not None else {}
-    _render_protocol_panel_visuals(
+    visuals = tuple(visuals)
+    panel_clipped = {v.id for v in visuals if v.id in panel_clip_visual_ids}
+    if panel_clipped and (layout_snapshot is not None or decorations_owned_by_layers):
+        raise ValueError("PANEL clip scope requires adapter-resolved layout (GSP-SCENE-026)")
+    rendered = _render_protocol_panel_visuals(
         axes,
         visuals,
         view=view,
@@ -438,7 +445,29 @@ def _render_protocol_scene_with_layout(
         transform_resources=transform_resources,
         visual_z_orders=visual_z_orders,
         depth_order=depth_order,
+        panel_clipped=panel_clipped,
     )
+    if panel_clipped:
+        # GSP-SCENE-026: clip panel-scoped text to the resolved panel rectangle.
+        from matplotlib.transforms import Bbox, TransformedBbox
+
+        width = float(resolved_canvas.canvas_width_px)
+        height = float(resolved_canvas.canvas_height_px)
+        rect = resolved_panel_rect
+        box = TransformedBbox(
+            Bbox.from_bounds(
+                rect.x / width,
+                1.0 - (rect.y + rect.height) / height,
+                rect.width / width,
+                rect.height / height,
+            ),
+            axes.figure.transFigure,
+        )
+        for artist in rendered:
+            if getattr(artist, "_gsp_panel_clip", False):
+                artist.set_clip_path(None)
+                artist.set_clip_box(box)
+                artist.set_clip_on(True)
 
     if view is not None:
         axes.set_xlim(view.x_range)
@@ -720,6 +749,7 @@ def _render_protocol_panel_visuals(
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
     visual_z_orders: Mapping[str, int] | None = None,
     depth_order: str = "legacy",
+    panel_clipped: frozenset[str] | set[str] = frozenset(),
 ) -> tuple[matplotlib.artist.Artist, ...]:
     """Render one panel with a shared initial/live painter scheduling policy."""
     _validate_depth_order(depth_order)
@@ -750,6 +780,8 @@ def _render_protocol_panel_visuals(
             if isinstance(artist, matplotlib.artist.Artist):
                 if visual_z_orders is not None:
                     artist.set_zorder(visual_z_orders[visual.id])
+                if visual.id in panel_clipped:
+                    artist._gsp_panel_clip = True  # type: ignore[attr-defined]
                 result.append(artist)
     return tuple(result)
 

@@ -1086,6 +1086,9 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
         placement.has_text_anchor = True
         placement.angle = float(rotations[index])
         placement.depth_test = False
+        if visual.id in self.panel_clip_visual_ids:
+            # GSP-SCENE-026: DATA anchor, glyphs clipped to the panel, not the plot.
+            placement.flags |= int(self.dvz.DVZ_TEXT_PLACEMENT_FLAGS_NO_PLOT_CLIP)
         _set_text_placement(self.dvz, text, placement)
         self.dvz.dvz_text_set_string(text, text_value.encode("utf-8"))
         texts.append(text)

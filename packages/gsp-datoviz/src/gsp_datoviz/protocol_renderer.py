@@ -953,6 +953,8 @@ class DatovizV04ProtocolRenderer:
         default_factory=dict, init=False
     )
     visuals: dict[str, Any] = field(default_factory=dict, init=False)
+    # GSP-SCENE-026: TextVisual ids attached with ClipScope.PANEL.
+    panel_clip_visual_ids: frozenset[str] = frozenset()
     sampled_fields: dict[str, Any] = field(default_factory=dict, init=False)
     native_scales: dict[str, Any] = field(default_factory=dict, init=False)
     native_colormaps: dict[str, Any] = field(default_factory=dict, init=False)

@@ -279,6 +279,8 @@ class LayoutCapability:
     view2d_links: GuideRealizationStatus = "unsupported"
     # GSP-SCENE-023 TextVisual in CoordinateSpace.AXES (plot-rectangle fraction).
     axes_text: bool = False
+    # GSP-SCENE-026: ClipScope.PANEL realized for 2D DATA TextVisual attachments.
+    panel_clip_text: bool = False
     # GSP-SCENE-024 View2D.box_aspect: native (live on resize), adapted (resolved at
     # render) or unsupported.
     view2d_box_aspect: GuideRealizationStatus = "unsupported"

@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from gsp import Scene
+from gsp.scene import is_panel_clippable_text
 from gsp.backends import BackendCapabilityError, SessionRequest
 from gsp.frames import (
     FrameCoordinator,
@@ -149,6 +150,10 @@ class MatplotlibSession:
             attachment.clip_scope
             for attachment in scene.attachments
             if attachment.clip_scope is not ClipScope.PLOT
+            and not (
+                attachment.clip_scope is ClipScope.PANEL
+                and is_panel_clippable_text(scene, attachment)
+            )
         }
         if unsupported_clip_scopes:
             raise ValueError(
@@ -211,6 +216,11 @@ class MatplotlibSession:
                     visual_z_orders={item.visual_id: item.z_order for item in scene.attachments},
                     depth_order=depth_order,
                     decorations_owned_by_layers=bool(scene.figure_layers),
+                    panel_clip_visual_ids=frozenset(
+                        item.visual_id
+                        for item in scene.attachments
+                        if item.clip_scope is ClipScope.PANEL
+                    ),
                 )
                 figure = panel_result.figure
                 legend_guides = tuple(
