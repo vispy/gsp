@@ -141,6 +141,7 @@ def _configure_axis_review_style(
     tick_label_rotation_rad: float = 0.0,
     guide_style: AxisGuideStyle | None = None,
     theme_scale: float = NATIVE_THEME_LEGACY_DPI / 72.0,
+    show_minor_ticks: bool | None = None,
 ) -> None:
     """Apply the native review axis theme; ``theme_scale`` is Datoviz px per point."""
     style_factory = getattr(dvz, "dvz_axis_style", None)
@@ -172,7 +173,9 @@ def _configure_axis_review_style(
     elif not show_tick_marks:
         raise DatovizV04Unsupported("Datoviz axis style cannot hide tick marks")
     if hasattr(style, "show_minor_ticks"):
-        style.show_minor_ticks = show_tick_marks
+        # None keeps the historical coupling to tick marks; auto-log-v1 passes its flag.
+        minor = show_tick_marks if show_minor_ticks is None else show_minor_ticks
+        style.show_minor_ticks = bool(minor and show_tick_marks)
     if tick_label_visibility_ready(dvz):
         style.show_tick_labels = show_tick_labels
     elif not show_tick_labels:

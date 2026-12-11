@@ -931,6 +931,7 @@ def gsp_capability_snapshot_from_datoviz(
             view2d_links="native",
             view2d_box_aspect="adapted" if fixed_aspect_api_ready(dvz) else "unsupported",
             axes_text=_axes_text_ready(dvz),
+            view2d_scales=_advertised_view2d_scales(dvz),
             panel_clip_text=_panel_clip_text_ready(dvz),
         ),
         guide_layout_capability=GuideLayoutCapability(
@@ -1273,6 +1274,8 @@ def datoviz_v04_axis_provider_capability(
         supports_spine_dash=_axis_dash_ready(dvz, "spine_dash"),
         supports_tick_dash=_axis_dash_ready(dvz, "tick_dash"),
         supports_guide_query=guide_query_supported,
+        supports_auto_log_ticks=_auto_log_ticks_ready(dvz),
+        supports_minor_ticks=_auto_log_ticks_ready(dvz),
         supports_text_query=False,
         diagnostics=(
             "axis-provider-selected: datoviz.v04.panel_axis.wip",
@@ -1396,6 +1399,18 @@ def _tick_label_visibility_ready(dvz: Any) -> bool:
     from .guides import tick_label_visibility_ready  # Deferred: guides imports this module.
 
     return tick_label_visibility_ready(dvz)
+
+
+def _advertised_view2d_scales(dvz: Any) -> tuple[str, ...]:
+    from ._axis_scales import advertised_view2d_scales  # Deferred like the guide probes.
+
+    return advertised_view2d_scales(dvz)
+
+
+def _auto_log_ticks_ready(dvz: Any) -> bool:
+    from ._axis_scales import auto_log_ticks_ready
+
+    return auto_log_ticks_ready(dvz)
 
 
 def _axis_dash_ready(dvz: Any, semantic: str) -> bool:

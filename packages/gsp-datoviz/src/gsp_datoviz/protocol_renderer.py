@@ -16,6 +16,7 @@ from gsp.path_rendering import PathRenderingOptions
 
 from gsp.protocol import (
     AxisGuideStyle,
+    TickSpec,
     View2DLink,
     linked_view2d_updates,
     FigureImageLayer,
@@ -1663,6 +1664,8 @@ class DatovizV04ProtocolRenderer:
         x_tick_label_rotation_rad: float = 0.0,
         x_style: AxisGuideStyle | None = None,
         y_style: AxisGuideStyle | None = None,
+        x_auto_log: TickSpec | None = None,
+        y_auto_log: TickSpec | None = None,
     ) -> None:
         """Configure Datoviz v0.4-dev native panel domains and panel-owned axes.
 
@@ -1705,6 +1708,7 @@ class DatovizV04ProtocolRenderer:
             tick_label_rotation_rad=x_tick_label_rotation_rad,
             guide_style=x_style,
             theme_scale=self._native_theme_scale(),
+            show_minor_ticks=None if x_auto_log is None else x_auto_log.minor_visible,
         )
         _configure_axis_review_style(
             self.dvz,
@@ -1714,6 +1718,7 @@ class DatovizV04ProtocolRenderer:
             show_tick_labels=y_tick_labels_visible,
             guide_style=y_style,
             theme_scale=self._native_theme_scale(),
+            show_minor_ticks=None if y_auto_log is None else y_auto_log.minor_visible,
         )
         _configure_axis_review_plot_margins(self.dvz, x_axis)
         _configure_axis_review_plot_margins(self.dvz, y_axis)
@@ -1735,11 +1740,17 @@ class DatovizV04ProtocolRenderer:
             y_visible=y_visible,
             x_ticks_none=x_ticks_none,
             y_ticks_none=y_ticks_none,
+            x_auto_log=x_auto_log,
+            y_auto_log=y_auto_log,
         )
         self.update_view2d_axes(view)
 
     def apply_datoviz_data_view2d(self, view: View2D) -> Any:
         """Apply GSP ordered data ranges and Datoviz View2D policy."""
+        from ._axis_scales import set_panel_scales
+
+        # Scales first: a log domain is validated and fitted in scaled space.
+        set_panel_scales(self.dvz, self.panel, view)
         has_panel_domain = hasattr(self.dvz, "dvz_panel_set_domain")
         if has_panel_domain:
             _set_datoviz_panel_domains(self.dvz, self.panel, view.x_range, view.y_range)
@@ -1942,18 +1953,21 @@ class DatovizV04ProtocolRenderer:
         state = self.view2d_axis_state
         if state is None:
             return
-        tick_policy = self.dvz.dvz_axis_tick_policy()
-        if hasattr(tick_policy, "min_pixel_spacing"):
-            from .guides import NATIVE_THEME_MIN_TICK_SPACING_PT, native_theme_px
+        from ._axis_scales import apply_log_tick_policy
+        from .guides import NATIVE_THEME_MIN_TICK_SPACING_PT, native_theme_px
 
-            tick_policy.min_pixel_spacing = native_theme_px(
-                NATIVE_THEME_MIN_TICK_SPACING_PT, self._native_theme_scale()
-            )
         if state.backend_auto_ticks and hasattr(self.dvz, "dvz_axis_clear_ticks"):
             self.dvz.dvz_axis_clear_ticks(state.x_axis)
             self.dvz.dvz_axis_clear_ticks(state.y_axis)
-        self.dvz.dvz_axis_set_tick_policy(state.x_axis, tick_policy)
-        self.dvz.dvz_axis_set_tick_policy(state.y_axis, tick_policy)
+        for axis, spec in ((state.x_axis, state.x_auto_log), (state.y_axis, state.y_auto_log)):
+            # One policy per axis: log_numticks applies to that axis only.
+            tick_policy = self.dvz.dvz_axis_tick_policy()
+            if hasattr(tick_policy, "min_pixel_spacing"):
+                tick_policy.min_pixel_spacing = native_theme_px(
+                    NATIVE_THEME_MIN_TICK_SPACING_PT, self._native_theme_scale()
+                )
+            apply_log_tick_policy(tick_policy, spec)
+            self.dvz.dvz_axis_set_tick_policy(axis, tick_policy)
         if state.x_tick_values and hasattr(self.dvz, "dvz_axis_set_ticks"):
             _set_axis_ticks(self.dvz, state.x_axis, state.x_tick_values, state.x_tick_labels)
         if state.y_tick_values and hasattr(self.dvz, "dvz_axis_set_ticks"):

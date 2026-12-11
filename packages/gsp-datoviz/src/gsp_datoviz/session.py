@@ -85,6 +85,7 @@ from .text import panel_clip_text_ready
 from .legends import LEGEND_ADAPTATION, add_legend_guide, validate_legend_guide
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
 from ._state import DatovizV04Unsupported
+from ._axis_scales import auto_log_spec, auto_log_ticks_ready
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
 
 _DATOVIZ_ITEM_QUERY_VISUAL_TYPES = (
@@ -168,6 +169,13 @@ class DatovizSession:
                 f"{sorted(scope.value for scope in unsupported_clip_scopes)!r}"
             )
         self._refuse_unrealized_view2d_scales(scene.views2d)
+        if not auto_log_ticks_ready(self._dvz) and any(
+            guide.tick_spec.kind is TickSpecKind.AUTO_LOG_V1 for guide in scene.axis_guides
+        ):
+            raise DatovizV04Unsupported(
+                f"{TransformDiagnosticCode.VIEW2D_UNSUPPORTED_SCALE.value}: the Datoviz "
+                "runtime cannot generate auto-log-v1 ticks"
+            )
         _validate_consumed_layout_scene(scene, layout_snapshot)
         if scene.figure_layers and FIGURE_LAYERS_CAPABILITY not in self.capabilities.extensions:
             raise ValueError("Datoviz runtime does not support figure layers")
@@ -903,6 +911,8 @@ class DatovizSession:
             x_tick_labels_visible=x_guide.tick_labels_visible,
             y_tick_labels_visible=y_guide.tick_labels_visible,
             x_tick_label_rotation_rad=x_guide.tick_label_rotation_rad,
+            x_auto_log=auto_log_spec(x_guide.tick_spec),
+            y_auto_log=auto_log_spec(y_guide.tick_spec),
             x_style=x_guide.style,
             y_style=y_guide.style,
         )

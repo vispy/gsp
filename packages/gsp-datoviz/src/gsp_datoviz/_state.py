@@ -535,6 +535,9 @@ class _DatovizView2DAxisState:
     y_visible: bool = True
     x_ticks_none: bool = False
     y_ticks_none: bool = False
+    # GSP-SCENE-030 auto-log-v1 tick specs (None on other tick authorities).
+    x_auto_log: Any = None
+    y_auto_log: Any = None
 
 
 @dataclass
