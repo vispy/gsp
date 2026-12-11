@@ -1177,6 +1177,19 @@
       ]
     },
     {
+      "destination": "docs/specification/views-layout.md",
+      "domain": "view",
+      "id": "GSP-VIEW-012",
+      "notes": "Approved layout-source-margins (integrated decisions v2: script-set margins are kept as a lower bound). Datoviz lowers it to dvz_panel_set_min_reserve on the outer edges of grid panels.",
+      "source": "docs/specification/views-layout.md",
+      "statement": "AlignedPanelGridV1.min_plot_margins (GridPlotMargins, fractions of the render target) is a lower bound for the distance from each render-target edge to the grid's outer plot edges; zero sets no bound, and adapters may move plot edges further in for guides but never further out.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_panel_layout_protocol.py",
+        "packages/gsp-datoviz/tests/test_datoviz_aligned_grid.py"
+      ]
+    },
+    {
       "destination": "docs/specification/visuals.md",
       "domain": "vis",
       "id": "GSP-VIS-001",

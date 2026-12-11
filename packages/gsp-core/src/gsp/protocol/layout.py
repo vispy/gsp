@@ -108,6 +108,32 @@ LAYOUT_ALIGNED_GRID_UNSUPPORTED: Final = "GSP_LAYOUT_ALIGNED_GRID_UNSUPPORTED"
 
 
 @dataclass(frozen=True, slots=True)
+class GridPlotMargins:
+    """Script-set outer plot margins of an aligned grid, as fractions of the render target.
+
+    Each value is the smallest distance from that render-target edge to the grid's outer
+    plot edge (``left``/``right`` of the width, ``top``/``bottom`` of the height); zero
+    sets no bound on that edge. Adapters may move plot edges further in when guides need
+    the room, never further out.
+    """
+
+    left: float = 0.0
+    right: float = 0.0
+    top: float = 0.0
+    bottom: float = 0.0
+
+    def __post_init__(self) -> None:
+        for name in ("left", "right", "top", "bottom"):
+            value = getattr(self, name)
+            _validate_finite(name, value)
+            if not 0.0 <= value < 1.0:
+                raise ValueError(f"{name} margin must be in [0, 1)")
+            object.__setattr__(self, name, float(value))
+        if self.left + self.right >= 1.0 or self.top + self.bottom >= 1.0:
+            raise ValueError("opposite plot margins must leave a positive plot extent")
+
+
+@dataclass(frozen=True, slots=True)
 class PanelGridCell:
     """One panel of an aligned grid: origin cell and span, zero-based."""
 
@@ -140,8 +166,10 @@ class AlignedPanelGridV1:
     one column their left and right edges, and equal-weight tracks get equal plot
     extents. ``row_gap_px``/``col_gap_px`` are logical-pixel spacing between the guide
     bands of neighbouring tracks (zero lets plots touch where no guide sits between
-    them). The grid's placements in the enclosing layout stay the allocation for
-    adapters that do not align.
+    them). ``min_plot_margins`` carries script-set outer margins (GSP-VIEW-012): the
+    grid's outer plot edges stay at least that far from the render-target edges. The
+    grid's placements in the enclosing layout stay the allocation for adapters that do
+    not align.
     """
 
     rows: int
@@ -154,8 +182,13 @@ class AlignedPanelGridV1:
     col_weights: tuple[float, ...] = ()
     row_gap_px: float = 0.0
     col_gap_px: float = 0.0
+    min_plot_margins: GridPlotMargins | None = None
 
     def __post_init__(self) -> None:
+        if self.min_plot_margins is not None and not isinstance(
+            self.min_plot_margins, GridPlotMargins
+        ):
+            raise TypeError("min_plot_margins must be GridPlotMargins or None")
         for name in ("rows", "cols"):
             value = getattr(self, name)
             if not isinstance(value, int) or isinstance(value, bool) or value < 1:

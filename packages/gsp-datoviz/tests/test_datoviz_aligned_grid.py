@@ -18,6 +18,7 @@ from gsp.protocol import (
     CanvasSize,
     CoordinateSpace,
     ExplicitPanelLayoutV1,
+    GridPlotMargins,
     LegendEntry,
     LegendGuide,
     LegendHandle,
@@ -232,6 +233,57 @@ def test_plots_share_column_edges_with_unequal_tick_label_widths():
             assert same is aligned
         finally:
             session.close()
+
+
+def test_script_set_margins_bound_only_outer_edges():
+    from gsp_datoviz._aligned_grid import _grid_margins_px, _min_reserve_px
+
+    renderer = SimpleNamespace(width=480, height=360, _native_theme_scale=lambda: 1.0)
+    grid = _grid(min_plot_margins=GridPlotMargins(left=0.3, right=0.1, top=0.2, bottom=0.25))
+    left, right, top, bottom = _grid_margins_px(renderer, grid)
+    upper = _min_reserve_px(renderer, grid, grid.cells[0])
+    lower = _min_reserve_px(renderer, grid, grid.cells[1])
+    # Both rows touch the left and right edges; only the upper the top, the lower the bottom.
+    assert upper == pytest.approx((144.0 - left, 48.0 - right, 72.0 - top, 0.0))
+    assert lower == pytest.approx((144.0 - left, 48.0 - right, 0.0, 90.0 - bottom))
+    # A bound inside the outer padding adds nothing.
+    tiny = _grid(min_plot_margins=GridPlotMargins(left=0.001))
+    assert _min_reserve_px(renderer, tiny, tiny.cells[0])[0] == 0.0
+
+
+@native
+def test_script_set_margins_are_a_lower_bound_for_plot_edges():
+    _require_native()
+    free = _render(_scene(_grid()))
+    try:
+        measured = _plot_rects(free)
+    finally:
+        free.close()
+    margins = GridPlotMargins(left=0.4, right=0.2, top=0.15, bottom=0.2)
+    bound = _render(_scene(_grid(min_plot_margins=margins)))
+    try:
+        rects = _plot_rects(bound)
+    finally:
+        bound.close()
+    a, b = rects["panel:a"], rects["panel:b"]
+    # The script-set edges hold where they exceed the measured guide bands ...
+    assert measured["panel:a"][0] < 0.4 * 480 - 10
+    for x, _, w, _ in (a, b):
+        assert x == pytest.approx(0.4 * 480, abs=1.0)
+        assert x + w == pytest.approx(0.8 * 480, abs=1.0)
+    assert a[1] == pytest.approx(0.15 * 360, abs=1.0)
+    assert b[1] + b[3] == pytest.approx(0.8 * 360, abs=1.0)
+    # ... the columns stay aligned, and the inner row boundary is not bounded.
+    assert abs(a[0] - b[0]) < 0.5
+    assert b[1] - (a[1] + a[3]) == pytest.approx(
+        measured["panel:b"][1] - (measured["panel:a"][1] + measured["panel:a"][3]), abs=1.0
+    )
+    # A bound smaller than the measured band leaves the measured edge (lower bound only).
+    small = _render(_scene(_grid(min_plot_margins=GridPlotMargins(left=0.02))))
+    try:
+        assert _plot_rects(small)["panel:a"][0] == pytest.approx(measured["panel:a"][0], abs=0.5)
+    finally:
+        small.close()
 
 
 @native

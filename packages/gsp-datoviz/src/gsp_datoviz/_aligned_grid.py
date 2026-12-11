@@ -12,8 +12,10 @@ Lowering:
 - tracks: ``dvz_grid_set_row_size``/``col_size`` with ``DVZ_GRID_SIZE_WEIGHT``;
 - spans: ``dvz_grid_panel_span`` (grid-owned panels, never free placement);
 - grid margins: the region offset plus the native-theme outer padding (8 pt) on every
-  edge. No explicit source margins are lowered yet (GSP has no carrier for them), so
-  no ``dvz_panel_set_min_reserve`` is set;
+  edge;
+- script-set margins (GSP-VIEW-012 ``min_plot_margins``): each panel on an outer grid
+  edge gets ``dvz_panel_set_min_reserve`` for that edge, the bound minus the grid
+  margin, so the plot edge stays at least that far from the canvas edge;
 - gutters: the producer's ``row_gap_px``/``col_gap_px`` in canvas px;
 - fixed box aspect (``View2D.box_aspect`` or a BOX data aspect):
   ``dvz_panel_set_plot_aspect`` with the view's anchor; the shrunk box leaves its
@@ -155,6 +157,14 @@ def create_aligned_panel(renderer: Any, layout: PanelLayoutIntent | None, panel_
             raise DatovizV04Unsupported(
                 f"{LAYOUT_ALIGNED_GRID_UNSUPPORTED}: Datoviz rejected the grid cell of {panel_id!r}"
             )
+        if grid.min_plot_margins is not None:
+            from .native_api import _ctypes_pointer_arg, _require_datoviz_success
+
+            minimum = dvz.DvzPanelReserve(*_min_reserve_px(renderer, grid, cell))
+            _require_datoviz_success(
+                dvz.dvz_panel_set_min_reserve(panel, _ctypes_pointer_arg(minimum)),
+                "script-set plot margins failed",
+            )
         ids = set(getattr(renderer, "_aligned_panel_ids", ()))
         ids.add(panel_id)
         renderer._aligned_panel_ids = ids
@@ -162,23 +172,55 @@ def create_aligned_panel(renderer: Any, layout: PanelLayoutIntent | None, panel_
     return None
 
 
-def _create_grid(renderer: Any, grid: AlignedPanelGridV1) -> Any:
+def _grid_margins_px(renderer: Any, grid: AlignedPanelGridV1) -> tuple[float, ...]:
+    """Grid margins (left, right, top, bottom): region offset plus native outer padding."""
     from .guides import native_theme_px
+
+    width, height = float(renderer.width), float(renderer.height)
+    region = grid.region
+    pad = native_theme_px(NATIVE_THEME_OUTER_PADDING_PT, renderer._native_theme_scale())
+    return (
+        region.left * width + pad,
+        (1.0 - region.left - region.width) * width + pad,
+        region.top * height + pad,
+        (1.0 - region.top - region.height) * height + pad,
+    )
+
+
+def _min_reserve_px(renderer: Any, grid: AlignedPanelGridV1, cell: Any) -> tuple[float, ...]:
+    """Per-edge minimum reserve of ``cell`` for the grid's script-set plot margins.
+
+    Only edges on the grid's outer boundary are bounded; interior edges keep zero.
+    """
+    bounds = grid.min_plot_margins
+    width, height = float(renderer.width), float(renderer.height)
+    grid_margins = _grid_margins_px(renderer, grid)
+    outer = (
+        cell.col == 0,
+        cell.col + cell.col_span == grid.cols,
+        cell.row == 0,
+        cell.row + cell.row_span == grid.rows,
+    )
+    wanted = (
+        bounds.left * width,
+        bounds.right * width,
+        bounds.top * height,
+        bounds.bottom * height,
+    )
+    return tuple(
+        max(0.0, value - margin) if edge and value > 0.0 else 0.0
+        for edge, value, margin in zip(outer, wanted, grid_margins)
+    )
+
+
+def _create_grid(renderer: Any, grid: AlignedPanelGridV1) -> Any:
     from .native_api import _ctypes_pointer_arg, _is_null_handle, _require_datoviz_success
 
     dvz = renderer.dvz
     handle = dvz.dvz_figure_grid(renderer.figure, grid.rows, grid.cols)
     if _is_null_handle(handle):
         raise DatovizV04Unsupported(f"{LAYOUT_ALIGNED_GRID_UNSUPPORTED}: grid allocation failed")
-    width, height = float(renderer.width), float(renderer.height)
-    region = grid.region
-    pad = native_theme_px(NATIVE_THEME_OUTER_PADDING_PT, renderer._native_theme_scale())
-    margins = dvz.DvzPanelReserve(
-        region.left * width + pad,
-        (1.0 - region.left - region.width) * width + pad,
-        region.top * height + pad,
-        (1.0 - region.top - region.height) * height + pad,
-    )
+    margins = dvz.DvzPanelReserve(*_grid_margins_px(renderer, grid))
     _require_datoviz_success(
         dvz.dvz_grid_set_margins(handle, _ctypes_pointer_arg(margins)), "grid margins failed"
     )

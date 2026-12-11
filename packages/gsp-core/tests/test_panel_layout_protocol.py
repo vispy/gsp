@@ -175,6 +175,38 @@ def test_aligned_grid_rejects_bad_tracks(kw, message):
         _two_rows(**kw)
 
 
+def test_aligned_grid_carries_script_set_plot_margins():
+    from gsp.protocol import GridPlotMargins
+
+    margins = GridPlotMargins(left=0.2, top=0.1)
+    layout = _two_rows(min_plot_margins=margins)
+    assert layout.aligned_grid_for("panel:a").min_plot_margins == margins
+    assert (margins.right, margins.bottom) == (0.0, 0.0)
+    assert _two_rows().aligned_grid_for("panel:a").min_plot_margins is None
+
+
+@pytest.mark.parametrize(
+    "kw, message",
+    [
+        ({"left": -0.1}, r"in \[0, 1\)"),
+        ({"top": 1.0}, r"in \[0, 1\)"),
+        ({"bottom": float("inf")}, "finite"),
+        ({"left": 0.6, "right": 0.4}, "positive plot extent"),
+        ({"top": 0.5, "bottom": 0.5}, "positive plot extent"),
+    ],
+)
+def test_grid_plot_margins_reject_bad_values(kw, message):
+    from gsp.protocol import GridPlotMargins
+
+    with pytest.raises(ValueError, match=message):
+        GridPlotMargins(**kw)
+
+
+def test_aligned_grid_plot_margins_must_be_grid_plot_margins():
+    with pytest.raises(TypeError, match="GridPlotMargins"):
+        _two_rows(min_plot_margins=(0.1, 0.1, 0.1, 0.1))
+
+
 def test_aligned_grid_cells_stay_inside_and_do_not_overlap():
     from gsp.protocol import AlignedPanelGridV1, PanelGridCell
 
