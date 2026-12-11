@@ -259,6 +259,10 @@ AXIS_GUIDE_STYLE_NATIVE_SIZES: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 
 
+# Highest native grid alpha that Datoviz still draws (see apply_guide_tick_colors).
+GRID_ALPHA_MAX = 254
+
+
 def apply_guide_tick_colors(style: Any, guide_style: AxisGuideStyle | None) -> None:
     """GSP-SCENE-035 tick mark, grid and spine colours (straight RGBA) as native RGBA8."""
     if guide_style is None:
@@ -274,7 +278,13 @@ def apply_guide_tick_colors(style: Any, guide_style: AxisGuideStyle | None) -> N
             continue
         if not hasattr(style, native_name):
             raise DatovizV04Unsupported(f"Datoviz axis style cannot realize {gsp_name}")
-        _assign_style_color(style, native_name, tuple(round(255 * c) for c in rgba))
+        rgba8 = tuple(round(255 * c) for c in rgba)
+        if native_name == "grid_color":
+            # Datoviz draws no grid line at all with an opaque grid colour (alpha 255;
+            # native defect R-GRID-OPAQUE). Alpha 254 blends within one 8-bit level of
+            # the opaque colour, so the grid shows as the source draws it.
+            rgba8 = (*rgba8[:3], min(rgba8[3], GRID_ALPHA_MAX))
+        _assign_style_color(style, native_name, rgba8)
 
 
 def _apply_guide_style_sizes(style: Any, guide_style: AxisGuideStyle | None, scale: float) -> None:

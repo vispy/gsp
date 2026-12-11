@@ -305,3 +305,76 @@ def test_native_dense_auto_minors_are_refused_and_fitting_ones_render():
     assert render(10)
     with pytest.raises(DatovizV04Unsupported, match=f"{MINOR_TICKS_OVERFLOW}.*198"):
         render(20)
+
+
+def test_opaque_grid_colour_is_lowered_just_below_opaque():
+    """Native draws no grid with alpha 255; 254 stays within one 8-bit level of it."""
+    from gsp.protocol import AxisGuideStyle
+    from gsp_datoviz.guides import GRID_ALPHA_MAX, apply_guide_tick_colors
+
+    class Style:
+        def __init__(self):
+            self.grid_color = [0, 0, 0, 0]
+            self.spine_color = [0, 0, 0, 0]
+
+    style = Style()
+    apply_guide_tick_colors(
+        style, AxisGuideStyle(grid_rgba=(0.8, 0.8, 0.8, 1.0), spine_rgba=(0.5, 0.5, 0.5, 1.0))
+    )
+    assert tuple(style.grid_color) == (204, 204, 204, GRID_ALPHA_MAX) == (204, 204, 204, 254)
+    assert tuple(style.spine_color) == (128, 128, 128, 255)
+
+
+@pytest.mark.skipif(
+    __import__("os").environ.get("GSP_NATIVE_AXIS_QUALIFICATION") != "1",
+    reason="native Datoviz capture runs in the GPU qualification lane",
+)
+def test_native_opaque_grid_colour_is_drawn():
+    """An opaque source grid colour still shows (lowered to alpha 254)."""
+    import io
+
+    from gsp.backends import SessionRequest
+    from gsp.protocol import (
+        AxisDimension,
+        AxisGuide,
+        AxisGuideStyle,
+        AxisSide,
+        CanvasSize,
+        ExplicitPanelLayoutV1,
+        NormalizedRenderTargetRect,
+        Panel,
+        PanelPlacement,
+    )
+    from gsp.scene import Scene
+    from gsp_datoviz.session import DatovizSession
+    from PIL import Image
+
+    view = View2D("view:a", "panel:a", x_range=(0.0, 10.0), y_range=(0.0, 1.0))
+    style = AxisGuideStyle(grid_rgba=(1.0, 0.0, 0.0, 1.0))
+    scene = Scene(
+        "scene:grid",
+        (Panel("panel:a"),),
+        ExplicitPanelLayoutV1((PanelPlacement("panel:a", NormalizedRenderTargetRect(0, 0, 1, 1)),)),
+        views2d=(view,),
+        axis_guides=(
+            AxisGuide(
+                "g:x", view.id, AxisDimension.X, AxisSide.BOTTOM, grid_visible=True, style=style
+            ),
+            AxisGuide(
+                "g:y", view.id, AxisDimension.Y, AxisSide.LEFT, grid_visible=True, style=style
+            ),
+        ),
+        canvas_size=CanvasSize.pixel_exact(400, 300),
+    )
+    session = DatovizSession(request=SessionRequest())
+    try:
+        png = session.render(scene).capture_png_bytes()
+    finally:
+        session.close()
+    image = Image.open(io.BytesIO(bytes(png))).convert("RGB")
+    reds = sum(
+        1
+        for x in range(image.width)
+        if (pixel := image.getpixel((x, image.height // 2)))[0] > 200 and pixel[1] < 60
+    )
+    assert reds >= 4  # vertical grid lines crossing the middle row
