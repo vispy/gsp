@@ -54,21 +54,25 @@ def test_an_advertised_scale_is_accepted_and_others_still_refused():
         _refuse(log_only, _view(x_scale=AxisScale.symlog()))
 
 
-def test_the_runtime_does_not_advertise_scales_yet():
-    """Native scaled positions (C-SCALE) are not implemented, so nothing is advertised."""
+def test_advertised_scales_follow_the_runtime_probe():
+    """Only log is ever advertised, and only when the native contract probe passes."""
+    from gsp.protocol import VIEW2D_SCALE_LOG_CAPABILITY
     from gsp_datoviz.capabilities import datoviz_v04_capability_snapshot
 
-    assert datoviz_v04_capability_snapshot(None).layout_capability.view2d_scales == ()
+    advertised = datoviz_v04_capability_snapshot(None).layout_capability.view2d_scales
+    assert set(advertised) <= {VIEW2D_SCALE_LOG_CAPABILITY}
 
 
 @pytest.mark.skipif(
     os.environ.get("GSP_NATIVE_AXIS_QUALIFICATION") != "1",
     reason="requires native runtime and shared GPU lease",
 )
-def test_native_render_refuses_a_log_view_instead_of_drawing_it_linear():
+def test_native_render_draws_or_refuses_a_log_view_never_linear():
     from conformance.p038_support import single_panel_scene
     from gsp.backends import SessionRequest
+    import datoviz
     from gsp.protocol import CanvasSize, CoordinateSpace, PointVisual
+    from gsp_datoviz._axis_scales import auto_log_ticks_ready
 
     scene = single_panel_scene(
         id="scene:log-refusal",
@@ -91,8 +95,11 @@ def test_native_render_refuses_a_log_view_instead_of_drawing_it_linear():
         ),
     )
     with DatovizSession(request=SessionRequest()) as session:
-        with pytest.raises(DatovizV04Unsupported, match=CODE):
-            session.render(scene)
+        if auto_log_ticks_ready(datoviz):  # Native scales: the log view renders.
+            session.render(scene).capture_png_bytes()
+        else:
+            with pytest.raises(DatovizV04Unsupported, match=CODE):
+                session.render(scene)
 
 
 def test_linear_scenes_do_not_consult_layout_capabilities():

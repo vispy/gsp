@@ -16,6 +16,11 @@ from typing import Any
 from gsp.protocol import (
     VIEW2D_SCALE_LOG_CAPABILITY,
     AxisScaleKind,
+    CoordinateSpace,
+    ImageVisual,
+    SphereVisual,
+    TextVisual,
+    VectorVisual,
     LogNonpositive,
     TickSpec,
     TickSpecKind,
@@ -114,3 +119,40 @@ def apply_log_tick_policy(policy: Any, spec: TickSpec | None) -> None:
             f"{_UNSUPPORTED}: the Datoviz runtime cannot generate auto-log-v1 ticks"
         )
     policy.log_numticks = int(spec.target_count or 0)
+
+
+# Visual types the native scale stage does not draw on a nonlinear panel (native-log
+# contract revision 2: TEXT, SPHERE and VECTOR have no scaled build; images on scaled
+# panels are not advertised, image.sampling.inverse.v1). Datoviz skips them with a log
+# warning, so the adapter refuses them instead of dropping them silently.
+_UNSCALED_VISUAL_TYPES = (TextVisual, SphereVisual, VectorVisual, ImageVisual)
+
+
+def refuse_unscaled_visuals(scene: Any) -> None:
+    """Refuse DATA visuals on a nonlinear View2D that the native scale stage skips."""
+    nonlinear = {
+        view.id: view
+        for view in scene.views2d
+        if not (
+            view.x_scale.kind is AxisScaleKind.LINEAR and view.y_scale.kind is AxisScaleKind.LINEAR
+        )
+    }
+    if not nonlinear:
+        return
+    panels = {view.panel_id for view in nonlinear.values()}
+    visuals = {visual.id: visual for visual in scene.visuals}
+    for attachment in scene.attachments:
+        if attachment.view_id is not None:
+            if attachment.view_id not in nonlinear:
+                continue
+        elif attachment.panel_id not in panels:
+            continue
+        visual = visuals.get(attachment.visual_id)
+        if not isinstance(visual, _UNSCALED_VISUAL_TYPES):
+            continue
+        if getattr(visual, "coordinate_space", CoordinateSpace.DATA) is not CoordinateSpace.DATA:
+            continue
+        raise DatovizV04Unsupported(
+            f"{_UNSUPPORTED}: {type(visual).__name__} {visual.id!r} in DATA coordinates on a "
+            "nonlinear axis is not drawn by the Datoviz scale stage"
+        )

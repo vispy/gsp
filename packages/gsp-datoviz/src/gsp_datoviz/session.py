@@ -85,7 +85,7 @@ from .text import panel_clip_text_ready
 from .legends import LEGEND_ADAPTATION, add_legend_guide, validate_legend_guide
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
 from ._state import DatovizV04Unsupported
-from ._axis_scales import auto_log_spec, auto_log_ticks_ready
+from ._axis_scales import auto_log_spec, auto_log_ticks_ready, refuse_unscaled_visuals
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
 
 _DATOVIZ_ITEM_QUERY_VISUAL_TYPES = (
@@ -169,6 +169,7 @@ class DatovizSession:
                 f"{sorted(scope.value for scope in unsupported_clip_scopes)!r}"
             )
         self._refuse_unrealized_view2d_scales(scene.views2d)
+        refuse_unscaled_visuals(scene)
         if not auto_log_ticks_ready(self._dvz) and any(
             guide.tick_spec.kind is TickSpecKind.AUTO_LOG_V1 for guide in scene.axis_guides
         ):

@@ -144,3 +144,34 @@ def test_minor_tick_visibility_follows_auto_log_spec(marks, minor, expected):
     )
     _configure_axis_review_style(dvz, object(), show_tick_marks=marks, show_minor_ticks=minor)
     assert calls and style.show_minor_ticks is expected
+
+
+def _scene(view, *visuals, view_id="view:a"):
+    from gsp.protocol import VisualAttachment
+
+    attachments = tuple(
+        VisualAttachment(visual_id=v.id, panel_id="panel:a", view_id=view_id) for v in visuals
+    )
+    return SimpleNamespace(views2d=(view,), visuals=visuals, attachments=attachments)
+
+
+def _text(space):
+    import numpy as np
+    from gsp.protocol import TextVisual
+
+    return TextVisual("text:a", ("hi",), np.asarray([[2.0, 1.0]], dtype=np.float32), space)
+
+
+def test_data_text_on_a_log_view_is_refused_not_dropped():
+    from gsp.protocol import CoordinateSpace
+    from gsp_datoviz._axis_scales import refuse_unscaled_visuals
+
+    log = _view(y_scale=AxisScale.log())
+    with pytest.raises(DatovizV04Unsupported, match="TextVisual 'text:a'"):
+        refuse_unscaled_visuals(_scene(log, _text(CoordinateSpace.DATA)))
+    # Attachments without a view id belong to every view of their panel.
+    with pytest.raises(DatovizV04Unsupported, match="GSP_VIEW2D_UNSUPPORTED_SCALE"):
+        refuse_unscaled_visuals(_scene(log, _text(CoordinateSpace.DATA), view_id=None))
+    # Linear views, and non-DATA text on a log view, are drawn as before.
+    refuse_unscaled_visuals(_scene(_view(), _text(CoordinateSpace.DATA)))
+    refuse_unscaled_visuals(_scene(log, _text(CoordinateSpace.AXES)))
