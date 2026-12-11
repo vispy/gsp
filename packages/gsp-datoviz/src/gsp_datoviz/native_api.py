@@ -930,6 +930,19 @@ def _set_panel_background_color(dvz: Any, panel: Any, rgba: tuple[int, int, int,
     setter(panel, color)
 
 
+def plot_background_ready(dvz: Any) -> bool:
+    """Whether the runtime paints an opaque plot face below the grid (GSP-VIEW-013)."""
+    return callable(getattr(dvz, "dvz_panel_set_plot_background_color", None))
+
+
+def set_plot_background(dvz: Any, panel: Any, rgba: tuple[float, float, float, float]) -> None:
+    """Paint the GSP-VIEW-013 plot face (straight RGBA, opaque) on a native panel."""
+    rgba8 = tuple(round(255 * c) for c in rgba)
+    result = dvz.dvz_panel_set_plot_background_color(panel, _dvz_color(dvz, rgba8))
+    if result not in (None, 0):
+        raise DatovizV04Unsupported(f"Datoviz refused the plot face {rgba8} ({result})")
+
+
 def _dvz_color(dvz: Any, rgba: tuple[int, int, int, int]) -> Any:
     color_type = getattr(dvz, "DvzColor", None)
     if color_type is None:

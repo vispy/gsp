@@ -70,10 +70,24 @@ class View2D:
     # Ranges stay in DATA units.
     x_scale: AxisScale = LINEAR_SCALE
     y_scale: AxisScale = LINEAR_SCALE
+    # GSP-VIEW-013: straight RGBA fill of the plot area (Matplotlib's axes face),
+    # painted below the grid and every attached visual; None leaves it unfilled.
+    plot_background_rgba: tuple[float, float, float, float] | None = None
 
     def __post_init__(self) -> None:
         validate_id(self.id)
         validate_id(self.panel_id)
+        if self.plot_background_rgba is not None:
+            face = tuple(self.plot_background_rgba)
+            if len(face) != 4 or not all(
+                not isinstance(v, bool)
+                and isinstance(v, (int, float))
+                and math.isfinite(v)
+                and 0.0 <= v <= 1.0
+                for v in face
+            ):
+                raise ValueError("View2D plot_background_rgba must be four values in [0, 1]")
+            object.__setattr__(self, "plot_background_rgba", tuple(float(v) for v in face))
         if self.kind is not ViewKind.VIEW2D_LINEAR:
             raise ValueError("only VIEW2D_LINEAR views are accepted in S027")
         code = TransformDiagnosticCode.VIEW2D_ASPECT_UNSUPPORTED.value

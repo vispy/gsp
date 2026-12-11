@@ -99,6 +99,8 @@ Resolved layout records concrete logical-pixel rectangles for every panel, plot 
 
 `GSP-VIEW-012`: `AlignedPanelGridV1.min_plot_margins` optionally carries script-set outer margins as `GridPlotMargins` (`left`, `right`, `top`, `bottom`, each a fraction in [0, 1) of the render-target width or height; opposite margins sum below 1). Each value is a lower bound for the distance from that render-target edge to the grid's outer plot edge: an aligning adapter may move a plot edge further in when its guide bands need the room, never further out, and zero sets no bound. Producers set it only for margins the source chose explicitly (for example Matplotlib `subplots_adjust`), not for default margins, which the adapter's own outer padding replaces.
 
+`GSP-VIEW-013`: `View2D.plot_background_rgba` (straight RGBA in [0, 1], default none) fills the view's plot area, like a Matplotlib axes face. It is painted below the grid and every attached visual, and the scene background (`GSP-SCENE-033`) does not replace it. None leaves the plot area unfilled. Adapters advertise `LayoutCapability.view2d_plot_background` as `rgba` (any alpha), `opaque` (alpha 1 only) or `unsupported`, and refuse a face they cannot paint.
+
 ### ResolvedLayoutSnapshot
 
 | Field | Type | Meaning

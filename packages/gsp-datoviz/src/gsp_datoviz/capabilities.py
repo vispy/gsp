@@ -936,6 +936,7 @@ def gsp_capability_snapshot_from_datoviz(
             view2d_box_aspect="adapted" if fixed_aspect_api_ready(dvz) else "unsupported",
             axes_text=_axes_text_ready(dvz),
             view2d_scales=_advertised_view2d_scales(dvz),
+            view2d_plot_background="opaque" if _plot_background_ready(dvz) else "unsupported",
             panel_clip_text=_panel_clip_text_ready(dvz),
         ),
         guide_layout_capability=GuideLayoutCapability(
@@ -1429,6 +1430,12 @@ def _paint_order_ready(dvz: Any) -> bool:
     from ._paint_order import paint_order_ready  # Deferred like the scale probe.
 
     return paint_order_ready(dvz)
+
+
+def _plot_background_ready(dvz: Any) -> bool:
+    from .native_api import plot_background_ready
+
+    return dvz is not None and plot_background_ready(dvz)
 
 
 def _advertised_view2d_scales(dvz: Any) -> tuple[str, ...]:

@@ -313,8 +313,13 @@ class LayoutCapability:
     # GSP-SCENE-029 View2D axis scales realized, as capability ids
     # (view2d.scale.log.v1, view2d.scale.symlog.v1); linear needs none.
     view2d_scales: tuple[str, ...] = ()
+    # GSP-VIEW-013 View2D.plot_background_rgba: "rgba" (any alpha), "opaque" (alpha 1
+    # only) or "unsupported".
+    view2d_plot_background: str = "unsupported"
 
     def __post_init__(self) -> None:
+        if self.view2d_plot_background not in ("rgba", "opaque", "unsupported"):
+            raise ValueError("view2d_plot_background must be rgba, opaque or unsupported")
         object.__setattr__(self, "view2d_scales", tuple(self.view2d_scales))
         if any(not isinstance(item, str) or not item for item in self.view2d_scales):
             raise ValueError("view2d_scales must contain non-empty capability ids")

@@ -242,7 +242,9 @@ class MatplotlibSession:
                 # shows behind every panel and guide.
                 result.figure.set_facecolor(scene.background_rgba)
                 for panel_result in panel_results:
-                    if panel_result.axes is not None:
+                    if panel_result.axes is not None and not getattr(
+                        panel_result.axes, "_gsp_plot_face", False
+                    ):
                         panel_result.axes.set_facecolor(scene.background_rgba)
             render_figure_title_guides(result.figure, scene.figure_title_guides)
             _figure_layers.install_figure_layers(scene, result)

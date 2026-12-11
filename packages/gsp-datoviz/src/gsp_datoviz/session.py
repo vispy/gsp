@@ -87,6 +87,7 @@ from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability
 from ._state import DatovizV04Unsupported
 from ._text_batches import flush_native_text_batches
 from .guides import TICK_DIRECTION_ADAPTATION, tick_direction_ready
+from .native_api import plot_background_ready, set_plot_background
 from ._aligned_grid import (
     aligned_layout_adaptations,
     aligned_plot_aspect,
@@ -101,6 +102,24 @@ from ._axis_scales import (
     refuse_unscaled_visuals,
 )
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
+
+
+def require_plot_backgrounds(dvz: Any, views: tuple[View2D, ...]) -> None:
+    """Refuse a GSP-VIEW-013 plot face the runtime cannot paint."""
+    for view in views:
+        face = view.plot_background_rgba
+        if face is None:
+            continue
+        if not plot_background_ready(dvz):
+            raise DatovizV04Unsupported(
+                f"Datoviz runtime cannot paint {view.id} plot_background_rgba (GSP-VIEW-013 "
+                "needs dvz_panel_set_plot_background_color)"
+            )
+        if face[3] != 1.0:
+            raise DatovizV04Unsupported(
+                f"Datoviz paints an opaque plot face only; {view.id} plot_background_rgba "
+                f"has alpha {face[3]:g} (GSP-VIEW-013)"
+            )
 
 
 def require_scene_background(dvz: Any, scene: Scene) -> None:
@@ -212,6 +231,7 @@ class DatovizSession:
         if layout_snapshot is None:
             require_aligned_grid_api(self._dvz, scene.panel_layout)
         require_scene_background(self._dvz, scene)
+        require_plot_backgrounds(self._dvz, scene.views2d)
         if scene.figure_layers and FIGURE_LAYERS_CAPABILITY not in self.capabilities.extensions:
             raise ValueError("Datoviz runtime does not support figure layers")
         if scene.panel_text_guides:
@@ -929,6 +949,8 @@ class DatovizSession:
         renderer: DatovizV04ProtocolRenderer, scene: Scene, panel_id: str
     ) -> None:
         view = scene.primary_view_for_panel(panel_id)
+        if isinstance(view, View2D) and view.plot_background_rgba is not None:
+            set_plot_background(renderer.dvz, renderer.panel, view.plot_background_rgba)
         guides = (
             tuple(guide for guide in scene.axis_guides if guide.view_id == view.id)
             if isinstance(view, View2D)

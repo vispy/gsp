@@ -481,6 +481,10 @@ def _render_protocol_scene_with_layout(
         axes.set_xlim(view.x_range)
         axes.set_ylim(view.y_range)
         axes.set_aspect("auto")
+        if view.plot_background_rgba is not None:
+            # GSP-VIEW-013: the axes face; the scene background does not replace it.
+            axes.set_facecolor(view.plot_background_rgba)
+            axes._gsp_plot_face = True
         render_axis_guides(axes, view, axis_guide_tuple)
     elif view3d is not None and not axis_guide_tuple:
         # View3D has no implicit semantic axes.  Keep panel text guides, but do

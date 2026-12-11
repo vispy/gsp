@@ -1232,6 +1232,20 @@
       ]
     },
     {
+      "destination": "docs/specification/views-layout.md",
+      "domain": "view",
+      "id": "GSP-VIEW-013",
+      "notes": "Matplotlib axes face (axes.facecolor, style sheets such as bmh and ggplot). Datoviz lowers it to dvz_panel_set_plot_background_color, which paints an opaque plot face below the grid; it refuses alpha below 1.",
+      "source": "docs/specification/views-layout.md",
+      "statement": "View2D.plot_background_rgba (straight RGBA, default none) fills the view's plot area below the grid and every attached visual; the scene background does not replace it. Adapters advertise LayoutCapability.view2d_plot_background as rgba, opaque or unsupported and refuse a face they cannot paint.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_view_plot_background.py",
+        "packages/gsp-datoviz/tests/test_datoviz_plot_background.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_plot_background.py"
+      ]
+    },
+    {
       "destination": "docs/specification/visuals.md",
       "domain": "vis",
       "id": "GSP-VIS-001",
