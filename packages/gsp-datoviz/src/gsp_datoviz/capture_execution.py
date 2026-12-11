@@ -19,6 +19,7 @@ from ._state import (
 from .capture import (
     _encode_rgba8_png,
 )
+from ._text_batches import flush_native_text_batches
 from .native_api import (
     _ctypes_pointer_arg,
     _datoviz_view_kind_value,
@@ -43,6 +44,7 @@ def capture_png_bytes(self: DatovizV04ProtocolRenderer) -> bytes:
         diagnostics = ", ".join(datoviz_v04_capture_diagnostics(self.dvz))
         raise DatovizV04Unavailable(f"Datoviz offscreen PNG capture is unavailable: {diagnostics}")
 
+    flush_native_text_batches(self)  # no-op unless labels were added after the build
     view = self._ensure_offscreen_view()
     # Capture and window views share one native figure. An enabled offscreen
     # view would keep solving that figure at the export size in the app loop.
@@ -158,6 +160,7 @@ def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
     """Create the lazy interactive app/view pair used by show()."""
     if self._closed:
         raise RuntimeError("renderer is closed")
+    flush_native_text_batches(self)  # no-op unless labels were added after the build
     if self.live_view is not None:
         return self.live_view
 

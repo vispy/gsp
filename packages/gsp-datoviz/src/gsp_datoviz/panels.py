@@ -14,6 +14,7 @@ from gsp.protocol import (
     resolve_panel_layout_intent,
 )
 
+from ._aligned_grid import create_aligned_panel
 from ._state import (
     DatovizRetainedView3DUpdateStats,
     _DatovizRetainedPanelState,
@@ -143,7 +144,14 @@ def add_retained_panel(
     self.retained_view3d_update_stats = DatovizRetainedView3DUpdateStats()
     self.view2d_axis_state = None
     self.native_view3d_camera = None
-    self.panel = _create_panel(self.dvz, self.figure, panel_bounds)
+    aligned = (
+        create_aligned_panel(self, panel_layout, panel_id)
+        if consumed_layout_snapshot is None
+        else None
+    )
+    self.panel = (
+        aligned if aligned is not None else _create_panel(self.dvz, self.figure, panel_bounds)
+    )
     if self.figure_layers:
         _require_datoviz_success(
             self.dvz.dvz_panel_clear_background(self.panel), "figure layer data panel clear failed"

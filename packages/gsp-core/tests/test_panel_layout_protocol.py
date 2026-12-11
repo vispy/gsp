@@ -138,3 +138,63 @@ def test_resolved_attachment_clip_rect_selects_exact_scope(
         clip_scope=scope,
     )
     assert resolved_attachment_clip_rect(attachment, snapshot) == expected
+
+
+def _two_rows(**grid_kw):
+    from gsp.protocol import AlignedPanelGridV1, PanelGridCell
+
+    grid = AlignedPanelGridV1(
+        2, 1, (PanelGridCell("panel:a", 0, 0), PanelGridCell("panel:b", 1, 0)), **grid_kw
+    )
+    placements = (
+        PanelPlacement("panel:a", NormalizedRenderTargetRect(0.0, 0.0, 1.0, 0.5)),
+        PanelPlacement("panel:b", NormalizedRenderTargetRect(0.0, 0.5, 1.0, 0.5)),
+    )
+    return ExplicitPanelLayoutV1(placements, aligned_grids=(grid,))
+
+
+def test_aligned_grid_groups_placed_panels():
+    layout = _two_rows(row_weights=(2.0, 1.0), row_gap_px=4.0)
+    assert layout.aligned_grid_for("panel:b").row_weights == (2.0, 1.0)
+    assert layout.aligned_grid_for("panel:c") is None
+    assert layout.without_aligned_grids().aligned_grids == ()
+    assert layout.without_aligned_grids().placements == layout.placements
+
+
+@pytest.mark.parametrize(
+    "kw, message",
+    [
+        ({"row_weights": (1.0,)}, "one weight per track"),
+        ({"col_weights": (0.0,)}, "must be positive"),
+        ({"row_gap_px": -1.0}, "non-negative"),
+        ({"col_gap_px": float("nan")}, "finite"),
+    ],
+)
+def test_aligned_grid_rejects_bad_tracks(kw, message):
+    with pytest.raises(ValueError, match=message):
+        _two_rows(**kw)
+
+
+def test_aligned_grid_cells_stay_inside_and_do_not_overlap():
+    from gsp.protocol import AlignedPanelGridV1, PanelGridCell
+
+    with pytest.raises(ValueError, match="outside the grid"):
+        AlignedPanelGridV1(1, 1, (PanelGridCell("panel:a", 0, 0, row_span=2),))
+    with pytest.raises(ValueError, match="overlaps"):
+        AlignedPanelGridV1(
+            2, 2, (PanelGridCell("panel:a", 0, 0, 2, 1), PanelGridCell("panel:b", 1, 0))
+        )
+    with pytest.raises(ValueError, match="at least one track"):
+        PanelGridCell("panel:a", 0, 0, row_span=0)
+
+
+def test_aligned_grid_panels_need_placements_and_one_grid():
+    from gsp.protocol import AlignedPanelGridV1, PanelGridCell
+
+    placement = (PanelPlacement("panel:a", NormalizedRenderTargetRect(0.0, 0.0, 1.0, 1.0)),)
+    grid = AlignedPanelGridV1(1, 1, (PanelGridCell("panel:x", 0, 0),))
+    with pytest.raises(ValueError, match="has no placement"):
+        ExplicitPanelLayoutV1(placement, aligned_grids=(grid,))
+    one = AlignedPanelGridV1(1, 1, (PanelGridCell("panel:a", 0, 0),))
+    with pytest.raises(ValueError, match="two aligned grids"):
+        ExplicitPanelLayoutV1(placement, aligned_grids=(one, one))

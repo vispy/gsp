@@ -1,0 +1,292 @@
+"""GSP-VIEW-011: Datoviz realizes aligned panel grids with native aligned reserves."""
+
+from __future__ import annotations
+
+import ctypes
+import os
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from gsp.protocol import (
+    LAYOUT_ALIGNED_RESERVES_CAPABILITY,
+    AlignedPanelGridV1,
+    AxisDimension,
+    AxisGuide,
+    AxisGuideStyle,
+    AxisSide,
+    CanvasSize,
+    CoordinateSpace,
+    ExplicitPanelLayoutV1,
+    LegendEntry,
+    LegendGuide,
+    LegendHandle,
+    LegendHandleKind,
+    NormalizedRenderTargetRect,
+    Panel,
+    PanelGridCell,
+    PanelPlacement,
+    PathVisual,
+    TextVisual,
+    View2D,
+    VisualAttachment,
+)
+from gsp.scene import Scene
+from gsp_datoviz._aligned_grid import (
+    ALIGNED_GRID_ADAPTATION,
+    ALIGNED_GRID_NATIVE_API,
+    ALIGNED_GRID_NATIVE_CONSTANTS,
+    ALIGNED_GRID_PREVIEW_ENV,
+    aligned_grid_ready,
+    require_aligned_grid_api,
+)
+from gsp_datoviz._state import DatovizV04Unsupported
+from gsp_datoviz.capabilities import gsp_capability_snapshot_from_datoviz
+
+native = pytest.mark.skipif(
+    os.environ.get("GSP_NATIVE_AXIS_QUALIFICATION") != "1",
+    reason="requires native runtime and shared GPU lease",
+)
+
+
+def _fake_dvz(**missing: bool) -> SimpleNamespace:
+    names = {name: (lambda *args: 0) for name in ALIGNED_GRID_NATIVE_API}
+    names.update({name: 1 for name in ALIGNED_GRID_NATIVE_CONSTANTS})
+    for name in missing:
+        names.pop(name)
+    return SimpleNamespace(**names)
+
+
+def test_probe_needs_every_contract_symbol():
+    assert aligned_grid_ready(_fake_dvz())
+    assert not aligned_grid_ready(None)
+    assert not aligned_grid_ready(_fake_dvz(dvz_grid_set_align=True))
+    assert not aligned_grid_ready(_fake_dvz(dvz_panel_set_plot_aspect=True))
+
+
+def test_layout_with_grids_is_refused_without_the_native_solver():
+    layout = _layout(_grid())
+    with pytest.raises(DatovizV04Unsupported, match="GSP_LAYOUT_ALIGNED_GRID_UNSUPPORTED"):
+        require_aligned_grid_api(_fake_dvz(dvz_grid_set_align=True), layout)
+    require_aligned_grid_api(_fake_dvz(dvz_grid_set_align=True), layout.without_aligned_grids())
+
+
+@pytest.mark.parametrize("preview", [None, "1"])
+def test_capability_follows_the_runtime_api_and_the_held_preview(monkeypatch, preview):
+    import datoviz
+
+    if preview is None:
+        monkeypatch.delenv(ALIGNED_GRID_PREVIEW_ENV, raising=False)
+    else:
+        monkeypatch.setenv(ALIGNED_GRID_PREVIEW_ENV, preview)
+    caps = gsp_capability_snapshot_from_datoviz(None, dvz=datoviz)
+    expected = preview == "1" and aligned_grid_ready(datoviz)
+    assert caps.supports_extension(LAYOUT_ALIGNED_RESERVES_CAPABILITY) == expected
+
+
+def _grid(**kw) -> AlignedPanelGridV1:
+    return AlignedPanelGridV1(
+        2, 1, (PanelGridCell("panel:a", 0, 0), PanelGridCell("panel:b", 1, 0)), **kw
+    )
+
+
+def _layout(*grids: AlignedPanelGridV1) -> ExplicitPanelLayoutV1:
+    return ExplicitPanelLayoutV1(
+        (
+            PanelPlacement("panel:a", NormalizedRenderTargetRect(0.0, 0.0, 1.0, 0.5)),
+            PanelPlacement("panel:b", NormalizedRenderTargetRect(0.0, 0.5, 1.0, 0.5)),
+        ),
+        aligned_grids=grids,
+    )
+
+
+def _scene(
+    grid: AlignedPanelGridV1 | None,
+    *,
+    y_ranges=((0.0, 1.0), (0.0, 123456.0)),
+    labels=(True, True),
+    y_labels=(True, True),
+    y_titles=("value", "value"),
+    legend: bool = False,
+    extra_visuals=(),
+    y_style: AxisGuideStyle | None = None,
+) -> Scene:
+    views, guides, visuals, attachments = [], [], [], []
+    for index, (name, y_range) in enumerate(zip(("a", "b"), y_ranges)):
+        view = View2D(f"view:{name}", f"panel:{name}", x_range=(0.0, 1.0), y_range=y_range)
+        views.append(view)
+        guides += [
+            AxisGuide(
+                f"guide:{name}:x",
+                view.id,
+                AxisDimension.X,
+                AxisSide.BOTTOM,
+                tick_labels_visible=labels[index],
+            ),
+            AxisGuide(
+                f"guide:{name}:y",
+                view.id,
+                AxisDimension.Y,
+                AxisSide.LEFT,
+                label_text=y_titles[index],
+                tick_labels_visible=y_labels[index],
+                style=y_style or AxisGuideStyle(),
+            ),
+        ]
+        line = PathVisual(
+            f"visual:{name}",
+            np.asarray([[0.0, y_range[0]], [1.0, y_range[1]]]),
+            (2,),
+            np.asarray([[0, 0, 255, 255]], dtype=np.uint8),
+            2.0,
+            coordinate_space=CoordinateSpace.DATA,
+        )
+        visuals.append(line)
+        attachments.append(VisualAttachment(line.id, view.panel_id, view.id))
+    for visual, panel in extra_visuals:
+        visuals.append(visual)
+        view_id = None if visual.coordinate_space is CoordinateSpace.NDC else f"view:{panel[-1]}"
+        attachments.append(VisualAttachment(visual.id, panel, view_id))
+    legends = ()
+    if legend:
+        legends = (
+            LegendGuide(
+                "legend:a",
+                "panel:a",
+                (
+                    LegendEntry(
+                        "line a",
+                        LegendHandle(LegendHandleKind.LINE, rgba=(0, 0, 1, 1), width_px=2.0),
+                        ("visual:a",),
+                    ),
+                ),
+            ),
+        )
+    layout = _layout(grid) if grid is not None else _layout()
+    return Scene(
+        "scene:aligned",
+        (Panel("panel:a"), Panel("panel:b")),
+        layout,
+        visuals=tuple(visuals),
+        views2d=tuple(views),
+        attachments=tuple(attachments),
+        axis_guides=tuple(guides),
+        legend_guides=legends,
+        canvas_size=CanvasSize.pixel_exact(480, 360),
+    )
+
+
+def _plot_rects(session) -> dict[str, tuple[float, float, float, float]]:
+    renderer = session._renderers[-1]
+    dvz = renderer.dvz
+    out = {}
+    for panel_id in renderer._panel_states:
+        renderer.activate_panel(panel_id)
+        snapshot = dvz.dvz_panel_resolve_frame(renderer.panel)
+        info = dvz.DvzPanelFrameInfo()
+        assert dvz.dvz_panel_frame_info(snapshot, ctypes.byref(info))
+        rect = info.plot_rect_px
+        out[panel_id] = (float(rect.x), float(rect.y), float(rect.width), float(rect.height))
+        dvz.dvz_panel_frame_unref(snapshot)
+    return out
+
+
+def _render(scene: Scene):
+    from gsp.backends import SessionRequest
+    from gsp_datoviz.session import DatovizSession
+
+    session = DatovizSession(request=SessionRequest())
+    handle = session.render(scene)
+    handle.capture_png_bytes()
+    return session
+
+
+def _require_native():
+    import datoviz
+
+    if not aligned_grid_ready(datoviz):
+        pytest.skip("Datoviz wheel lacks aligned grid reserves")
+
+
+@native
+def test_plots_share_column_edges_with_unequal_tick_label_widths():
+    _require_native()
+    session = _render(_scene(_grid()))
+    try:
+        rects = _plot_rects(session)
+        a, b = rects["panel:a"], rects["panel:b"]
+        assert abs(a[0] - b[0]) < 0.5 and abs(a[2] - b[2]) < 0.5
+        assert ALIGNED_GRID_ADAPTATION in session.diagnostics
+    finally:
+        session.close()
+    # Per-panel reserves differ when one panel has no y label; the grid aligns them.
+    for grid, aligned in ((None, False), (_grid(), True)):
+        session = _render(_scene(grid, y_titles=("value", None)))
+        try:
+            rects = _plot_rects(session)
+            same = abs(rects["panel:a"][0] - rects["panel:b"][0]) < 0.5
+            assert same is aligned
+        finally:
+            session.close()
+
+
+@native
+def test_zero_gap_hidden_inner_labels_leave_one_spine_width():
+    _require_native()
+    # No end tick labels on the shared edge: only the upper x spine separates the plots.
+    session = _render(_scene(_grid(), labels=(False, True), y_labels=(False, False)))
+    try:
+        rects = _plot_rects(session)
+        a, b = rects["panel:a"], rects["panel:b"]
+        gap = b[1] - (a[1] + a[3])
+        # The upper panel's x spine sits on the shared edge: plots are one spine apart.
+        assert 0.5 <= gap <= 3.0
+    finally:
+        session.close()
+
+
+@native
+def test_legend_is_placed_against_the_solved_plot_rectangle():
+    _require_native()
+    session = _render(_scene(_grid(), legend=True))
+    try:
+        renderer = session._renderers[-1]
+        box = renderer.legend_handles["legend:a"]["box"]
+        rects = _plot_rects(session)
+        renderer.activate_panel("panel:a")
+        dvz = renderer.dvz
+        snapshot = dvz.dvz_panel_resolve_frame(renderer.panel)
+        info = dvz.DvzPanelFrameInfo()
+        dvz.dvz_panel_frame_info(snapshot, ctypes.byref(info))
+        panel_x = float(info.panel_rect_px.x)
+        dvz.dvz_panel_frame_unref(snapshot)
+        plot_x, _, plot_w, _ = rects["panel:a"]
+        # Upper right: the box ends inside the final plot rectangle, near its right edge.
+        right = panel_x + box.x + box.width
+        assert plot_x + plot_w - 40.0 < right <= plot_x + plot_w
+    finally:
+        session.close()
+
+
+@native
+def test_ndc_text_is_refused_on_an_aligned_panel():
+    _require_native()
+    text = TextVisual("visual:ndc", ("ndc",), np.asarray([[0.0, 0.0]]), CoordinateSpace.NDC)
+    with pytest.raises(DatovizV04Unsupported, match="GSP_LAYOUT_ALIGNED_GRID_UNSUPPORTED"):
+        _render(_scene(_grid(), extra_visuals=((text, "panel:a"),))).close()
+
+
+@native
+def test_explicit_tick_label_size_widens_the_measured_band():
+    _require_native()
+    plain = _render(_scene(_grid()))
+    try:
+        base = _plot_rects(plain)["panel:a"][0]
+    finally:
+        plain.close()
+    big = _render(_scene(_grid(), y_style=AxisGuideStyle(tick_label_font_size_px=30.0)))
+    try:
+        wide = _plot_rects(big)["panel:a"][0]
+    finally:
+        big.close()
+    assert wide > base + 10.0

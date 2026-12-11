@@ -85,6 +85,14 @@ from .text import panel_clip_text_ready
 from .legends import LEGEND_ADAPTATION, add_legend_guide, validate_legend_guide
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
 from ._state import DatovizV04Unsupported
+from ._text_batches import flush_native_text_batches
+from ._aligned_grid import (
+    aligned_layout_adaptations,
+    aligned_plot_aspect,
+    has_aligned_grids,
+    require_aligned_grid_api,
+    solve_aligned_grids,
+)
 from ._axis_scales import auto_log_spec, auto_log_ticks_ready, refuse_unscaled_visuals
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
 
@@ -129,6 +137,11 @@ class DatovizSession:
         diagnostics = list(self._diagnostics)
         for renderer in self._renderers:
             diagnostics.extend(getattr(renderer, "live_layout_diagnostics", ()))
+            # Aligned-grid flags are read from the latest solved frame.
+            if not self._closed:
+                diagnostics.extend(
+                    item for item in aligned_layout_adaptations(renderer) if item not in diagnostics
+                )
         if any(
             getattr(navigation, "layout_stale", False)
             for renderer in self._renderers
@@ -178,6 +191,8 @@ class DatovizSession:
                 "runtime cannot generate auto-log-v1 ticks"
             )
         _validate_consumed_layout_scene(scene, layout_snapshot)
+        if layout_snapshot is None:
+            require_aligned_grid_api(self._dvz, scene.panel_layout)
         if scene.figure_layers and FIGURE_LAYERS_CAPABILITY not in self.capabilities.extensions:
             raise ValueError("Datoviz runtime does not support figure layers")
         if scene.panel_text_guides:
@@ -839,12 +854,26 @@ class DatovizSession:
                     if guide.panel_id == panel.id:
                         renderer.add_colorbar_guide(guide)
                 if isinstance(view, View2D) and view.constrains_plot_box:
-                    # Before legends, which are placed against the final plot rectangle.
-                    renderer.fixed_aspect_views[view.id] = apply_fixed_aspect(renderer, view)
+                    if aligned_plot_aspect(renderer, view):
+                        # The native solver shrinks the aligned box (GSP-VIEW-011).
+                        renderer.fixed_aspect_views[view.id] = view
+                    else:
+                        # Before legends, which are placed against the final plot rectangle.
+                        renderer.fixed_aspect_views[view.id] = apply_fixed_aspect(renderer, view)
                     renderer._store_active_panel_state()
-                for guide in scene.legend_guides:
-                    if guide.panel_id == panel.id:
-                        renderer.legend_handles[guide.id] = add_legend_guide(renderer, guide)
+                if not has_aligned_grids(renderer):
+                    self._add_panel_legends(renderer, scene, panel.id)
+            if has_aligned_grids(renderer):
+                # Aligned plot rectangles exist only after the grid solve: one native
+                # frame resolves them, then legends are placed against them.
+                if scene.legend_guides:
+                    flush_native_text_batches(renderer)
+                    solve_aligned_grids(renderer)
+                for panel in scene.panels:
+                    renderer.activate_panel(panel.id)
+                    self._add_panel_legends(renderer, scene, panel.id)
+            # Upload each pending shared text object once, before the first frame.
+            flush_native_text_batches(renderer)
             for figure_title in scene.figure_title_guides:
                 add_figure_title(renderer, figure_title)
             if scene.figure_layers:
@@ -859,6 +888,14 @@ class DatovizSession:
             renderer.close()
             raise
         return renderer
+
+    @staticmethod
+    def _add_panel_legends(
+        renderer: DatovizV04ProtocolRenderer, scene: Scene, panel_id: str
+    ) -> None:
+        for guide in scene.legend_guides:
+            if guide.panel_id == panel_id:
+                renderer.legend_handles[guide.id] = add_legend_guide(renderer, guide)
 
     @staticmethod
     def _configure_guides(

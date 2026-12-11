@@ -1136,6 +1136,19 @@
       ]
     },
     {
+      "destination": "docs/specification/views-layout.md",
+      "domain": "view",
+      "id": "GSP-VIEW-011",
+      "notes": "Approved aligned reserves (contract C-LAYOUT, plan WP-LAYOUT-ALIGNED). Datoviz realizes it with DVZ_GRID_ALIGN_RESERVES grids (datoviz-layout-aligned-reserves contract revision c3).",
+      "source": "docs/specification/views-layout.md",
+      "statement": "ExplicitPanelLayoutV1.aligned_grids groups placed panels into AlignedPanelGridV1 alignment grids; adapters advertising layout.aligned_reserves.v1 align plot edges per row and column with measured guide bands, weighted tracks and gaps between bands; others are not sent grids, and an adapter that cannot realize one refuses with GSP_LAYOUT_ALIGNED_GRID_UNSUPPORTED.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_panel_layout_protocol.py",
+        "packages/gsp-datoviz/tests/test_datoviz_aligned_grid.py"
+      ]
+    },
+    {
       "destination": "docs/specification/visuals.md",
       "domain": "vis",
       "id": "GSP-VIS-001",

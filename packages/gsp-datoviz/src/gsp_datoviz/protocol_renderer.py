@@ -74,6 +74,7 @@ from . import panels as _panels
 from . import path_lines as _path_lines
 from . import query_execution as _query_execution
 from . import visual_lowering as _visual_lowering
+from ._aligned_grid import create_aligned_panel
 from ._state import (
     _BUILTIN_COLORMAP_NAMES as _BUILTIN_COLORMAP_NAMES,
 )
@@ -1090,7 +1091,16 @@ class DatovizV04ProtocolRenderer:
                 from .figure_layers import add_phase
 
                 add_phase(self, FigureLayerPhase.UNDERLAY)
-            self.panel = _create_panel(self.dvz, self.figure, self.panel_bounds)
+            aligned = (
+                create_aligned_panel(self, self.panel_layout, self.panel_id)
+                if self.consumed_layout_snapshot is None
+                else None
+            )
+            self.panel = (
+                aligned
+                if aligned is not None
+                else _create_panel(self.dvz, self.figure, self.panel_bounds)
+            )
             if self.figure_layers:
                 _require_datoviz_success(
                     self.dvz.dvz_panel_clear_background(self.panel),
@@ -1708,7 +1718,8 @@ class DatovizV04ProtocolRenderer:
             tick_label_rotation_rad=x_tick_label_rotation_rad,
             guide_style=x_style,
             theme_scale=self._native_theme_scale(),
-            show_minor_ticks=None if x_auto_log is None else x_auto_log.minor_visible,
+            px_scale=self._canvas_px_scale(),
+            show_minor_ticks=x_auto_log is not None and x_auto_log.minor_visible,
         )
         _configure_axis_review_style(
             self.dvz,
@@ -1718,7 +1729,8 @@ class DatovizV04ProtocolRenderer:
             show_tick_labels=y_tick_labels_visible,
             guide_style=y_style,
             theme_scale=self._native_theme_scale(),
-            show_minor_ticks=None if y_auto_log is None else y_auto_log.minor_visible,
+            px_scale=self._canvas_px_scale(),
+            show_minor_ticks=y_auto_log is not None and y_auto_log.minor_visible,
         )
         _configure_axis_review_plot_margins(self.dvz, x_axis)
         _configure_axis_review_plot_margins(self.dvz, y_axis)

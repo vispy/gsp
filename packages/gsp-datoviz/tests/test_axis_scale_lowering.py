@@ -129,14 +129,14 @@ def test_auto_log_numticks_maps_to_log_numticks():
 @pytest.mark.parametrize(
     ("marks", "minor", "expected"),
     [
-        (True, None, True),
+        (True, None, False),
         (False, None, False),
         (True, False, False),
         (True, True, True),
         (False, True, False),
     ],
 )
-def test_minor_tick_visibility_follows_auto_log_spec(marks, minor, expected):
+def test_minor_ticks_are_drawn_only_on_request(marks, minor, expected):
     style = SimpleNamespace(show_major_ticks=None, show_minor_ticks=None)
     calls = []
     dvz = SimpleNamespace(

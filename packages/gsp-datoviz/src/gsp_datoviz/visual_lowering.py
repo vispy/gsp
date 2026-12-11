@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 from gsp.protocol import (
+    LAYOUT_ALIGNED_GRID_UNSUPPORTED,
     DepthMode,
     ImageVisual,
     MarkerVisual,
@@ -41,6 +42,8 @@ from gsp_datoviz.latest_api_contract import (
 )
 
 from ._paint_order import set_unlit_for_source_paint
+from ._text_batches import add_text_visual_items, native_text_batches_enabled
+from ._aligned_grid import aligned_panel_ids
 from . import path_lines
 from ._lighting import configure_sphere_panel_lights, configure_sphere_material
 from ._state import (
@@ -1037,6 +1040,33 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
     )
     placement_space = CoordinateSpace.NDC if is_billboard3d else visual.coordinate_space
     mode = _text_placement_mode_value(self.dvz, placement_space)
+    if (
+        not is_billboard3d
+        and placement_space is CoordinateSpace.NDC
+        and self.panel_id in aligned_panel_ids(self)
+    ):
+        # NDC text is placed from the allocation rectangle, which an aligned grid
+        # replaces with the solved cell (GSP-VIEW-011).
+        raise DatovizV04Unsupported(
+            f"{LAYOUT_ALIGNED_GRID_UNSUPPORTED}: NDC text on an aligned grid panel"
+        )
+    if not is_billboard3d and native_text_batches_enabled(self.dvz):
+        # Painter-adjacent compatible 2D labels share native text objects: one
+        # DvzText per label exhausts the scene pools near 128 labels. Billboards keep
+        # one object per label because camera updates move each placement.
+        return add_text_visual_items(
+            self,
+            visual,
+            positions,
+            colors,
+            sizes,
+            rotations,
+            anchor_x,
+            anchor_y,
+            offsets,
+            placement_space,
+            mode,
+        )
     texts: list[Any] = []
 
     for index, text_value in enumerate(visual.texts):

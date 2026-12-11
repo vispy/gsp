@@ -141,9 +141,13 @@ def _configure_axis_review_style(
     tick_label_rotation_rad: float = 0.0,
     guide_style: AxisGuideStyle | None = None,
     theme_scale: float = NATIVE_THEME_LEGACY_DPI / 72.0,
-    show_minor_ticks: bool | None = None,
+    show_minor_ticks: bool = False,
+    px_scale: float = 1.0,
 ) -> None:
-    """Apply the native review axis theme; ``theme_scale`` is Datoviz px per point."""
+    """Apply the native review axis theme; ``theme_scale`` is Datoviz px per point.
+
+    ``px_scale`` converts GSP canvas px (``AxisGuideStyle`` sizes) to Datoviz px.
+    """
     style_factory = getattr(dvz, "dvz_axis_style", None)
     style_setter = getattr(dvz, "dvz_axis_set_style", None)
     if style_factory is None or style_setter is None:
@@ -156,6 +160,7 @@ def _configure_axis_review_style(
     for name, points in NATIVE_THEME_AXIS_PT.items():
         if hasattr(style, name):
             setattr(style, name, native_theme_px(points, theme_scale))
+    _apply_guide_style_sizes(style, guide_style, px_scale)
     if hasattr(style, "plot_margin_left"):
         style.plot_margin_left = DATOVIZ_REVIEW_PLOT_MARGINS[0]
     if hasattr(style, "plot_margin_right"):
@@ -173,9 +178,9 @@ def _configure_axis_review_style(
     elif not show_tick_marks:
         raise DatovizV04Unsupported("Datoviz axis style cannot hide tick marks")
     if hasattr(style, "show_minor_ticks"):
-        # None keeps the historical coupling to tick marks; auto-log-v1 passes its flag.
-        minor = show_tick_marks if show_minor_ticks is None else show_minor_ticks
-        style.show_minor_ticks = bool(minor and show_tick_marks)
+        # GSP draws minor ticks only on request (TickSpec.minor_visible); the native
+        # theme's own minor ticks would add marks the source never asked for.
+        style.show_minor_ticks = bool(show_minor_ticks and show_tick_marks)
     if tick_label_visibility_ready(dvz):
         style.show_tick_labels = show_tick_labels
     elif not show_tick_labels:
@@ -202,6 +207,34 @@ def _configure_axis_review_style(
         style_setter(axis, style),
         "Datoviz axis style configuration failed",
     )
+
+
+# AxisGuideStyle size hints and the native DvzAxisStyle fields that realize them.
+AXIS_GUIDE_STYLE_NATIVE_SIZES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("axis_label_font_size_px", ("label_size_px",)),
+    ("tick_label_font_size_px", ("tick_size_px",)),
+    ("tick_length_px", ("major_tick_length",)),
+    ("tick_width_px", ("major_tick_width",)),
+    ("tick_label_padding_px", ("tick_gap_px",)),
+    ("axis_label_padding_px", ("label_gap_px",)),
+    ("grid_width_px", ("grid_width",)),
+)
+
+
+def _apply_guide_style_sizes(style: Any, guide_style: AxisGuideStyle | None, scale: float) -> None:
+    """Realize explicit AxisGuideStyle sizes; refuse one the native style cannot hold."""
+    if guide_style is None:
+        return
+    if guide_style.guide_margin_px is not None:
+        raise DatovizV04Unsupported("Datoviz native axes do not realize guide_margin_px")
+    for gsp_name, native_names in AXIS_GUIDE_STYLE_NATIVE_SIZES:
+        value = getattr(guide_style, gsp_name)
+        if value is None:
+            continue
+        if not all(hasattr(style, name) for name in native_names):
+            raise DatovizV04Unsupported(f"Datoviz axis style cannot realize {gsp_name}")
+        for name in native_names:
+            setattr(style, name, float(value) * float(scale))
 
 
 def _configure_axis_review_plot_margins(dvz: Any, axis: Any) -> None:

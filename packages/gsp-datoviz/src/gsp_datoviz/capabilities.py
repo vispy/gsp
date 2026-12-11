@@ -21,6 +21,7 @@ from types import ModuleType
 from typing import Any, Literal, cast
 
 from gsp.protocol import (
+    LAYOUT_ALIGNED_RESERVES_CAPABILITY,
     SCENE_PAINT_ORDER_2D_CAPABILITY,
     MESH3D_DATA_VIEW3D_CAPABILITY,
     MESH3D_NDC_CAPABILITY,
@@ -905,6 +906,7 @@ def gsp_capability_snapshot_from_datoviz(
             ),
             *((SINGLE_MESH_PICK_CAPABILITY,) if datoviz_single_mesh_pick_ready(dvz) else ()),
             *((SCENE_PAINT_ORDER_2D_CAPABILITY,) if _paint_order_ready(dvz) else ()),
+            *((LAYOUT_ALIGNED_RESERVES_CAPABILITY,) if _aligned_grid_ready(dvz) else ()),
         ),
         supported_data_source_localities=(),
         supported_credential_policies=("none",),
@@ -1401,6 +1403,12 @@ def _tick_label_visibility_ready(dvz: Any) -> bool:
     from .guides import tick_label_visibility_ready  # Deferred: guides imports this module.
 
     return tick_label_visibility_ready(dvz)
+
+
+def _aligned_grid_ready(dvz: Any) -> bool:
+    from ._aligned_grid import aligned_grid_advertised  # Deferred like the scale probe.
+
+    return aligned_grid_advertised(dvz)
 
 
 def _paint_order_ready(dvz: Any) -> bool:

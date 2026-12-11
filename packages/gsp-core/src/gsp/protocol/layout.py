@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 import math
 from typing import Final, Literal, TypeAlias
@@ -101,12 +101,118 @@ class PanelPlacement:
             raise TypeError("allocation_rect must be a NormalizedRenderTargetRect")
 
 
+# GSP-VIEW-011: adapters that align the plot edges of an AlignedPanelGridV1 advertise
+# this extension; hosts must not send a grid to an adapter that lacks it.
+LAYOUT_ALIGNED_RESERVES_CAPABILITY: Final = "layout.aligned_reserves.v1"
+LAYOUT_ALIGNED_GRID_UNSUPPORTED: Final = "GSP_LAYOUT_ALIGNED_GRID_UNSUPPORTED"
+
+
+@dataclass(frozen=True, slots=True)
+class PanelGridCell:
+    """One panel of an aligned grid: origin cell and span, zero-based."""
+
+    panel_id: str
+    row: int
+    col: int
+    row_span: int = 1
+    col_span: int = 1
+
+    def __post_init__(self) -> None:
+        validate_id(self.panel_id)
+        for name in ("row", "col", "row_span", "col_span"):
+            value = getattr(self, name)
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise TypeError(f"{name} must be an int")
+        if self.row < 0 or self.col < 0:
+            raise ValueError("grid cell origin must be non-negative")
+        if self.row_span < 1 or self.col_span < 1:
+            raise ValueError("grid cell spans must be at least one track")
+
+
+@dataclass(frozen=True, slots=True)
+class AlignedPanelGridV1:
+    """GSP-VIEW-011 alignment group: panels whose plot edges align by row and column.
+
+    ``region`` is the target area the grid divides (for example below a figure title
+    band). Tracks share the region in proportion to ``row_weights``/``col_weights``
+    (empty means equal) after the guide bands an adapter resolves for every row and
+    column boundary, so plots in one row share their top and bottom edges, plots in
+    one column their left and right edges, and equal-weight tracks get equal plot
+    extents. ``row_gap_px``/``col_gap_px`` are logical-pixel spacing between the guide
+    bands of neighbouring tracks (zero lets plots touch where no guide sits between
+    them). The grid's placements in the enclosing layout stay the allocation for
+    adapters that do not align.
+    """
+
+    rows: int
+    cols: int
+    cells: tuple[PanelGridCell, ...]
+    region: NormalizedRenderTargetRect = field(
+        default_factory=lambda: NormalizedRenderTargetRect(0.0, 0.0, 1.0, 1.0)
+    )
+    row_weights: tuple[float, ...] = ()
+    col_weights: tuple[float, ...] = ()
+    row_gap_px: float = 0.0
+    col_gap_px: float = 0.0
+
+    def __post_init__(self) -> None:
+        for name in ("rows", "cols"):
+            value = getattr(self, name)
+            if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+                raise ValueError(f"{name} must be a positive int")
+        if not isinstance(self.region, NormalizedRenderTargetRect):
+            raise TypeError("region must be a NormalizedRenderTargetRect")
+        if not self.cells:
+            raise ValueError("an aligned grid needs at least one cell")
+        for name, count in (("row_weights", self.rows), ("col_weights", self.cols)):
+            weights = getattr(self, name)
+            if weights and len(weights) != count:
+                raise ValueError(f"{name} must be empty or have one weight per track")
+            for weight in weights:
+                _validate_finite(name, weight)
+                if weight <= 0.0:
+                    raise ValueError(f"{name} must be positive")
+        for name in ("row_gap_px", "col_gap_px"):
+            value = getattr(self, name)
+            _validate_finite(name, value)
+            if value < 0.0:
+                raise ValueError(f"{name} must be non-negative")
+        claimed: set[tuple[int, int]] = set()
+        seen: set[str] = set()
+        for cell in self.cells:
+            if not isinstance(cell, PanelGridCell):
+                raise TypeError("cells must be PanelGridCell values")
+            if cell.panel_id in seen:
+                raise ValueError(f"panel {cell.panel_id!r} appears twice in the grid")
+            seen.add(cell.panel_id)
+            if cell.row + cell.row_span > self.rows or cell.col + cell.col_span > self.cols:
+                raise ValueError(f"grid cell of {cell.panel_id!r} lies outside the grid")
+            covered = {
+                (r, c)
+                for r in range(cell.row, cell.row + cell.row_span)
+                for c in range(cell.col, cell.col + cell.col_span)
+            }
+            if covered & claimed:
+                raise ValueError(f"grid cell of {cell.panel_id!r} overlaps another panel")
+            claimed |= covered
+
+    @property
+    def panel_ids(self) -> tuple[str, ...]:
+        return tuple(cell.panel_id for cell in self.cells)
+
+
 @dataclass(frozen=True, slots=True)
 class ExplicitPanelLayoutV1:
-    """Closed v1 explicit, non-overlapping panel-allocation intent."""
+    """Closed v1 explicit, non-overlapping panel-allocation intent.
+
+    ``aligned_grids`` (GSP-VIEW-011) optionally groups placed panels into alignment
+    grids; every grid panel must have a placement, and a panel belongs to at most one
+    grid.
+    """
 
     placements: tuple[PanelPlacement, ...]
     kind: Literal["layout.panel.explicit_rects.v1"] = EXPLICIT_PANEL_LAYOUT_V1_KIND
+    aligned_grids: tuple[AlignedPanelGridV1, ...] = ()
 
     def __post_init__(self) -> None:
         if self.kind != EXPLICIT_PANEL_LAYOUT_V1_KIND:
@@ -120,6 +226,27 @@ class ExplicitPanelLayoutV1:
                     raise ValueError(
                         f"panel allocations overlap: {left.panel_id!r} and {right.panel_id!r}"
                     )
+        grouped: set[str] = set()
+        for grid in self.aligned_grids:
+            if not isinstance(grid, AlignedPanelGridV1):
+                raise TypeError("aligned_grids must contain AlignedPanelGridV1 values")
+            for panel_id in grid.panel_ids:
+                if panel_id not in panel_ids:
+                    raise ValueError(f"aligned grid panel {panel_id!r} has no placement")
+                if panel_id in grouped:
+                    raise ValueError(f"panel {panel_id!r} belongs to two aligned grids")
+                grouped.add(panel_id)
+
+    def aligned_grid_for(self, panel_id: str) -> AlignedPanelGridV1 | None:
+        """The aligned grid containing ``panel_id``, if any."""
+        for grid in self.aligned_grids:
+            if panel_id in grid.panel_ids:
+                return grid
+        return None
+
+    def without_aligned_grids(self) -> ExplicitPanelLayoutV1:
+        """The same placements without alignment groups (per-panel reserves)."""
+        return ExplicitPanelLayoutV1(self.placements)
 
 
 PanelLayoutIntent: TypeAlias = ExplicitPanelLayoutV1

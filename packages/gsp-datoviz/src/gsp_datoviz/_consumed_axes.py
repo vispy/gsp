@@ -103,6 +103,9 @@ def configure_consumed_axes(renderer: Any, guides: tuple[Any, ...]) -> None:
         style.reserve_px = bottom if is_x else left
         style.show_grid = guide.grid_visible
         style.show_spine = guide.spine_visible
+        if hasattr(style, "show_minor_ticks"):
+            # Minor ticks are drawn only when the GSP tick spec requests them.
+            style.show_minor_ticks = guide.tick_spec.minor_visible
         for name in (
             "plot_margin_left",
             "plot_margin_right",
