@@ -1051,9 +1051,9 @@
       "destination": "docs/specification/scene.md",
       "domain": "scene",
       "id": "GSP-SCENE-035",
-      "notes": "Source tick_params(which='minor', length/width/color) and tick mark colours; Datoviz DvzAxisStyle minor_tick_length/minor_tick_width/major_tick_color/minor_tick_color.",
+      "notes": "Source tick_params(which='minor', length/width/color), tick mark colours, grid colour/alpha and spine colour/width; Datoviz DvzAxisStyle minor_tick_length/minor_tick_width/major_tick_color/minor_tick_color/grid_color/spine_color/spine_width.",
       "source": "docs/specification/scene.md",
-      "statement": "AxisGuideStyle minor_tick_length_px, minor_tick_width_px, tick_rgba and minor_tick_rgba size minor tick marks and colour tick marks; adapters advertise support or refuse.",
+      "statement": "AxisGuideStyle minor_tick_length_px, minor_tick_width_px, tick_rgba, minor_tick_rgba, grid_rgba, spine_rgba and spine_width_px size minor tick marks and colour tick marks, grid lines and the axis line; adapters advertise support or refuse.",
       "status": "accepted",
       "tests": [
         "packages/gsp-core/tests/test_minor_ticks_protocol.py",

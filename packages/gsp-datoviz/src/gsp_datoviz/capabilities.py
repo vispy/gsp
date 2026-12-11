@@ -1285,6 +1285,7 @@ def datoviz_v04_axis_provider_capability(
         minor_tick_kinds=_minor_tick_kinds(dvz),
         supports_minor_tick_style=_minor_tick_style_ready(dvz),
         supports_tick_colors=_minor_tick_style_ready(dvz),
+        supports_grid_spine_style=_grid_spine_style_ready(dvz),
         supports_text_query=False,
         diagnostics=(
             "axis-provider-selected: datoviz.v04.panel_axis.wip",
@@ -1456,6 +1457,13 @@ def _minor_tick_style_ready(dvz: Any) -> bool:
         "major_tick_color",
         "minor_tick_color",
     } <= fields
+
+
+def _grid_spine_style_ready(dvz: Any) -> bool:
+    """GSP-SCENE-035: DvzAxisStyle holds grid and spine colours and the spine width."""
+    style_type = getattr(dvz, "DvzAxisStyle", None) if dvz is not None else None
+    fields = {field[0] for field in getattr(style_type, "_fields_", ())}
+    return {"grid_color", "spine_color", "spine_width"} <= fields
 
 
 def _auto_log_ticks_ready(dvz: Any) -> bool:

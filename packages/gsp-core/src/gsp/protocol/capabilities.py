@@ -238,6 +238,7 @@ class AxisProviderCapability:
     # GSP-SCENE-035: AxisGuideStyle minor tick sizes and tick colours realized.
     supports_minor_tick_style: bool = False
     supports_tick_colors: bool = False
+    supports_grid_spine_style: bool = False
 
     def __post_init__(self) -> None:
         if not self.provider_id:

@@ -125,6 +125,7 @@ def configure_consumed_axes(renderer: Any, guides: tuple[Any, ...]) -> None:
             ("grid_width_px", "grid_width"),
             ("minor_tick_length_px", "minor_tick_length"),
             ("minor_tick_width_px", "minor_tick_width"),
+            ("spine_width_px", "spine_width"),
         ):
             value = getattr(guide.style, semantic)
             if value is not None:

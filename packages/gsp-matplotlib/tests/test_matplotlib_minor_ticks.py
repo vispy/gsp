@@ -129,3 +129,24 @@ def test_reference_advertises_minor_ticks_and_symlog():
     caps = matplotlib_axis_provider_capability()
     assert caps.supports_auto_symlog_ticks and caps.supports_minor_tick_style
     assert set(caps.minor_tick_kinds) == {"auto-linear-v1", "auto-symlog-v1", "explicit"}
+
+
+def test_reference_applies_grid_and_spine_style():
+    style = AxisGuideStyle(
+        grid_rgba=(0.0, 0.5, 0.0, 0.5), spine_rgba=(1.0, 0.0, 0.0, 1.0), spine_width_px=4.0
+    )
+    view = View2D("v", "p", x_range=(0.0, 1.0), y_range=(0.0, 1.0))
+    guides = (
+        AxisGuide("gx", "v", AxisDimension.X, AxisSide.BOTTOM, grid_visible=True, style=style),
+        AxisGuide("gy", "v", AxisDimension.Y, AxisSide.LEFT),
+    )
+    figure, axes = plt.subplots()
+    try:
+        render_axis_guides(axes, view, guides)
+        figure.canvas.draw()
+        gridline = axes.xaxis.get_major_ticks()[0].gridline
+        assert np.allclose(to_rgba(gridline.get_color(), gridline.get_alpha()), (0, 0.5, 0, 0.5))
+        assert np.allclose(axes.spines["bottom"].get_edgecolor(), (1, 0, 0, 1))
+        assert axes.spines["bottom"].get_linewidth() == pytest.approx(4.0 * 72 / figure.dpi)
+    finally:
+        plt.close(figure)

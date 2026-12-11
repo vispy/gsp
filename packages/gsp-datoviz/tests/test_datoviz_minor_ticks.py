@@ -206,8 +206,11 @@ def test_minor_tick_style_and_colours_reach_the_native_style():
             ("show_minor_ticks", ctypes.c_bool),
             ("minor_tick_length", ctypes.c_float),
             ("minor_tick_width", ctypes.c_float),
+            ("spine_width", ctypes.c_float),
+            ("spine_color", ctypes.c_ubyte * 4),
             ("major_tick_color", ctypes.c_ubyte * 4),
             ("minor_tick_color", ctypes.c_ubyte * 4),
+            ("grid_color", ctypes.c_ubyte * 4),
         ]
 
     calls = []
@@ -219,6 +222,9 @@ def test_minor_tick_style_and_colours_reach_the_native_style():
         minor_tick_width_px=2.0,
         tick_rgba=(0.0, 0.0, 1.0, 1.0),
         minor_tick_rgba=(1.0, 0.0, 0.0, 0.5),
+        grid_rgba=(0.0, 1.0, 0.0, 0.25),
+        spine_rgba=(0.5, 0.5, 0.5, 1.0),
+        spine_width_px=3.0,
     )
     _configure_axis_review_style(
         dvz, object(), guide_style=style, show_minor_ticks=True, px_scale=2.0
@@ -228,6 +234,8 @@ def test_minor_tick_style_and_colours_reach_the_native_style():
     assert (native.minor_tick_length, native.minor_tick_width) == (8.0, 4.0)
     assert tuple(native.major_tick_color) == (0, 0, 255, 255)
     assert tuple(native.minor_tick_color) == (255, 0, 0, 128)
+    assert tuple(native.grid_color) == (0, 255, 0, 64)
+    assert tuple(native.spine_color) == (128, 128, 128, 255) and native.spine_width == 6.0
 
 
 def test_installed_runtime_policy_accepts_the_minor_fields():

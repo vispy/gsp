@@ -124,6 +124,7 @@ def _render_x_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
         axes.set_xticklabels(())
     _render_grid(axes, "x", guide)
     _dash_spine(axes, "bottom", guide.style.spine_dash)
+    _style_spine(axes, "bottom", guide.style)
 
 
 def _render_y_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide | None) -> None:
@@ -151,6 +152,7 @@ def _render_y_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
         axes.set_yticklabels(())
     _render_grid(axes, "y", guide)
     _dash_spine(axes, "left", guide.style.spine_dash)
+    _style_spine(axes, "left", guide.style)
 
 
 def _resolve_guide_ticks(
@@ -203,6 +205,8 @@ def _apply_tick_style(
 
 def _grid_kwargs(axes: matplotlib.axes.Axes, style: AxisGuideStyle) -> dict[str, Any]:
     kwargs: dict[str, Any] = {}
+    if style.grid_rgba is not None:  # GSP-SCENE-035
+        kwargs["color"] = style.grid_rgba
     if style.grid_width_px is not None:
         kwargs["linewidth"] = _px_to_points(axes, style.grid_width_px)
     if style.grid_dash is not None:
@@ -218,6 +222,14 @@ def _render_grid(axes: matplotlib.axes.Axes, axis: Literal["x", "y"], guide: Axi
             # Ticks made later copy the first tick's resolved (unscaled) dash pattern.
             getattr(axes, f"{axis}axis").get_major_ticks()
         axes.grid(guide.grid_visible, axis=axis, **kwargs)
+
+
+def _style_spine(axes: matplotlib.axes.Axes, side: str, style: AxisGuideStyle) -> None:
+    """GSP-SCENE-035 spine colour and width."""
+    if style.spine_rgba is not None:
+        axes.spines[side].set_edgecolor(style.spine_rgba)
+    if style.spine_width_px is not None:
+        axes.spines[side].set_linewidth(_px_to_points(axes, style.spine_width_px))
 
 
 def _dash_spine(axes: matplotlib.axes.Axes, side: str, dash: StrokeDash | None) -> None:

@@ -200,6 +200,8 @@ def test_minor_tick_style_and_capabilities_validate():
         {"minor_tick_length_px": -1.0},
         {"tick_rgba": (1.0, 0.0, 0.0)},
         {"minor_tick_rgba": (2.0, 0.0, 0.0, 1.0)},
+        {"grid_rgba": (0.0, 0.0, 0.0)},
+        {"spine_width_px": -1.0},
     ):
         with pytest.raises((TypeError, ValueError)):
             AxisGuideStyle(**bad)

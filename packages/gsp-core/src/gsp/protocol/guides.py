@@ -179,11 +179,15 @@ class AxisGuideStyle:
     minor_tick_width_px: float | None = None
     tick_rgba: tuple[float, float, float, float] | None = None
     minor_tick_rgba: tuple[float, float, float, float] | None = None
+    # GSP-SCENE-035: grid line and axis line (spine) colours and the spine width.
+    grid_rgba: tuple[float, float, float, float] | None = None
+    spine_rgba: tuple[float, float, float, float] | None = None
+    spine_width_px: float | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.tick_direction, TickDirection):
             raise TypeError("AxisGuideStyle tick_direction must be a TickDirection")
-        for name in ("tick_rgba", "minor_tick_rgba"):
+        for name in ("tick_rgba", "minor_tick_rgba", "grid_rgba", "spine_rgba"):
             value = getattr(self, name)
             if value is None:
                 continue
@@ -208,6 +212,7 @@ class AxisGuideStyle:
             "guide_margin_px",
             "minor_tick_length_px",
             "minor_tick_width_px",
+            "spine_width_px",
         ):
             _validate_optional_nonnegative(field_name, getattr(self, field_name))
 

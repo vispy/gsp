@@ -255,16 +255,19 @@ AXIS_GUIDE_STYLE_NATIVE_SIZES: tuple[tuple[str, tuple[str, ...]], ...] = (
     # GSP-SCENE-035: minor tick mark sizes.
     ("minor_tick_length_px", ("minor_tick_length",)),
     ("minor_tick_width_px", ("minor_tick_width",)),
+    ("spine_width_px", ("spine_width",)),
 )
 
 
 def apply_guide_tick_colors(style: Any, guide_style: AxisGuideStyle | None) -> None:
-    """GSP-SCENE-035 major/minor tick mark colours (straight RGBA) as native RGBA8."""
+    """GSP-SCENE-035 tick mark, grid and spine colours (straight RGBA) as native RGBA8."""
     if guide_style is None:
         return
     for gsp_name, native_name in (
         ("tick_rgba", "major_tick_color"),
         ("minor_tick_rgba", "minor_tick_color"),
+        ("grid_rgba", "grid_color"),
+        ("spine_rgba", "spine_color"),
     ):
         rgba = getattr(guide_style, gsp_name)
         if rgba is None:
