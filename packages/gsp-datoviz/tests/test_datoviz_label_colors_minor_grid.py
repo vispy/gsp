@@ -179,3 +179,17 @@ def test_native_minor_grid_and_label_colours_are_drawn():
     on, _ = reds(True)
     assert off == 0 and on >= 10  # minor grid lines cross the middle row
     assert blue > 20  # blue tick labels
+
+
+def test_explicit_ticks_beyond_the_native_axis_capacity_are_refused_with_a_code():
+    from gsp.protocol import AxisDimension, AxisGuide, AxisSide, TickSpec, TickSpecKind
+    from gsp_datoviz._axis_scales import EXPLICIT_TICKS_MAX, refuse_explicit_tick_overflow
+
+    def guide(count):
+        values = tuple(float(i) for i in range(count))
+        spec = TickSpec(kind=TickSpecKind.EXPLICIT, target_count=None, explicit_values=values)
+        return AxisGuide("g", "v", AxisDimension.X, AxisSide.BOTTOM, tick_spec=spec)
+
+    refuse_explicit_tick_overflow((guide(EXPLICIT_TICKS_MAX),))
+    with pytest.raises(DatovizV04Unsupported, match="^GSP_AXIS_EXPLICIT_TICKS_OVERFLOW: .*100"):
+        refuse_explicit_tick_overflow((guide(100),))

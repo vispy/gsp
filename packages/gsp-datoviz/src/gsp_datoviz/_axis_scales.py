@@ -40,6 +40,9 @@ _UNSUPPORTED = TransformDiagnosticCode.VIEW2D_UNSUPPORTED_SCALE.value
 # (DVZ_AXIS_MAX_MINOR_TICKS); Datoviz then draws none, so the adapter refuses.
 MINOR_TICKS_OVERFLOW = "GSP_AXIS_MINOR_TICKS_OVERFLOW"
 MINOR_TICKS_UNSUPPORTED = "GSP_AXIS_MINOR_TICKS_UNSUPPORTED"
+EXPLICIT_TICKS_OVERFLOW = "GSP_AXIS_EXPLICIT_TICKS_OVERFLOW"
+# dvz_axis_set_ticks accepts at most 64 explicit ticks per axis (it fails above that).
+EXPLICIT_TICKS_MAX = 64
 _MINOR_SYMBOLS = ("dvz_axis_minor_tick_state", "dvz_axis_set_minor_ticks")
 
 
@@ -232,6 +235,17 @@ def refuse_unrealized_minor_ticks(dvz: Any, guides: Any) -> None:
         if guide.tick_spec.kind is TickSpecKind.AUTO_SYMLOG_V1 and not symlog_ready(dvz):
             raise DatovizV04Unsupported(
                 f"{_UNSUPPORTED}: the Datoviz runtime cannot generate auto-symlog-v1 ticks"
+            )
+
+
+def refuse_explicit_tick_overflow(guides: Any) -> None:
+    """Preflight: refuse explicit major ticks beyond what one native axis holds."""
+    for guide in guides:
+        count = len(guide.tick_spec.explicit_values)
+        if guide.tick_spec.kind is TickSpecKind.EXPLICIT and count > EXPLICIT_TICKS_MAX:
+            raise DatovizV04Unsupported(
+                f"{EXPLICIT_TICKS_OVERFLOW}: {guide.id!r} has {count} explicit ticks; a "
+                f"Datoviz axis holds at most {EXPLICIT_TICKS_MAX}"
             )
 
 

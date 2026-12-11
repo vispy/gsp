@@ -282,7 +282,9 @@ def apply_guide_tick_colors(style: Any, guide_style: AxisGuideStyle | None) -> N
         if rgba is None:
             continue
         if not hasattr(style, native_name):
-            raise DatovizV04Unsupported(f"Datoviz axis style cannot realize {gsp_name}")
+            raise DatovizV04Unsupported(
+                f"GSP_AXIS_STYLE_UNSUPPORTED: Datoviz axis style cannot realize {gsp_name}"
+            )
         rgba8 = tuple(round(255 * c) for c in rgba)
         if native_name in ("grid_color", "minor_grid_color"):
             # Datoviz draws no grid line at all with an opaque grid colour (alpha 255;
@@ -293,7 +295,9 @@ def apply_guide_tick_colors(style: Any, guide_style: AxisGuideStyle | None) -> N
         flag = LABEL_COLOR_FLAGS.get(native_name)
         if flag is not None:
             if not hasattr(style, flag):
-                raise DatovizV04Unsupported(f"Datoviz axis style cannot realize {gsp_name}")
+                raise DatovizV04Unsupported(
+                    f"GSP_AXIS_STYLE_UNSUPPORTED: Datoviz axis style cannot realize {gsp_name}"
+                )
             setattr(style, flag, True)
 
 
@@ -334,7 +338,8 @@ def apply_minor_grid(
         return
     if not minor_grid_ready(dvz):
         raise DatovizV04Unsupported(
-            "Datoviz axis style cannot draw minor grid lines (GSP-SCENE-036 needs "
+            "GSP_AXIS_STYLE_UNSUPPORTED: Datoviz axis style cannot draw minor grid lines "
+            "(GSP-SCENE-036 needs "
             "DvzAxisStyle.show_minor_grid)"
         )
     style.show_minor_grid = True
@@ -362,7 +367,9 @@ def _apply_guide_style_sizes(style: Any, guide_style: AxisGuideStyle | None, sca
         if value is None:
             continue
         if not all(hasattr(style, name) for name in native_names):
-            raise DatovizV04Unsupported(f"Datoviz axis style cannot realize {gsp_name}")
+            raise DatovizV04Unsupported(
+                f"GSP_AXIS_STYLE_UNSUPPORTED: Datoviz axis style cannot realize {gsp_name}"
+            )
         for name in native_names:
             setattr(style, name, float(value) * float(scale))
 

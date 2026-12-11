@@ -98,6 +98,7 @@ from ._aligned_grid import (
 from ._axis_scales import (
     auto_log_spec,
     auto_log_ticks_ready,
+    refuse_explicit_tick_overflow,
     refuse_unrealized_minor_ticks,
     refuse_unscaled_visuals,
 )
@@ -112,12 +113,14 @@ def require_plot_backgrounds(dvz: Any, views: tuple[View2D, ...]) -> None:
             continue
         if not plot_background_ready(dvz):
             raise DatovizV04Unsupported(
-                f"Datoviz runtime cannot paint {view.id} plot_background_rgba (GSP-VIEW-013 "
+                f"GSP_VIEW2D_PLOT_BACKGROUND_UNSUPPORTED: the Datoviz runtime cannot paint "
+                f"{view.id} plot_background_rgba (GSP-VIEW-013 "
                 "needs dvz_panel_set_plot_background_color)"
             )
         if face[3] != 1.0:
             raise DatovizV04Unsupported(
-                f"Datoviz paints an opaque plot face only; {view.id} plot_background_rgba "
+                f"GSP_VIEW2D_PLOT_BACKGROUND_UNSUPPORTED: Datoviz paints an opaque plot face "
+                f"only; {view.id} plot_background_rgba "
                 f"has alpha {face[3]:g} (GSP-VIEW-013)"
             )
 
@@ -227,6 +230,7 @@ class DatovizSession:
                 "runtime cannot generate auto-log-v1 ticks"
             )
         refuse_unrealized_minor_ticks(self._dvz, scene.axis_guides)
+        refuse_explicit_tick_overflow(scene.axis_guides)
         _validate_consumed_layout_scene(scene, layout_snapshot)
         if layout_snapshot is None:
             require_aligned_grid_api(self._dvz, scene.panel_layout)
