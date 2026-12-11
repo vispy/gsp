@@ -10,16 +10,20 @@ from typing import Any, Literal
 
 import matplotlib
 import matplotlib.axes
+from matplotlib.ticker import NullFormatter
 
 from gsp.protocol import (
     AxisDimension,
     AxisGuide,
     AxisGuideStyle,
+    AxisScale,
     AxisSide,
     PanelTextGuide,
     PanelTextRole,
     ResolvedCanvas,
+    ResolvedTicks,
     StrokeDash,
+    TickSpecKind,
     View2D,
     logical_px_to_points,
     resolve_ticks,
@@ -108,9 +112,13 @@ def _render_x_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
             rotation_mode="xtick",
         )
     if guide.visible:
-        ticks = resolve_ticks(guide.tick_spec, view.x_range)
+        ticks = _resolve_guide_ticks(axes.xaxis, view.x_scale, guide, view.x_range)
         axes.set_xticks(ticks.values)
         axes.set_xticklabels(ticks.labels)
+        # GSP-SCENE-030: only auto-log-v1 defines (unlabelled) minor ticks; other kinds
+        # replace the minor ticks Matplotlib's log and symlog scales add by default.
+        axes.set_xticks(ticks.minor_values, minor=True)
+        axes.xaxis.set_minor_formatter(NullFormatter())
     else:
         axes.set_xticks(())
         axes.set_xticklabels(())
@@ -131,14 +139,27 @@ def _render_y_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
     _apply_tick_style(axes, "y", guide.style)
     axes.tick_params(axis="y", left=guide.tick_marks_visible, labelleft=guide.tick_labels_visible)
     if guide.visible:
-        ticks = resolve_ticks(guide.tick_spec, view.y_range)
+        ticks = _resolve_guide_ticks(axes.yaxis, view.y_scale, guide, view.y_range)
         axes.set_yticks(ticks.values)
         axes.set_yticklabels(ticks.labels)
+        # GSP-SCENE-030: only auto-log-v1 defines (unlabelled) minor ticks; other kinds
+        # replace the minor ticks Matplotlib's log and symlog scales add by default.
+        axes.set_yticks(ticks.minor_values, minor=True)
+        axes.yaxis.set_minor_formatter(NullFormatter())
     else:
         axes.set_yticks(())
         axes.set_yticklabels(())
     _render_grid(axes, "y", guide)
     _dash_spine(axes, "left", guide.style.spine_dash)
+
+
+def _resolve_guide_ticks(
+    axis: Any, scale: AxisScale, guide: AxisGuide, data_range: tuple[float, float]
+) -> ResolvedTicks:
+    if guide.tick_spec.kind is not TickSpecKind.AUTO_LOG_V1:
+        return resolve_ticks(guide.tick_spec, data_range)
+    # GSP-SCENE-030: the tick count follows the axis length over the label size.
+    return resolve_ticks(guide.tick_spec, data_range, scale=scale, tick_space=axis.get_tick_space())
 
 
 def _axis_label_kwargs(axes: matplotlib.axes.Axes, style: AxisGuideStyle) -> dict[str, Any]:

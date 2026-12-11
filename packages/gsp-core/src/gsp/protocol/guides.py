@@ -30,6 +30,8 @@ class TickSpecKind(str, Enum):
     NONE = "none"
     EXPLICIT = "explicit"
     AUTO_LINEAR_NICE_V0 = "auto-linear-nice-v0"
+    # GSP-SCENE-030: automatic decade ticks on a log axis (Matplotlib 3.11 LogLocator).
+    AUTO_LOG_V1 = "auto-log-v1"
     BACKEND_ADAPTED = "backend-adapted"
 
 
@@ -103,14 +105,34 @@ class PanelTextGuideStyle:
 
 @dataclass(frozen=True, slots=True)
 class TickSpec:
-    """Semantic tick specification for an axis guide."""
+    """Semantic tick specification for an axis guide.
+
+    For ``auto-log-v1`` (GSP-SCENE-030), ``target_count`` is Matplotlib's ``numticks``:
+    None requests the automatic count from the axis length, an integer fixes it.
+    ``minor_visible`` draws the kind's unlabelled minor ticks; only ``auto-log-v1``
+    defines minor ticks in this version.
+    """
 
     kind: TickSpecKind = TickSpecKind.AUTO_LINEAR_NICE_V0
     explicit_values: tuple[float, ...] = ()
     explicit_labels: tuple[str, ...] | None = None
     target_count: int | None = 7
+    minor_visible: bool = False
+
+    @classmethod
+    def auto_log(cls, *, numticks: int | None = None, minor_visible: bool = True) -> TickSpec:
+        """GSP-SCENE-030 automatic log ticks; Matplotlib's defaults unless overridden."""
+        return cls(
+            kind=TickSpecKind.AUTO_LOG_V1, target_count=numticks, minor_visible=minor_visible
+        )
 
     def __post_init__(self) -> None:
+        if not isinstance(self.minor_visible, bool):
+            raise TypeError("TickSpec minor_visible must be a bool")
+        if self.minor_visible and self.kind != TickSpecKind.AUTO_LOG_V1:
+            raise ValueError("minor ticks are defined for auto-log-v1 ticks only")
+        if self.kind == TickSpecKind.AUTO_LOG_V1 and self.explicit_values:
+            raise ValueError("auto-log-v1 TickSpec takes no explicit values")
         if self.kind == TickSpecKind.EXPLICIT:
             if not self.explicit_values:
                 raise ValueError("explicit TickSpec requires explicit_values")

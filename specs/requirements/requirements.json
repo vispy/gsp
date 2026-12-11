@@ -980,6 +980,19 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-030",
+      "notes": "Maintainer-approved log support (contracts C-SCALE and C-TICKS, plan WP-SCALE-LOG, U-05 Unicode labels). The reference algorithm is Matplotlib 3.11 LogLocator; the Datoviz tick generator implements the same rule after the engine handoff, and until then the Datoviz adapter refuses log axes (GSP-SCENE-029).",
+      "source": "docs/specification/scene.md",
+      "statement": "TickSpec auto-log-v1 places Matplotlib LogLocator decade ticks with Unicode superscript labels and optional unlabelled minor ticks on a log axis; adapters realize them or fail explicitly.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_view2d_log_ticks.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_view2d_scale.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",

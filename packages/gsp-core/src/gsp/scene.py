@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from .protocol import (
     AffineTransform2DResource,
     AxisGuide,
+    AxisScaleKind,
     CanvasSize,
     ColorScale,
     ColorbarGuide,
@@ -228,6 +229,15 @@ class Scene:
                 raise ValueError(
                     f"{TransformDiagnosticCode.VIEW2D_UNSUPPORTED_SCALE.value}: axis guide "
                     f"{axis_guide.id!r} uses linear automatic ticks on a {scale.kind.value} axis"
+                )
+            if (
+                axis_guide.tick_spec.kind is TickSpecKind.AUTO_LOG_V1
+                and scale.kind is not AxisScaleKind.LOG
+            ):
+                # GSP-SCENE-030: automatic log ticks place decades of a log axis.
+                raise ValueError(
+                    f"{TransformDiagnosticCode.VIEW2D_UNSUPPORTED_SCALE.value}: axis guide "
+                    f"{axis_guide.id!r} uses auto-log-v1 ticks on a {scale.kind.value} axis"
                 )
         for text_guide in self.panel_text_guides:
             if text_guide.panel_id not in panel_ids:

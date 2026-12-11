@@ -226,6 +226,9 @@ class AxisProviderCapability:
     supports_grid_dash: bool = False
     supports_spine_dash: bool = False
     supports_tick_dash: bool = False
+    # GSP-SCENE-030: TickSpec auto-log-v1 decades and their minor ticks realized.
+    supports_auto_log_ticks: bool = False
+    supports_minor_ticks: bool = False
 
     def __post_init__(self) -> None:
         if not self.provider_id:

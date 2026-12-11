@@ -342,7 +342,14 @@ from .transforms import (
     validate_affine_2d_matrix,
     validate_view2d_limits,
 )
-from .ticks import ResolvedTicks, resolve_ticks
+from .ticks import (
+    LOG_NUMTICKS_AUTO_RANGE,
+    LOG_TICK_SPACE_EM,
+    ResolvedTicks,
+    log_tick_label,
+    log_tick_space,
+    resolve_ticks,
+)
 from .visuals import (
     CoordinateSpace,
     FontRole,
@@ -753,6 +760,10 @@ __all__ = [
     "query_scope_for_axis_requirement",
     "redact_security_value",
     "resolve_ticks",
+    "log_tick_label",
+    "log_tick_space",
+    "LOG_NUMTICKS_AUTO_RANGE",
+    "LOG_TICK_SPACE_EM",
     "resolve_view3d_projection_snapshot",
     "s020_security_capability_metadata",
     "select_axis_provider",

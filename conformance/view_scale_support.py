@@ -26,10 +26,13 @@ CANVAS = (480, 320)
 DECADES = (1e-2, 1e-1, 1.0, 1e1, 1e2)
 
 
-def log_x_scene(*, base: float = 10.0, nonpositive: str = "clip") -> Scene:
+def log_x_scene(
+    *, base: float = 10.0, nonpositive: str = "clip", tick_spec: TickSpec | None = None
+) -> Scene:
     """y = log10(x) over x in [1e-2, 1e2] on a log x axis: a straight line on screen.
 
     The path starts at x = 0, outside the log domain, to exercise ``nonpositive``.
+    ``tick_spec`` replaces the explicit decade ticks (GSP-SCENE-030 ``TickSpec.auto_log()``).
     """
     x = np.concatenate([[0.0], np.geomspace(1e-2, 1e2, 33)])
     with np.errstate(divide="ignore"):
@@ -55,6 +58,8 @@ def log_x_scene(*, base: float = 10.0, nonpositive: str = "clip") -> Scene:
         explicit_labels=("10⁻²", "10⁻¹", "10⁰", "10¹", "10²"),
         target_count=None,
     )
+    if tick_spec is not None:
+        ticks = tick_spec
     return Scene(
         "scene:log-x",
         (Panel("panel:log"),),
