@@ -1174,6 +1174,14 @@ class DatovizV04ProtocolRenderer:
             + self.resolved_canvas.canvas_to_host_scale_y
         )
 
+    def _native_theme_scale(self) -> float:
+        """Datoviz logical px per native-theme point (C-UNITS, ``NATIVE_THEME_VERSION``)."""
+        from .guides import native_theme_scale
+
+        return native_theme_scale(
+            self.resolved_canvas.requested_size.reference_dpi, self._canvas_px_scale()
+        )
+
     def _scale_canvas_px_array(self, values: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]:
         return np.ascontiguousarray(
             values.astype(np.float32, copy=False) * np.float32(self._canvas_px_scale())
@@ -1696,6 +1704,7 @@ class DatovizV04ProtocolRenderer:
             show_tick_labels=x_tick_labels_visible,
             tick_label_rotation_rad=x_tick_label_rotation_rad,
             guide_style=x_style,
+            theme_scale=self._native_theme_scale(),
         )
         _configure_axis_review_style(
             self.dvz,
@@ -1704,6 +1713,7 @@ class DatovizV04ProtocolRenderer:
             show_tick_marks=y_tick_marks,
             show_tick_labels=y_tick_labels_visible,
             guide_style=y_style,
+            theme_scale=self._native_theme_scale(),
         )
         _configure_axis_review_plot_margins(self.dvz, x_axis)
         _configure_axis_review_plot_margins(self.dvz, y_axis)
@@ -1933,6 +1943,12 @@ class DatovizV04ProtocolRenderer:
         if state is None:
             return
         tick_policy = self.dvz.dvz_axis_tick_policy()
+        if hasattr(tick_policy, "min_pixel_spacing"):
+            from .guides import NATIVE_THEME_MIN_TICK_SPACING_PT, native_theme_px
+
+            tick_policy.min_pixel_spacing = native_theme_px(
+                NATIVE_THEME_MIN_TICK_SPACING_PT, self._native_theme_scale()
+            )
         if state.backend_auto_ticks and hasattr(self.dvz, "dvz_axis_clear_ticks"):
             self.dvz.dvz_axis_clear_ticks(state.x_axis)
             self.dvz.dvz_axis_clear_ticks(state.y_axis)

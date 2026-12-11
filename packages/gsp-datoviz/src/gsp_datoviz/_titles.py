@@ -85,7 +85,11 @@ def add_panel_title(
             else "Datoviz rejected the panel title"
         )
     style = dvz.dvz_text_style()
-    style.size_px = font_size if font_size is not None else 18.0
+    if font_size is None:
+        from .guides import NATIVE_THEME_TITLE_PT, native_theme_px, renderer_native_theme_scale
+
+        font_size = native_theme_px(NATIVE_THEME_TITLE_PT, renderer_native_theme_scale(renderer))
+    style.size_px = font_size
     style.color[:] = (32, 32, 32, 255)
     style.renderer = _text_renderer_value(dvz)
     _require_datoviz_success(

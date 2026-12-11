@@ -74,6 +74,47 @@ def _assign_axis_dashes(dvz: Any, style: Any, guide_style: AxisGuideStyle | None
             fill_stroke_dash(getattr(style, name), dash, 1.0, butt)
 
 
+# Native theme tokens (C-UNITS). Sizes are defined in points and resolved once with
+# ``native_theme_scale`` (reference_dpi / 72, then the canvas-to-host conversion every
+# GSP _px value gets). Values are the former pixel tokens x 72/96, so a scene at the
+# default 96 reference dpi renders exactly as before; imports follow the figure dpi.
+NATIVE_THEME_VERSION = "native-theme.v2"
+NATIVE_THEME_LEGACY_DPI = 96.0
+_PT_PER_LEGACY_PX = 72.0 / NATIVE_THEME_LEGACY_DPI
+NATIVE_THEME_AXIS_PT: dict[str, float] = {
+    "spine_width": 1.75 * _PT_PER_LEGACY_PX,
+    "major_tick_width": 1.5 * _PT_PER_LEGACY_PX,
+    "minor_tick_width": 1.0 * _PT_PER_LEGACY_PX,
+    "grid_width": 1.0 * _PT_PER_LEGACY_PX,
+    "major_tick_length": 7.0 * _PT_PER_LEGACY_PX,
+    "minor_tick_length": 4.0 * _PT_PER_LEGACY_PX,
+    "tick_gap_px": 5.0 * _PT_PER_LEGACY_PX,
+    "label_gap_px": 9.0 * _PT_PER_LEGACY_PX,
+    "tick_size_px": 15.0 * _PT_PER_LEGACY_PX,
+    "label_size_px": 17.0 * _PT_PER_LEGACY_PX,
+}
+NATIVE_THEME_TITLE_PT = 18.0 * _PT_PER_LEGACY_PX
+NATIVE_THEME_MIN_TICK_SPACING_PT = 100.0 * _PT_PER_LEGACY_PX
+
+
+def native_theme_scale(reference_dpi: float, canvas_to_host: float = 1.0) -> float:
+    """Return Datoviz logical px per native-theme point for one canvas."""
+    if not reference_dpi > 0 or not canvas_to_host > 0:
+        raise ValueError("native theme scale needs a positive reference dpi and canvas scale")
+    return float(reference_dpi) / 72.0 * float(canvas_to_host)
+
+
+def renderer_native_theme_scale(renderer: Any) -> float:
+    """Return a renderer's native-theme scale; renderers without a canvas keep legacy px."""
+    method = getattr(renderer, "_native_theme_scale", None)
+    return float(method()) if callable(method) else NATIVE_THEME_LEGACY_DPI / 72.0
+
+
+def native_theme_px(points: float, theme_scale: float) -> float:
+    """Resolve one native-theme size in points to Datoviz logical px."""
+    return float(points) * float(theme_scale)
+
+
 def tick_label_visibility_ready(dvz: Any) -> bool:
     """Whether the native axis style can hide tick labels (GSP-SCENE-020)."""
     style_type = getattr(dvz, "DvzAxisStyle", None) if dvz is not None else None
@@ -99,7 +140,9 @@ def _configure_axis_review_style(
     show_tick_labels: bool = True,
     tick_label_rotation_rad: float = 0.0,
     guide_style: AxisGuideStyle | None = None,
+    theme_scale: float = NATIVE_THEME_LEGACY_DPI / 72.0,
 ) -> None:
+    """Apply the native review axis theme; ``theme_scale`` is Datoviz px per point."""
     style_factory = getattr(dvz, "dvz_axis_style", None)
     style_setter = getattr(dvz, "dvz_axis_set_style", None)
     if style_factory is None or style_setter is None:
@@ -109,26 +152,9 @@ def _configure_axis_review_style(
             raise DatovizV04Unsupported("Datoviz axis style is unavailable for guide dashes")
         return
     style = style_factory()
-    if hasattr(style, "spine_width"):
-        style.spine_width = 1.75
-    if hasattr(style, "major_tick_width"):
-        style.major_tick_width = 1.5
-    if hasattr(style, "minor_tick_width"):
-        style.minor_tick_width = 1.0
-    if hasattr(style, "grid_width"):
-        style.grid_width = 1.0
-    if hasattr(style, "major_tick_length"):
-        style.major_tick_length = 7.0
-    if hasattr(style, "minor_tick_length"):
-        style.minor_tick_length = 4.0
-    if hasattr(style, "tick_gap_px"):
-        style.tick_gap_px = 5.0
-    if hasattr(style, "label_gap_px"):
-        style.label_gap_px = 9.0
-    if hasattr(style, "tick_size_px"):
-        style.tick_size_px = 15.0
-    if hasattr(style, "label_size_px"):
-        style.label_size_px = 17.0
+    for name, points in NATIVE_THEME_AXIS_PT.items():
+        if hasattr(style, name):
+            setattr(style, name, native_theme_px(points, theme_scale))
     if hasattr(style, "plot_margin_left"):
         style.plot_margin_left = DATOVIZ_REVIEW_PLOT_MARGINS[0]
     if hasattr(style, "plot_margin_right"):

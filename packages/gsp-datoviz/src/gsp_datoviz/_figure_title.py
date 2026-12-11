@@ -15,7 +15,6 @@ FIGURE_TITLE_ADAPTATION = (
     "vertically using the native 1.2 em title line box, keeping the one-pixel plot the "
     "native reserve requires"
 )
-DEFAULT_FONT_SIZE_PX = 18.0
 LINE_BOX_EM = 1.2
 
 
@@ -37,7 +36,11 @@ def add_figure_title(renderer: DatovizV04ProtocolRenderer, guide: FigureTitleGui
     rect = guide.rect
     panel = _create_panel(dvz, renderer.figure, (rect.left, rect.top, rect.width, rect.height))
     _set_panel_background_color(dvz, panel, renderer.background_rgba8)
-    size_px = guide.style.font_size_px or DEFAULT_FONT_SIZE_PX
+    size_px = guide.style.font_size_px
+    if not size_px:
+        from .guides import NATIVE_THEME_TITLE_PT, native_theme_px, renderer_native_theme_scale
+
+        size_px = native_theme_px(NATIVE_THEME_TITLE_PT, renderer_native_theme_scale(renderer))
     band_px = rect.height * renderer.resolved_canvas.canvas_height_px
     # The native reserve (line box + 2 gaps) must leave a nonempty plot area in its
     # panel: keep one pixel free and split the rest evenly above and below the line.
