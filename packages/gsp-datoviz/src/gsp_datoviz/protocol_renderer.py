@@ -1748,7 +1748,11 @@ class DatovizV04ProtocolRenderer:
     def apply_datoviz_data_view2d(self, view: View2D) -> Any:
         """Apply GSP ordered data ranges and Datoviz View2D policy."""
         from ._axis_scales import set_panel_scales
+        from ._paint_order import set_source_paint_order
 
+        # GSP-SCENE-031: 2D panels composite in attachment order, opaque included.
+        if self.view3d is None:
+            set_source_paint_order(self.dvz, self.panel)
         # Scales first: a log domain is validated and fitted in scaled space.
         set_panel_scales(self.dvz, self.panel, view)
         has_panel_domain = hasattr(self.dvz, "dvz_panel_set_domain")

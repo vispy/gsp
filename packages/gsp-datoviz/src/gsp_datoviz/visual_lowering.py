@@ -40,6 +40,7 @@ from gsp_datoviz.latest_api_contract import (
     datoviz_primitive_api_diagnostics,
 )
 
+from ._paint_order import set_unlit_for_source_paint
 from . import path_lines
 from ._lighting import configure_sphere_panel_lights, configure_sphere_material
 from ._state import (
@@ -425,6 +426,8 @@ def add_primitive_visual(self: DatovizV04ProtocolRenderer, visual: PrimitiveVisu
     dvz_visual = self.dvz.dvz_primitive(self.scene, int(getattr(self.dvz, topology_name)), 0)
     if _is_null_handle(dvz_visual):
         raise DatovizV04Unavailable("Datoviz dvz_primitive() failed")
+    if not is_3d and self.view is not None and self.view3d is None:
+        set_unlit_for_source_paint(self.dvz, dvz_visual)  # GSP-SCENE-031 SOURCE panel
     _set_alpha_mode_if_translucent(self.dvz, dvz_visual, colors)
     _set_query_capabilities(self.dvz, dvz_visual, DVZ_QUERY_CAPABILITY_ITEM)
     _set_visual_data(self.dvz, dvz_visual, "position", positions)
@@ -872,6 +875,8 @@ def add_mesh_visual(self: DatovizV04ProtocolRenderer, visual: MeshVisual) -> Any
     _set_visual_index_data(self.dvz, dvz_visual, indices)
     if texture2d_unlit:
         self._configure_texture2d_unlit_mesh(dvz_visual, visual, positions)
+    elif not is_3d_mesh and self.view is not None and self.view3d is None:
+        set_unlit_for_source_paint(self.dvz, dvz_visual)  # GSP-SCENE-031 SOURCE panel
     if is_3d_mesh:
         self.retained_view3d_update_stats.vertex_uploads += 1
         self.retained_view3d_update_stats.index_uploads += 1

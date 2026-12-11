@@ -993,6 +993,19 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-031",
+      "notes": "Maintainer-approved paint order (contract C-ALPHA, plan WP-ALPHA, integration risk IR-15). Datoviz realizes it with the panel SOURCE paint order (datoviz.panel-paint-order.contract/v1 revision 3); runtimes without it do not advertise the extension.",
+      "source": "docs/specification/scene.md",
+      "statement": "Visuals of a 2D panel composite source-over in attachment order (z_order, then insertion), opaque and translucent alike; adapters guaranteeing it advertise scene.paint_order_2d.v1 and producers that depend on it refuse with GSP_VIEW2D_PAINT_ORDER_UNSUPPORTED otherwise.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-datoviz/tests/test_datoviz_paint_order.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_paint_order.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",

@@ -236,6 +236,11 @@ def linked_view2d_updates(
     return tuple(updated.values())
 
 
+# GSP-SCENE-031: every visual of a 2D panel composites source-over in attachment
+# order (z_order, then position in Scene.attachments), opaque and translucent alike.
+SCENE_PAINT_ORDER_2D_CAPABILITY = "scene.paint_order_2d.v1"
+
+
 def view2d_scale_capabilities(views: tuple[View2D, ...] | list[View2D]) -> tuple[str, ...]:
     """GSP-SCENE-029 capability ids an adapter must advertise to realize these views.
 

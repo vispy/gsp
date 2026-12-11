@@ -21,6 +21,7 @@ from types import ModuleType
 from typing import Any, Literal, cast
 
 from gsp.protocol import (
+    SCENE_PAINT_ORDER_2D_CAPABILITY,
     MESH3D_DATA_VIEW3D_CAPABILITY,
     MESH3D_NDC_CAPABILITY,
     MESH3D_OPAQUE_DEPTH_CAPABILITY,
@@ -903,6 +904,7 @@ def gsp_capability_snapshot_from_datoviz(
                 else ()
             ),
             *((SINGLE_MESH_PICK_CAPABILITY,) if datoviz_single_mesh_pick_ready(dvz) else ()),
+            *((SCENE_PAINT_ORDER_2D_CAPABILITY,) if _paint_order_ready(dvz) else ()),
         ),
         supported_data_source_localities=(),
         supported_credential_policies=("none",),
@@ -1399,6 +1401,12 @@ def _tick_label_visibility_ready(dvz: Any) -> bool:
     from .guides import tick_label_visibility_ready  # Deferred: guides imports this module.
 
     return tick_label_visibility_ready(dvz)
+
+
+def _paint_order_ready(dvz: Any) -> bool:
+    from ._paint_order import paint_order_ready  # Deferred like the scale probe.
+
+    return paint_order_ready(dvz)
 
 
 def _advertised_view2d_scales(dvz: Any) -> tuple[str, ...]:

@@ -406,6 +406,10 @@ def _add_triangles(
     if _is_null_handle(visual):
         raise DatovizV04Unsupported("Datoviz legend frame allocation failed")
     colors = _rgba8(rgba, len(points))
+    if renderer.view3d is None:
+        from ._paint_order import set_unlit_for_source_paint
+
+        set_unlit_for_source_paint(dvz, visual)  # legend frames draw in the SOURCE pass
     _set_blended(dvz, visual)
     _set_visual_data(dvz, visual, "position", _positions3(points))
     _set_visual_data(dvz, visual, "color", colors)

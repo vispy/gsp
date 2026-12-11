@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from gsp.protocol import (
+    SCENE_PAINT_ORDER_2D_CAPABILITY,
     VIEW2D_SCALE_LOG_CAPABILITY,
     VIEW2D_SCALE_SYMLOG_CAPABILITY,
     AxisProviderCapability,
@@ -185,6 +186,9 @@ def capability_snapshot() -> CapabilitySnapshot:
             "scene.frame_data_updates.v1",
             "host.events.v1",
             "output.capture.png.v1",
+            # GSP-SCENE-031: sessions give every artist its attachment z_order and
+            # Matplotlib draws equal zorders in insertion order.
+            SCENE_PAINT_ORDER_2D_CAPABILITY,
         ),
         supports_extension_manifests=True,
         supports_virtual_data_sources=True,

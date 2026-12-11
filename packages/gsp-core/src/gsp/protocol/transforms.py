@@ -66,6 +66,8 @@ class TransformDiagnosticCode(str, Enum):
     # GSP-SCENE-029: linked dimensions must share one AxisScale (view2d.link.scale_mismatch).
     VIEW2D_LINK_SCALE_MISMATCH = "GSP_VIEW2D_LINK_SCALE_MISMATCH"
     VIEW2D_ASPECT_UNSUPPORTED = "GSP_VIEW2D_ASPECT_UNSUPPORTED"
+    # GSP-SCENE-031: the target does not advertise scene.paint_order_2d.v1.
+    VIEW2D_PAINT_ORDER_UNSUPPORTED = "GSP_VIEW2D_PAINT_ORDER_UNSUPPORTED"
     CAMERA3D_DEFERRED = "GSP_CAMERA3D_DEFERRED"
 
 
