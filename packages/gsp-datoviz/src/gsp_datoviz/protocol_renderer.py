@@ -1078,9 +1078,12 @@ class DatovizV04ProtocolRenderer:
             # A consumed plot viewport leaves figure margins outside the main native panel.
             # Paint the figure background through an ordinary fixed native background panel,
             # before any canonical scene panels, so live and captured targets agree.
-            if self.panel_bounds not in (None, (0.0, 0.0, 1.0, 1.0)) and callable(
-                getattr(self.dvz, "dvz_panel_set_background_color", None)
-            ):
+            # A non-white scene background (GSP-SCENE-033) also fills the gaps between
+            # panels, which no panel covers.
+            if (
+                self.panel_bounds not in (None, (0.0, 0.0, 1.0, 1.0))
+                or tuple(self.background_rgba8) != DEFAULT_BACKGROUND_RGBA8
+            ) and callable(getattr(self.dvz, "dvz_panel_set_background_color", None)):
                 self.figure_background_panel = _create_panel(
                     self.dvz, self.figure, (0.0, 0.0, 1.0, 1.0)
                 )

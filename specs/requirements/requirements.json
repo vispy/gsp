@@ -1020,6 +1020,20 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-033",
+      "notes": "Matplotlib figure facecolor. Datoviz paints it with a figure-wide background panel and the panel backgrounds; runtimes without panel background colours refuse non-white backgrounds.",
+      "source": "docs/specification/scene.md",
+      "statement": "Scene.background_rgba (opaque, default white) is painted behind every panel, guide and inter-panel gap; adapters realize it or refuse the scene.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_scene_background.py",
+        "packages/gsp-datoviz/tests/test_datoviz_scene_background.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_scene_background.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",

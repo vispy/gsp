@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from dataclasses import dataclass
 
 from .protocol import (
@@ -56,6 +58,9 @@ SceneVisual = (
 )
 
 
+DEFAULT_SCENE_BACKGROUND_RGBA = (1.0, 1.0, 1.0, 1.0)
+
+
 @dataclass(frozen=True, slots=True)
 class Scene:
     """One logically immutable semantic scene ready for capability planning."""
@@ -78,10 +83,20 @@ class Scene:
     legend_guides: tuple[LegendGuide, ...] = ()
     figure_title_guides: tuple[FigureTitleGuide, ...] = ()
     view2d_links: tuple[View2DLink, ...] = ()
+    # GSP-SCENE-033: opaque RGBA in [0, 1] painted behind every panel and guide.
+    background_rgba: tuple[float, float, float, float] = DEFAULT_SCENE_BACKGROUND_RGBA
 
     def __post_init__(self) -> None:
         """Reject ambiguous panel, view, visual, attachment, and guide relationships."""
         validate_id(self.id)
+        background = tuple(float(v) for v in self.background_rgba)
+        if len(background) != 4 or not all(
+            math.isfinite(v) and 0.0 <= v <= 1.0 for v in background
+        ):
+            raise ValueError("Scene.background_rgba must be four finite values in [0, 1]")
+        if background[3] != 1.0:
+            raise ValueError("Scene.background_rgba must be opaque (alpha 1)")
+        object.__setattr__(self, "background_rgba", background)
         object.__setattr__(self, "figure_layers", tuple(self.figure_layers))
         if any(not isinstance(layer, FigureImageLayer) for layer in self.figure_layers):
             raise TypeError("Scene.figure_layers must contain only FigureImageLayer values")

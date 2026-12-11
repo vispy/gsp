@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from gsp import Scene
-from gsp.scene import is_panel_clippable_text
+from gsp.scene import DEFAULT_SCENE_BACKGROUND_RGBA, is_panel_clippable_text
 from gsp.backends import BackendCapabilityError, SessionRequest
 from gsp.frames import (
     FrameCoordinator,
@@ -237,6 +237,13 @@ class MatplotlibSession:
                 panel_results.append(panel_result)
 
             result = _combine_panel_results(panel_results, consumed=layout_snapshot is not None)
+            if scene.background_rgba != DEFAULT_SCENE_BACKGROUND_RGBA:
+                # GSP-SCENE-033: panels have no face of their own; the scene background
+                # shows behind every panel and guide.
+                result.figure.set_facecolor(scene.background_rgba)
+                for panel_result in panel_results:
+                    if panel_result.axes is not None:
+                        panel_result.axes.set_facecolor(scene.background_rgba)
             render_figure_title_guides(result.figure, scene.figure_title_guides)
             _figure_layers.install_figure_layers(scene, result)
             if layout_snapshot is not None:

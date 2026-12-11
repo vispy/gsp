@@ -112,6 +112,8 @@ Guides are not pre-rendered decorations. Query geometry and exact layout require
 
 `GSP-SCENE-032`: `AxisGuideStyle.tick_direction` (`TickDirection`, default `out`) sets which side of the axis line the guide's major and minor tick marks extend to: `out` away from the plot (Matplotlib's default), `in` into the plot, `inout` half on each side. Outward tick extents take guide reserve, so tick labels and the axis label follow the tick ends. Tick lengths, widths, colours and dashes are unchanged. Adapters advertise `AxisProviderCapability.supports_tick_direction`; an adapter without it draws its theme's direction and reports that adaptation. Datoviz runtimes before the native tick-direction style draw every tick inward and report `axis_tick_direction_adapted`.
 
+`GSP-SCENE-033`: `Scene.background_rgba` (four finite values in [0, 1], opaque, default white) is painted behind every panel, guide and gap between panels, like a Matplotlib figure face. Panels have no face of their own: a producer that wants a different plot-area colour adds a viewless NDC triangle fill below its visuals (NDC spans the plot rectangle). Adapters realize it or refuse the scene; retained updates cannot change it.
+
 ### Legend guides
 
 `GSP-SCENE-018`: the `guide.legend.v1` contract adds `Scene.legend_guides`, a tuple of

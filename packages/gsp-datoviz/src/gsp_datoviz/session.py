@@ -80,7 +80,7 @@ from ._titles import (
     title_alignment_ready,
     title_api_ready,
 )
-from gsp.scene import is_panel_clippable_text
+from gsp.scene import DEFAULT_SCENE_BACKGROUND_RGBA, is_panel_clippable_text
 from .text import panel_clip_text_ready
 from .legends import LEGEND_ADAPTATION, add_legend_guide, validate_legend_guide
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
@@ -96,6 +96,17 @@ from ._aligned_grid import (
 )
 from ._axis_scales import auto_log_spec, auto_log_ticks_ready, refuse_unscaled_visuals
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
+
+
+def require_scene_background(dvz: Any, scene: Scene) -> None:
+    """Refuse a non-white GSP-SCENE-033 background the runtime cannot paint."""
+    if scene.background_rgba != DEFAULT_SCENE_BACKGROUND_RGBA and not callable(
+        getattr(dvz, "dvz_panel_set_background_color", None)
+    ):
+        raise DatovizV04Unsupported(
+            "Datoviz runtime cannot paint a non-white Scene.background_rgba (GSP-SCENE-033)"
+        )
+
 
 _DATOVIZ_ITEM_QUERY_VISUAL_TYPES = (
     PointVisual,
@@ -194,6 +205,7 @@ class DatovizSession:
         _validate_consumed_layout_scene(scene, layout_snapshot)
         if layout_snapshot is None:
             require_aligned_grid_api(self._dvz, scene.panel_layout)
+        require_scene_background(self._dvz, scene)
         if scene.figure_layers and FIGURE_LAYERS_CAPABILITY not in self.capabilities.extensions:
             raise ValueError("Datoviz runtime does not support figure layers")
         if scene.panel_text_guides:
@@ -827,6 +839,8 @@ class DatovizSession:
             panel_clip_visual_ids=frozenset(
                 item.visual_id for item in scene.attachments if item.clip_scope is ClipScope.PANEL
             ),
+            # GSP-SCENE-033: panels and the figure background panel take the scene colour.
+            background_rgba8=tuple(int(round(255.0 * v)) for v in scene.background_rgba),
         )
         try:
             for index, panel in enumerate(scene.panels):
