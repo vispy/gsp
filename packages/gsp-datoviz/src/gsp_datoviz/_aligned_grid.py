@@ -92,22 +92,15 @@ def aligned_grid_ready(dvz: Any) -> bool:
     )
 
 
-# Held advertisement: Datoviz 397d30e5f (wheel 8c78947b) centres the rotated Y label on
-# the measured band edge in aligned panels, so half the label covers the tick labels.
-# Producers keep their per-panel fallback until a corrected wheel lifts this hold; the
-# lowering below stays usable for explicit layouts and for the preview opt-in.
-ALIGNED_GRID_PREVIEW_ENV = "GSP_DATOVIZ_ALIGNED_GRIDS_PREVIEW"
-ALIGNED_GRID_ADVERTISEMENT_HOLD = (
-    "layout.aligned_reserves.v1 is held: Datoviz aligned panels overlap Y labels with "
-    f"tick labels (native defect); set {ALIGNED_GRID_PREVIEW_ENV}=1 to preview"
-)
+# Datoviz 397d30e5f and 29a4a3399 centred the rotated Y label on the measured band edge
+# in aligned panels, so half the label covered the tick labels; 31710821 (wheel 18570bde)
+# fixed it without an API change. The probe cannot tell those builds apart, so producers
+# pin a wheel that includes the fix.
 
 
 def aligned_grid_advertised(dvz: Any) -> bool:
-    """Whether to advertise ``layout.aligned_reserves.v1`` (ready and not held)."""
-    import os
-
-    return aligned_grid_ready(dvz) and os.environ.get(ALIGNED_GRID_PREVIEW_ENV) == "1"
+    """Whether to advertise ``layout.aligned_reserves.v1``."""
+    return aligned_grid_ready(dvz)
 
 
 def require_aligned_grid_api(dvz: Any, layout: PanelLayoutIntent) -> None:

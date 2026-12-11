@@ -38,7 +38,6 @@ from gsp_datoviz._aligned_grid import (
     ALIGNED_GRID_ADAPTATION,
     ALIGNED_GRID_NATIVE_API,
     ALIGNED_GRID_NATIVE_CONSTANTS,
-    ALIGNED_GRID_PREVIEW_ENV,
     aligned_grid_ready,
     require_aligned_grid_api,
 )
@@ -74,17 +73,15 @@ def test_layout_with_grids_is_refused_without_the_native_solver():
     require_aligned_grid_api(_fake_dvz(dvz_grid_set_align=True), layout.without_aligned_grids())
 
 
-@pytest.mark.parametrize("preview", [None, "1"])
-def test_capability_follows_the_runtime_api_and_the_held_preview(monkeypatch, preview):
+def test_capability_follows_the_runtime_api():
     import datoviz
 
-    if preview is None:
-        monkeypatch.delenv(ALIGNED_GRID_PREVIEW_ENV, raising=False)
-    else:
-        monkeypatch.setenv(ALIGNED_GRID_PREVIEW_ENV, preview)
     caps = gsp_capability_snapshot_from_datoviz(None, dvz=datoviz)
-    expected = preview == "1" and aligned_grid_ready(datoviz)
+    expected = aligned_grid_ready(datoviz)
     assert caps.supports_extension(LAYOUT_ALIGNED_RESERVES_CAPABILITY) == expected
+    assert not gsp_capability_snapshot_from_datoviz(
+        None, dvz=_fake_dvz(dvz_grid_set_align=True)
+    ).supports_extension(LAYOUT_ALIGNED_RESERVES_CAPABILITY)
 
 
 def _grid(**kw) -> AlignedPanelGridV1:

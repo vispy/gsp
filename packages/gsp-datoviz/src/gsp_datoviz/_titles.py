@@ -52,8 +52,14 @@ def add_panel_title(
         raise DatovizV04Unsupported("Datoviz panel subtitles are unsupported")
     dvz = renderer.dvz
     panel = renderer.panel
+    # Explicit GSP style sizes are canvas px; Datoviz text and gaps are logical px
+    # (the native runtime applies the device scale itself), as for axis text.
     font_size = guide.style.title_font_size_px
+    if font_size is not None:
+        font_size = renderer._scale_canvas_px(font_size)
     gap = guide.style.guide_margin_px
+    if gap is not None:
+        gap = renderer._scale_canvas_px(gap)
     multiline = "\n" in guide.text
     if "\r" in guide.text:
         raise DatovizV04Unsupported("Datoviz panel titles refuse carriage returns")
