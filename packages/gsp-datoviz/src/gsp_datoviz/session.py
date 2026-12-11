@@ -26,6 +26,8 @@ from gsp.updates import prepare_point_update, prepare_figure_layer_update, FIGUR
 from .figure_layers import add_phase, update_layers
 from gsp.protocol import (
     FigureImageLayer,
+    TransformDiagnosticCode,
+    view2d_scale_capabilities,
     FigureLayerPhase,
     VIEW3D_NAVIGATION_ORBIT_PAN_ZOOM_CAPABILITY,
     VIEW3D_QUERY_PAYLOAD_KIND,
@@ -82,6 +84,7 @@ from gsp.scene import is_panel_clippable_text
 from .text import panel_clip_text_ready
 from .legends import LEGEND_ADAPTATION, add_legend_guide, validate_legend_guide
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
+from ._state import DatovizV04Unsupported
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
 
 _DATOVIZ_ITEM_QUERY_VISUAL_TYPES = (
@@ -164,6 +167,7 @@ class DatovizSession:
                 "Datoviz adapter does not support attachment clip scopes "
                 f"{sorted(scope.value for scope in unsupported_clip_scopes)!r}"
             )
+        self._refuse_unrealized_view2d_scales(scene.views2d)
         _validate_consumed_layout_scene(scene, layout_snapshot)
         if scene.figure_layers and FIGURE_LAYERS_CAPABILITY not in self.capabilities.extensions:
             raise ValueError("Datoviz runtime does not support figure layers")
@@ -274,6 +278,8 @@ class DatovizSession:
         scene, _ = self._query_target(scene_id)
         if scene.id not in self._frame_coordinators:
             raise ValueError("native runtime or scene lacks coordinated frame support")
+        if views2d is not None:
+            self._refuse_unrealized_view2d_scales(views2d)
         return self._frame_coordinators[scene.id].refresh(
             expected_revision=expected_revision,
             source_generation=source_generation,
@@ -683,6 +689,25 @@ class DatovizSession:
 
     def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
         self.close()
+
+    def _refuse_unrealized_view2d_scales(self, views: tuple[View2D, ...]) -> None:
+        """GSP-SCENE-029: refuse View2D scales this runtime does not advertise.
+
+        A nonlinear scale is never drawn linearly. ``LayoutCapability.view2d_scales``
+        lists what the native engine realizes; it stays empty until Datoviz owns
+        per-attachment scaled positions (contract C-SCALE).
+        """
+        needed = view2d_scale_capabilities(views)
+        if not needed:  # Linear views need no capability.
+            return
+        layout = getattr(self.capabilities, "layout_capability", None)
+        advertised = set(getattr(layout, "view2d_scales", ()))
+        missing = [cap for cap in needed if cap not in advertised]
+        if missing:
+            raise DatovizV04Unsupported(
+                f"{TransformDiagnosticCode.VIEW2D_UNSUPPORTED_SCALE.value}: the Datoviz "
+                f"runtime does not realize View2D scales {missing!r}"
+            )
 
     def _require_open(self) -> None:
         if self._closed:
