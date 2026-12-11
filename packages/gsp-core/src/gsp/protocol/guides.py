@@ -32,7 +32,95 @@ class TickSpecKind(str, Enum):
     AUTO_LINEAR_NICE_V0 = "auto-linear-nice-v0"
     # GSP-SCENE-030: automatic decade ticks on a log axis (Matplotlib 3.11 LogLocator).
     AUTO_LOG_V1 = "auto-log-v1"
+    # GSP-SCENE-034: automatic ticks on a symlog axis (Matplotlib 3.11
+    # SymmetricalLogLocator with LogFormatterSciNotation labels).
+    AUTO_SYMLOG_V1 = "auto-symlog-v1"
     BACKEND_ADAPTED = "backend-adapted"
+
+
+class MinorTickKind(str, Enum):
+    """GSP-SCENE-034: how an axis guide places its unlabelled minor ticks."""
+
+    # Matplotlib 3.11 AutoMinorLocator(n): the major step divided into n parts.
+    AUTO_LINEAR_V1 = "auto-linear-v1"
+    # Matplotlib 3.11 SymmetricalLogLocator(subs): subs times each major decade.
+    AUTO_SYMLOG_V1 = "auto-symlog-v1"
+    # Matplotlib FixedLocator: static DATA positions.
+    EXPLICIT = "explicit"
+
+
+# GSP-SCENE-034 limits: at most this many explicit minor values and symlog subs.
+MAX_EXPLICIT_MINOR_TICKS = 128
+MAX_MINOR_TICK_SUBS = 16
+MAX_MINOR_TICK_DIVISIONS = 100
+
+
+@dataclass(frozen=True, slots=True)
+class MinorTickSpec:
+    """GSP-SCENE-034 minor ticks of an axis guide (unlabelled).
+
+    ``auto-linear-v1`` divides the major step into ``divisions`` parts (None is
+    Matplotlib's ``n='auto'``: 5 when the step mantissa is 1, 2.5, 5 or 10, else 4);
+    ``auto-symlog-v1`` places ``subs`` times each decade of an ``auto-symlog-v1`` axis;
+    ``explicit`` lists static DATA positions.
+    """
+
+    kind: MinorTickKind
+    divisions: int | None = None
+    subs: tuple[float, ...] = ()
+    values: tuple[float, ...] = ()
+
+    @classmethod
+    def auto_linear(cls, divisions: int | None = None) -> MinorTickSpec:
+        return cls(MinorTickKind.AUTO_LINEAR_V1, divisions=divisions)
+
+    @classmethod
+    def auto_symlog(cls, subs: tuple[float, ...]) -> MinorTickSpec:
+        return cls(MinorTickKind.AUTO_SYMLOG_V1, subs=tuple(subs))
+
+    @classmethod
+    def explicit(cls, values: tuple[float, ...]) -> MinorTickSpec:
+        return cls(MinorTickKind.EXPLICIT, values=tuple(values))
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.kind, MinorTickKind):
+            try:
+                object.__setattr__(self, "kind", MinorTickKind(self.kind))
+            except ValueError as exc:
+                raise ValueError(f"MinorTickSpec kind {self.kind!r} is unknown") from exc
+        for name in ("subs", "values"):
+            values = tuple(getattr(self, name))
+            if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in values):
+                raise TypeError(f"MinorTickSpec {name} must be real numbers")
+            if not all(math.isfinite(v) for v in values):
+                raise ValueError(f"MinorTickSpec {name} must be finite")
+            object.__setattr__(self, name, tuple(float(v) for v in values))
+        divisions = self.divisions
+        if divisions is not None and (
+            isinstance(divisions, bool)
+            or not isinstance(divisions, int)
+            or not 1 <= divisions <= MAX_MINOR_TICK_DIVISIONS
+        ):
+            raise ValueError(
+                f"MinorTickSpec divisions must be None or 1..{MAX_MINOR_TICK_DIVISIONS}"
+            )
+        kind = self.kind
+        if divisions is not None and kind is not MinorTickKind.AUTO_LINEAR_V1:
+            raise ValueError("MinorTickSpec divisions apply to auto-linear-v1 only")
+        if self.subs and kind is not MinorTickKind.AUTO_SYMLOG_V1:
+            raise ValueError("MinorTickSpec subs apply to auto-symlog-v1 only")
+        if self.values and kind is not MinorTickKind.EXPLICIT:
+            raise ValueError("MinorTickSpec values apply to explicit minor ticks only")
+        if kind is MinorTickKind.AUTO_SYMLOG_V1:
+            if not 1 <= len(self.subs) <= MAX_MINOR_TICK_SUBS:
+                raise ValueError(f"auto-symlog-v1 minor ticks need 1..{MAX_MINOR_TICK_SUBS} subs")
+            if any(v <= 0.0 for v in self.subs):
+                raise ValueError("auto-symlog-v1 minor tick subs must be positive")
+            if self.subs == (1.0,):
+                # Matplotlib's default subs=[1] coincide with the majors: no minor ticks.
+                raise ValueError("auto-symlog-v1 minor ticks with subs (1,) place no minor tick")
+        if kind is MinorTickKind.EXPLICIT and not 1 <= len(self.values) <= MAX_EXPLICIT_MINOR_TICKS:
+            raise ValueError(f"explicit minor ticks need 1..{MAX_EXPLICIT_MINOR_TICKS} values")
 
 
 class TitleAlignment(str, Enum):
@@ -85,10 +173,28 @@ class AxisGuideStyle:
     # GSP-SCENE-032: tick marks extend outside the plot (Matplotlib's default), inside
     # it, or across the axis line; major and minor ticks alike.
     tick_direction: TickDirection = TickDirection.OUT
+    # GSP-SCENE-035: minor tick mark sizes, and major/minor tick mark colours (straight
+    # RGBA in [0, 1]); None keeps the backend theme.
+    minor_tick_length_px: float | None = None
+    minor_tick_width_px: float | None = None
+    tick_rgba: tuple[float, float, float, float] | None = None
+    minor_tick_rgba: tuple[float, float, float, float] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.tick_direction, TickDirection):
             raise TypeError("AxisGuideStyle tick_direction must be a TickDirection")
+        for name in ("tick_rgba", "minor_tick_rgba"):
+            value = getattr(self, name)
+            if value is None:
+                continue
+            value = tuple(value)
+            if len(value) != 4 or any(
+                isinstance(v, bool) or not isinstance(v, (int, float)) for v in value
+            ):
+                raise TypeError(f"AxisGuideStyle {name} must be four real numbers")
+            if not all(math.isfinite(v) and 0.0 <= v <= 1.0 for v in value):
+                raise ValueError(f"AxisGuideStyle {name} values must be in [0, 1]")
+            object.__setattr__(self, name, tuple(float(v) for v in value))
         for name in ("grid_dash", "spine_dash", "tick_dash"):
             validate_optional_stroke_dash(f"AxisGuideStyle {name}", getattr(self, name))
         for field_name in (
@@ -100,6 +206,8 @@ class AxisGuideStyle:
             "axis_label_padding_px",
             "grid_width_px",
             "guide_margin_px",
+            "minor_tick_length_px",
+            "minor_tick_width_px",
         ):
             _validate_optional_nonnegative(field_name, getattr(self, field_name))
 
@@ -123,7 +231,10 @@ class TickSpec:
     For ``auto-log-v1`` (GSP-SCENE-030), ``target_count`` is Matplotlib's ``numticks``:
     None requests the automatic count from the axis length, an integer fixes it.
     ``minor_visible`` draws the kind's unlabelled minor ticks; only ``auto-log-v1``
-    defines minor ticks in this version.
+    defines them. Other kinds take GSP-SCENE-034 ``minor`` ticks: ``auto-linear-v1``
+    with automatic linear or explicit majors, ``auto-symlog-v1`` with ``auto-symlog-v1``
+    majors, ``explicit`` with any kind that has majors. For ``auto-symlog-v1`` majors,
+    ``target_count`` is None (Matplotlib's ``numticks=15``).
     """
 
     kind: TickSpecKind = TickSpecKind.AUTO_LINEAR_NICE_V0
@@ -131,6 +242,12 @@ class TickSpec:
     explicit_labels: tuple[str, ...] | None = None
     target_count: int | None = 7
     minor_visible: bool = False
+    minor: MinorTickSpec | None = None
+
+    @classmethod
+    def auto_symlog(cls, *, minor: MinorTickSpec | None = None) -> TickSpec:
+        """GSP-SCENE-034 automatic symlog ticks (Matplotlib's SymmetricalLogLocator)."""
+        return cls(kind=TickSpecKind.AUTO_SYMLOG_V1, target_count=None, minor=minor)
 
     @classmethod
     def auto_log(cls, *, numticks: int | None = None, minor_visible: bool = True) -> TickSpec:
@@ -143,9 +260,36 @@ class TickSpec:
         if not isinstance(self.minor_visible, bool):
             raise TypeError("TickSpec minor_visible must be a bool")
         if self.minor_visible and self.kind != TickSpecKind.AUTO_LOG_V1:
-            raise ValueError("minor ticks are defined for auto-log-v1 ticks only")
-        if self.kind == TickSpecKind.AUTO_LOG_V1 and self.explicit_values:
-            raise ValueError("auto-log-v1 TickSpec takes no explicit values")
+            raise ValueError("minor_visible is defined for auto-log-v1 ticks only")
+        if self.minor is not None:
+            if not isinstance(self.minor, MinorTickSpec):
+                raise TypeError("TickSpec minor must be a MinorTickSpec")
+            allowed = {
+                MinorTickKind.AUTO_LINEAR_V1: (
+                    TickSpecKind.AUTO_LINEAR_NICE_V0,
+                    TickSpecKind.EXPLICIT,
+                ),
+                MinorTickKind.AUTO_SYMLOG_V1: (TickSpecKind.AUTO_SYMLOG_V1,),
+                MinorTickKind.EXPLICIT: (
+                    TickSpecKind.AUTO_LINEAR_NICE_V0,
+                    TickSpecKind.EXPLICIT,
+                    TickSpecKind.AUTO_LOG_V1,
+                    TickSpecKind.AUTO_SYMLOG_V1,
+                ),
+            }[self.minor.kind]
+            if self.kind not in allowed:
+                raise ValueError(
+                    f"{self.minor.kind.value} minor ticks are not defined for "
+                    f"{self.kind.value} major ticks"
+                )
+            if self.minor_visible:
+                raise ValueError("TickSpec takes minor_visible or minor, not both")
+        if self.kind in (TickSpecKind.AUTO_LOG_V1, TickSpecKind.AUTO_SYMLOG_V1) and (
+            self.explicit_values
+        ):
+            raise ValueError(f"{self.kind.value} TickSpec takes no explicit values")
+        if self.kind == TickSpecKind.AUTO_SYMLOG_V1 and self.target_count is not None:
+            raise ValueError("auto-symlog-v1 TickSpec target_count must be None (numticks 15)")
         if self.kind == TickSpecKind.EXPLICIT:
             if not self.explicit_values:
                 raise ValueError("explicit TickSpec requires explicit_values")

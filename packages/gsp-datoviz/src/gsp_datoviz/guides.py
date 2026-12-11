@@ -235,6 +235,7 @@ def _configure_axis_review_style(
     _assign_style_color(style, "major_tick_color", (32, 32, 32, 255))
     _assign_style_color(style, "minor_tick_color", (90, 90, 90, 220))
     _assign_style_color(style, "grid_color", (150, 150, 150, 190))
+    apply_guide_tick_colors(style, guide_style)
     _assign_axis_dashes(dvz, style, guide_style)
     _require_datoviz_success(
         style_setter(axis, style),
@@ -251,7 +252,26 @@ AXIS_GUIDE_STYLE_NATIVE_SIZES: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("tick_label_padding_px", ("tick_gap_px",)),
     ("axis_label_padding_px", ("label_gap_px",)),
     ("grid_width_px", ("grid_width",)),
+    # GSP-SCENE-035: minor tick mark sizes.
+    ("minor_tick_length_px", ("minor_tick_length",)),
+    ("minor_tick_width_px", ("minor_tick_width",)),
 )
+
+
+def apply_guide_tick_colors(style: Any, guide_style: AxisGuideStyle | None) -> None:
+    """GSP-SCENE-035 major/minor tick mark colours (straight RGBA) as native RGBA8."""
+    if guide_style is None:
+        return
+    for gsp_name, native_name in (
+        ("tick_rgba", "major_tick_color"),
+        ("minor_tick_rgba", "minor_tick_color"),
+    ):
+        rgba = getattr(guide_style, gsp_name)
+        if rgba is None:
+            continue
+        if not hasattr(style, native_name):
+            raise DatovizV04Unsupported(f"Datoviz axis style cannot realize {gsp_name}")
+        _assign_style_color(style, native_name, tuple(round(255 * c) for c in rgba))
 
 
 def _apply_guide_style_sizes(style: Any, guide_style: AxisGuideStyle | None, scale: float) -> None:

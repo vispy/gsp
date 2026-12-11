@@ -55,12 +55,16 @@ def test_an_advertised_scale_is_accepted_and_others_still_refused():
 
 
 def test_advertised_scales_follow_the_runtime_probe():
-    """Only log is ever advertised, and only when the native contract probe passes."""
-    from gsp.protocol import VIEW2D_SCALE_LOG_CAPABILITY
+    """Log needs the native scale probe; symlog also needs the minor-tick contract r2."""
+    import datoviz
+    from gsp.protocol import VIEW2D_SCALE_LOG_CAPABILITY, VIEW2D_SCALE_SYMLOG_CAPABILITY
+    from gsp_datoviz._axis_scales import auto_log_ticks_ready, symlog_ready
     from gsp_datoviz.capabilities import datoviz_v04_capability_snapshot
 
-    advertised = datoviz_v04_capability_snapshot(None).layout_capability.view2d_scales
-    assert set(advertised) <= {VIEW2D_SCALE_LOG_CAPABILITY}
+    advertised = set(datoviz_v04_capability_snapshot(None).layout_capability.view2d_scales)
+    assert advertised <= {VIEW2D_SCALE_LOG_CAPABILITY, VIEW2D_SCALE_SYMLOG_CAPABILITY}
+    assert (VIEW2D_SCALE_LOG_CAPABILITY in advertised) == auto_log_ticks_ready(datoviz)
+    assert (VIEW2D_SCALE_SYMLOG_CAPABILITY in advertised) == symlog_ready(datoviz)
 
 
 @pytest.mark.skipif(

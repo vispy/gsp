@@ -231,6 +231,13 @@ class AxisProviderCapability:
     supports_minor_ticks: bool = False
     # GSP-SCENE-032: AxisGuideStyle.tick_direction realized.
     supports_tick_direction: bool = False
+    # GSP-SCENE-034: TickSpec auto-symlog-v1 ticks and TickSpec.minor kinds realized
+    # (MinorTickKind values).
+    supports_auto_symlog_ticks: bool = False
+    minor_tick_kinds: tuple[str, ...] = ()
+    # GSP-SCENE-035: AxisGuideStyle minor tick sizes and tick colours realized.
+    supports_minor_tick_style: bool = False
+    supports_tick_colors: bool = False
 
     def __post_init__(self) -> None:
         if not self.provider_id:
@@ -245,6 +252,12 @@ class AxisProviderCapability:
         for scale in self.scales:
             if scale != "linear":
                 raise ValueError("only linear axis scales are supported in this slice")
+        object.__setattr__(self, "minor_tick_kinds", tuple(self.minor_tick_kinds))
+        from .guides import MinorTickKind
+
+        known = {kind.value for kind in MinorTickKind}
+        if any(kind not in known for kind in self.minor_tick_kinds):
+            raise ValueError(f"minor_tick_kinds must be MinorTickKind values: {sorted(known)}")
 
     @property
     def native(self) -> bool:

@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 
-from .guides import AxisDimension, TickSpec, TickSpecKind
+import numpy as np
+
+from .guides import AxisDimension, MinorTickKind, MinorTickSpec, TickSpec, TickSpecKind
 from .scales import AxisScale, AxisScaleKind
 
 
@@ -17,7 +19,7 @@ class ResolvedTicks:
     labels: tuple[str, ...]
     step: float | None
     source: TickSpecKind
-    # GSP-SCENE-030: unlabelled minor tick positions inside the range.
+    # GSP-SCENE-030/034: unlabelled minor tick positions inside the range.
     minor_values: tuple[float, ...] = ()
 
     def __post_init__(self) -> None:
@@ -72,11 +74,33 @@ def resolve_ticks(
     None, the axis ``tick_space`` (``log_tick_space``); without it the count is 9, as
     for a Matplotlib LogLocator without an axis.
     """
+    resolved = _resolve_majors(tick_spec, data_range, scale=scale, tick_space=tick_space)
+    if tick_spec.minor is None:
+        return resolved
+    return replace(
+        resolved,
+        minor_values=resolve_minor_ticks(
+            tick_spec.minor, resolved.values, data_range, scale=scale or AxisScale()
+        ),
+    )
+
+
+def _resolve_majors(
+    tick_spec: TickSpec,
+    data_range: tuple[float, float],
+    *,
+    scale: AxisScale | None,
+    tick_space: int | None,
+) -> ResolvedTicks:
     start, end = _finite_range(data_range)
     if tick_spec.kind == TickSpecKind.AUTO_LOG_V1:
         if scale is None or scale.kind != AxisScaleKind.LOG:
             raise ValueError("auto-log-v1 ticks require a log axis scale")
         return _resolve_auto_log(tick_spec, start, end, scale.base, tick_space)
+    if tick_spec.kind == TickSpecKind.AUTO_SYMLOG_V1:
+        if scale is None or scale.kind != AxisScaleKind.SYMLOG:
+            raise ValueError("auto-symlog-v1 ticks require a symlog axis scale")
+        return _resolve_auto_symlog(start, end, scale)
     if tick_spec.kind == TickSpecKind.NONE:
         return ResolvedTicks(values=(), labels=(), step=None, source=tick_spec.kind)
     if tick_spec.kind == TickSpecKind.EXPLICIT:
@@ -250,3 +274,151 @@ def _resolve_auto_log(
     return ResolvedTicks(
         values=values, labels=labels, step=None, source=tick_spec.kind, minor_values=minor
     )
+
+
+# GSP-SCENE-034: Matplotlib 3.11 SymmetricalLogLocator's default numticks.
+SYMLOG_NUMTICKS = 15
+
+
+def symlog_tick_values(
+    vmin: float, vmax: float, scale: AxisScale, subs: tuple[float, ...] = (1.0,)
+) -> tuple[float, ...]:
+    """Matplotlib 3.11 ``SymmetricalLogLocator.tick_values`` (numticks 15), unfiltered."""
+    linthresh, base = scale.linthresh, scale.base
+    if vmax < vmin:
+        vmin, vmax = vmax, vmin
+    if -linthresh <= vmin < vmax <= linthresh:
+        return tuple(float(v) for v in sorted({vmin, 0.0, vmax}))
+    has_a = vmin < -linthresh
+    has_c = vmax > linthresh
+    has_b = (has_a and vmax > -linthresh) or (has_c and vmin < linthresh)
+
+    def log_range(lo: float, hi: float) -> tuple[float, float]:
+        return (
+            float(np.floor(np.log(lo) / np.log(base))),
+            float(np.ceil(np.log(hi) / np.log(base))),
+        )
+
+    a_lo, a_hi = 0.0, 0.0
+    if has_a:
+        a_lo, a_hi = log_range(abs(min(-linthresh, vmax)), abs(vmin) + 1)
+    c_lo, c_hi = 0.0, 0.0
+    if has_c:
+        c_lo, c_hi = log_range(max(linthresh, vmin), vmax + 1)
+    total = (a_hi - a_lo) + (c_hi - c_lo) + (1 if has_b else 0)
+    stride = max(total // (SYMLOG_NUMTICKS - 1), 1)
+    decades: list[float] = []
+    if has_a:
+        decades.extend(-1 * (base ** (np.arange(a_lo, a_hi, stride)[::-1])))
+    if has_b:
+        decades.append(0.0)
+    if has_c:
+        decades.extend(base ** (np.arange(c_lo, c_hi, stride)))
+    if len(subs) > 1 or subs[0] != 1.0:
+        locs: list[float] = []
+        for decade in decades:
+            if decade == 0:
+                locs.append(decade)
+            else:
+                locs.extend(float(sub) * decade for sub in subs)
+        return tuple(float(v) for v in locs)
+    return tuple(float(v) for v in decades)
+
+
+def symlog_tick_label(value: float, base: float = 10.0) -> str:
+    """Matplotlib's LogFormatterSciNotation symlog major label, in Unicode.
+
+    ``0``, decades ``10²``/``-10²`` (``log_tick_label``) and, for the non-decade
+    endpoints of a linear-only view, ``1.5×10⁰``.
+    """
+    if value == 0.0:
+        return "0"
+    fx = math.log(abs(value)) / math.log(base)
+    if math.isclose(fx, round(fx)):
+        return log_tick_label(value, base)
+    exponent = math.floor(fx)
+    coeff: float = base ** (fx - exponent)
+    if math.isclose(coeff, round(coeff)):
+        coeff = round(coeff)
+    base_text = "%d" % base if base % 1 == 0.0 else "%s" % base
+    sign = "-" if value < 0 else ""
+    return f"{sign}{coeff:g}\u00d7{base_text}{str(exponent).translate(_SUPERSCRIPTS)}"
+
+
+def _in_view(values, start: float, end: float, scale: AxisScale) -> tuple[float, ...]:
+    """Values whose scaled position is inside the view, rtol 1e-10 (Matplotlib draw)."""
+    if not len(values):
+        return ()
+    lo, hi = sorted(float(v) for v in scale.forward(np.array([start, end], dtype=float)))
+    tolerance = 1e-10 * max(hi - lo, 1e-300)
+    scaled = scale.forward(np.asarray(values, dtype=float))
+    return tuple(
+        float(v)
+        for v, sv in zip(values, scaled)
+        if math.isfinite(float(sv)) and lo - tolerance <= float(sv) <= hi + tolerance
+    )
+
+
+def _resolve_auto_symlog(start: float, end: float, scale: AxisScale) -> ResolvedTicks:
+    """GSP-SCENE-034: Matplotlib 3.11 symlog majors drawn in the view, with labels."""
+    vmin, vmax = sorted((start, end))
+    values = _in_view(symlog_tick_values(vmin, vmax, scale), vmin, vmax, scale)
+    labels = tuple(symlog_tick_label(v, scale.base) for v in values)
+    return ResolvedTicks(
+        values=values, labels=labels, step=None, source=TickSpecKind.AUTO_SYMLOG_V1
+    )
+
+
+def auto_minor_divisions(major_step: float, divisions: int | None) -> int:
+    """AutoMinorLocator's division count; None is ``n='auto'``."""
+    if divisions is not None:
+        return divisions
+    mantissa = 10 ** (np.log10(major_step) % 1)
+    return 5 if np.isclose(mantissa, [1, 2.5, 5, 10]).any() else 4
+
+
+def resolve_minor_ticks(
+    minor: MinorTickSpec,
+    majors: tuple[float, ...],
+    data_range: tuple[float, float],
+    *,
+    scale: AxisScale | None = None,
+) -> tuple[float, ...]:
+    """GSP-SCENE-034 minor ticks drawn in the view, as Matplotlib 3.11 draws them.
+
+    ``majors`` are the axis's major tick locations (an explicit list as given). Minor
+    ticks within 1e-5 of the scaled view span of a major are removed
+    (``Axis.get_minorticklocs``); the rest are kept when inside the view.
+    """
+    scale = scale or AxisScale()
+    start, end = _finite_range(data_range)
+    vmin, vmax = sorted((start, end))
+    if minor.kind is MinorTickKind.EXPLICIT:
+        locs: tuple[float, ...] = minor.values
+    elif minor.kind is MinorTickKind.AUTO_SYMLOG_V1:
+        if scale.kind is not AxisScaleKind.SYMLOG:
+            raise ValueError("auto-symlog-v1 minor ticks require a symlog axis scale")
+        locs = symlog_tick_values(vmin, vmax, scale, minor.subs)
+    else:
+        if scale.kind is not AxisScaleKind.LINEAR:
+            raise ValueError("auto-linear-v1 minor ticks require a linear axis scale")
+        unique = np.unique(np.asarray(majors, dtype=float))
+        if len(unique) < 2:
+            return ()
+        step = float(unique[1] - unique[0])
+        minor_step = step / auto_minor_divisions(step, minor.divisions)
+        t0 = float(unique[0])
+        tmin = round((vmin - t0) / minor_step)
+        tmax = round((vmax - t0) / minor_step) + 1
+        locs = tuple(float(v) for v in np.arange(tmin, tmax) * minor_step + t0)
+    if not locs:
+        return ()
+    minor_scaled = scale.forward(np.asarray(locs, dtype=float))
+    if majors:
+        lo, hi = sorted(float(v) for v in scale.forward(np.array([vmin, vmax], dtype=float)))
+        major_scaled = scale.forward(np.asarray(majors, dtype=float))
+        mask = np.isclose(
+            minor_scaled[:, None], major_scaled[None, :], atol=(hi - lo) * 1e-5, rtol=0
+        ).any(axis=1)
+        locs = tuple(v for v, hidden in zip(locs, mask) if not hidden)
+    return _in_view(locs, vmin, vmax, scale)

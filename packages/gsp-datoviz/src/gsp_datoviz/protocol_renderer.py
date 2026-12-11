@@ -75,6 +75,7 @@ from . import path_lines as _path_lines
 from . import query_execution as _query_execution
 from . import visual_lowering as _visual_lowering
 from ._aligned_grid import create_aligned_panel
+from ._axis_scales import refuse_minor_tick_overflow, shows_minor_ticks
 from ._state import (
     _BUILTIN_COLORMAP_NAMES as _BUILTIN_COLORMAP_NAMES,
 )
@@ -1722,7 +1723,7 @@ class DatovizV04ProtocolRenderer:
             guide_style=x_style,
             theme_scale=self._native_theme_scale(),
             px_scale=self._canvas_px_scale(),
-            show_minor_ticks=x_auto_log is not None and x_auto_log.minor_visible,
+            show_minor_ticks=shows_minor_ticks(x_auto_log),
         )
         _configure_axis_review_style(
             self.dvz,
@@ -1733,7 +1734,7 @@ class DatovizV04ProtocolRenderer:
             guide_style=y_style,
             theme_scale=self._native_theme_scale(),
             px_scale=self._canvas_px_scale(),
-            show_minor_ticks=y_auto_log is not None and y_auto_log.minor_visible,
+            show_minor_ticks=shows_minor_ticks(y_auto_log),
         )
         _configure_axis_review_plot_margins(self.dvz, x_axis)
         _configure_axis_review_plot_margins(self.dvz, y_axis)
@@ -1759,6 +1760,11 @@ class DatovizV04ProtocolRenderer:
             y_auto_log=y_auto_log,
         )
         self.update_view2d_axes(view)
+        # GSP-SCENE-034: Datoviz draws no minor tick on an axis whose view needs more
+        # than its capacity, so such an initial view is refused, never drawn partially.
+        for name, axis, spec in (("x", x_axis, x_auto_log), ("y", y_axis, y_auto_log)):
+            if shows_minor_ticks(spec):
+                refuse_minor_tick_overflow(self.dvz, axis, name)
 
     def apply_datoviz_data_view2d(self, view: View2D) -> Any:
         """Apply GSP ordered data ranges and Datoviz View2D policy."""
@@ -1972,7 +1978,7 @@ class DatovizV04ProtocolRenderer:
         state = self.view2d_axis_state
         if state is None:
             return
-        from ._axis_scales import apply_log_tick_policy
+        from ._axis_scales import apply_log_tick_policy, apply_minor_ticks
         from .guides import NATIVE_THEME_MIN_TICK_SPACING_PT, native_theme_px
 
         if state.backend_auto_ticks and hasattr(self.dvz, "dvz_axis_clear_ticks"):
@@ -1985,8 +1991,9 @@ class DatovizV04ProtocolRenderer:
                 tick_policy.min_pixel_spacing = native_theme_px(
                     NATIVE_THEME_MIN_TICK_SPACING_PT, self._native_theme_scale()
                 )
-            apply_log_tick_policy(tick_policy, spec)
+            apply_log_tick_policy(tick_policy, spec, self.dvz)
             self.dvz.dvz_axis_set_tick_policy(axis, tick_policy)
+            apply_minor_ticks(self.dvz, axis, spec)
         if state.x_tick_values and hasattr(self.dvz, "dvz_axis_set_ticks"):
             _set_axis_ticks(self.dvz, state.x_axis, state.x_tick_values, state.x_tick_labels)
         if state.y_tick_values and hasattr(self.dvz, "dvz_axis_set_ticks"):

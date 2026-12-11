@@ -14,6 +14,7 @@ from gsp.protocol import (
     LayoutCapability,
     MESH3D_DATA_VIEW3D_CAPABILITY,
     MESH3D_NDC_CAPABILITY,
+    MinorTickKind,
     NavigationPlacement,
     PIXEL_VISUAL_CAPABILITY,
     PIXEL_VISUAL_EXACT_LOGICAL_SIZE_CAPABILITY,
@@ -82,6 +83,10 @@ def matplotlib_axis_provider_capability() -> AxisProviderCapability:
         supports_auto_log_ticks=True,
         supports_minor_ticks=True,
         supports_tick_direction=True,
+        supports_auto_symlog_ticks=True,
+        minor_tick_kinds=tuple(kind.value for kind in MinorTickKind),
+        supports_minor_tick_style=True,
+        supports_tick_colors=True,
     )
 
 

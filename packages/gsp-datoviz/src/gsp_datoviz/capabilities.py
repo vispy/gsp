@@ -1281,6 +1281,10 @@ def datoviz_v04_axis_provider_capability(
         supports_auto_log_ticks=_auto_log_ticks_ready(dvz),
         supports_minor_ticks=_auto_log_ticks_ready(dvz),
         supports_tick_direction=_tick_direction_ready(dvz),
+        supports_auto_symlog_ticks=_symlog_ready(dvz),
+        minor_tick_kinds=_minor_tick_kinds(dvz),
+        supports_minor_tick_style=_minor_tick_style_ready(dvz),
+        supports_tick_colors=_minor_tick_style_ready(dvz),
         supports_text_query=False,
         diagnostics=(
             "axis-provider-selected: datoviz.v04.panel_axis.wip",
@@ -1428,6 +1432,30 @@ def _advertised_view2d_scales(dvz: Any) -> tuple[str, ...]:
     from ._axis_scales import advertised_view2d_scales  # Deferred like the guide probes.
 
     return advertised_view2d_scales(dvz)
+
+
+def _symlog_ready(dvz: Any) -> bool:
+    from ._axis_scales import symlog_ready
+
+    return symlog_ready(dvz)
+
+
+def _minor_tick_kinds(dvz: Any) -> tuple[str, ...]:
+    from ._axis_scales import supported_minor_tick_kinds
+
+    return supported_minor_tick_kinds(dvz)
+
+
+def _minor_tick_style_ready(dvz: Any) -> bool:
+    """GSP-SCENE-035: DvzAxisStyle holds minor tick sizes and major/minor colours."""
+    style_type = getattr(dvz, "DvzAxisStyle", None) if dvz is not None else None
+    fields = {field[0] for field in getattr(style_type, "_fields_", ())}
+    return {
+        "minor_tick_length",
+        "minor_tick_width",
+        "major_tick_color",
+        "minor_tick_color",
+    } <= fields
 
 
 def _auto_log_ticks_ready(dvz: Any) -> bool:

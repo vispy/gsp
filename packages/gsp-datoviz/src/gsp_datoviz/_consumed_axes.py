@@ -8,7 +8,8 @@ from typing import Any
 from gsp.protocol import AxisDimension, GuideQueryPolicy, PixelOrigin, TickSpecKind
 
 from ._state import DatovizV04Unsupported
-from .guides import _assign_axis_dashes, apply_tick_direction
+from ._axis_scales import shows_minor_ticks
+from .guides import _assign_axis_dashes, apply_guide_tick_colors, apply_tick_direction
 from .native_api import _ctypes_pointer_arg, _require_datoviz_success
 
 
@@ -105,7 +106,7 @@ def configure_consumed_axes(renderer: Any, guides: tuple[Any, ...]) -> None:
         style.show_spine = guide.spine_visible
         if hasattr(style, "show_minor_ticks"):
             # Minor ticks are drawn only when the GSP tick spec requests them.
-            style.show_minor_ticks = guide.tick_spec.minor_visible
+            style.show_minor_ticks = shows_minor_ticks(guide.tick_spec)
         for name in (
             "plot_margin_left",
             "plot_margin_right",
@@ -122,10 +123,13 @@ def configure_consumed_axes(renderer: Any, guides: tuple[Any, ...]) -> None:
             ("tick_length_px", "major_tick_length"),
             ("tick_width_px", "major_tick_width"),
             ("grid_width_px", "grid_width"),
+            ("minor_tick_length_px", "minor_tick_length"),
+            ("minor_tick_width_px", "minor_tick_width"),
         ):
             value = getattr(guide.style, semantic)
             if value is not None:
                 setattr(style, native, value)
+        apply_guide_tick_colors(style, guide.style)
         _assign_axis_dashes(dvz, style, guide.style)
         apply_tick_direction(dvz, style, guide.style)
         _require_datoviz_success(dvz.dvz_axis_set_style(axis, style), "consumed axis style failed")

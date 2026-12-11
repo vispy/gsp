@@ -94,7 +94,12 @@ from ._aligned_grid import (
     render_layout_frame,
     require_aligned_grid_api,
 )
-from ._axis_scales import auto_log_spec, auto_log_ticks_ready, refuse_unscaled_visuals
+from ._axis_scales import (
+    auto_log_spec,
+    auto_log_ticks_ready,
+    refuse_unrealized_minor_ticks,
+    refuse_unscaled_visuals,
+)
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
 
 
@@ -202,6 +207,7 @@ class DatovizSession:
                 f"{TransformDiagnosticCode.VIEW2D_UNSUPPORTED_SCALE.value}: the Datoviz "
                 "runtime cannot generate auto-log-v1 ticks"
             )
+        refuse_unrealized_minor_ticks(self._dvz, scene.axis_guides)
         _validate_consumed_layout_scene(scene, layout_snapshot)
         if layout_snapshot is None:
             require_aligned_grid_api(self._dvz, scene.panel_layout)

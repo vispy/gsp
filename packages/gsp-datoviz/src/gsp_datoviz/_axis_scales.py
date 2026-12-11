@@ -15,7 +15,9 @@ from typing import Any
 
 from gsp.protocol import (
     VIEW2D_SCALE_LOG_CAPABILITY,
+    VIEW2D_SCALE_SYMLOG_CAPABILITY,
     AxisScaleKind,
+    MinorTickKind,
     CoordinateSpace,
     ImageVisual,
     SphereVisual,
@@ -34,6 +36,11 @@ from .native_api import _require_datoviz_success
 AXIS_SCALE_DESC_SIZE = 40
 _SCALE_SYMBOLS = ("dvz_axis_scale_desc", "dvz_panel_set_scale")
 _UNSUPPORTED = TransformDiagnosticCode.VIEW2D_UNSUPPORTED_SCALE.value
+# GSP-SCENE-034: the initial view needs more minor ticks than Datoviz draws per axis
+# (DVZ_AXIS_MAX_MINOR_TICKS); Datoviz then draws none, so the adapter refuses.
+MINOR_TICKS_OVERFLOW = "GSP_AXIS_MINOR_TICKS_OVERFLOW"
+MINOR_TICKS_UNSUPPORTED = "GSP_AXIS_MINOR_TICKS_UNSUPPORTED"
+_MINOR_SYMBOLS = ("dvz_axis_minor_tick_state", "dvz_axis_set_minor_ticks")
 
 
 def _struct_fields(struct_type: Any) -> set[str]:
@@ -57,13 +64,47 @@ def auto_log_ticks_ready(dvz: Any) -> bool:
     return axis_scale_ready(dvz) and "log_numticks" in _struct_fields(policy_type)
 
 
-def advertised_view2d_scales(dvz: Any) -> tuple[str, ...]:
-    """``LayoutCapability.view2d_scales`` for this runtime.
+def minor_ticks_ready(dvz: Any) -> bool:
+    """Whether the runtime realizes GSP-SCENE-034 minor ticks (native minor contract r2).
 
-    Symlog is not advertised yet: VisPy2 does not produce it and its native ticks are
-    not validated against GSP.
+    Needs the minor locator policy fields, fixed minor ticks and the minor tick state
+    query that reports overflow instead of drawing a partial set.
     """
-    return (VIEW2D_SCALE_LOG_CAPABILITY,) if auto_log_ticks_ready(dvz) else ()
+    if not auto_log_ticks_ready(dvz) or not all(hasattr(dvz, name) for name in _MINOR_SYMBOLS):
+        return False
+    fields = _struct_fields(getattr(dvz, "DvzAxisTickPolicy", None))
+    return {"minor_locator", "minor_ndivs", "minor_sub_count", "minor_subs"} <= fields and all(
+        hasattr(dvz, name)
+        for name in (
+            "DVZ_AXIS_MINOR_LOCATOR_AUTO",
+            "DVZ_AXIS_MINOR_STATUS_OVERFLOW",
+            "DvzAxisMinorTickState",
+        )
+    )
+
+
+def symlog_ready(dvz: Any) -> bool:
+    """Whether symlog axes and their GSP-SCENE-034 auto-symlog-v1 ticks are native.
+
+    The symlog majors, labels and minors were validated against Matplotlib with the
+    native minor contract, so symlog is advertised only with it.
+    """
+    return minor_ticks_ready(dvz) and hasattr(dvz, "DVZ_AXIS_SCALE_SYMLOG")
+
+
+def supported_minor_tick_kinds(dvz: Any) -> tuple[str, ...]:
+    """``AxisProviderCapability.minor_tick_kinds`` for this runtime."""
+    return tuple(kind.value for kind in MinorTickKind) if minor_ticks_ready(dvz) else ()
+
+
+def advertised_view2d_scales(dvz: Any) -> tuple[str, ...]:
+    """``LayoutCapability.view2d_scales`` for this runtime."""
+    scales: tuple[str, ...] = ()
+    if auto_log_ticks_ready(dvz):
+        scales += (VIEW2D_SCALE_LOG_CAPABILITY,)
+    if symlog_ready(dvz):
+        scales += (VIEW2D_SCALE_SYMLOG_CAPABILITY,)
+    return scales
 
 
 def set_panel_scales(dvz: Any, panel: Any, view: View2D) -> None:
@@ -96,6 +137,11 @@ def set_panel_scales(dvz: Any, panel: Any, view: View2D) -> None:
                 if scale.nonpositive is LogNonpositive.MASK
                 else dvz.DVZ_AXIS_SCALE_NONPOSITIVE_CLIP
             )
+        elif scale.kind is AxisScaleKind.SYMLOG:
+            desc.kind = int(dvz.DVZ_AXIS_SCALE_SYMLOG)
+            desc.base = float(scale.base)
+            desc.linthresh = float(scale.linthresh)
+            desc.linscale = float(scale.linscale)
         _require_datoviz_success(
             dvz.dvz_panel_set_scale(panel, dim, desc),
             f"Datoviz rejected the {scale.kind.value} axis scale",
@@ -103,22 +149,111 @@ def set_panel_scales(dvz: Any, panel: Any, view: View2D) -> None:
 
 
 def auto_log_spec(spec: TickSpec) -> TickSpec | None:
-    """The guide's auto-log-v1 tick spec, or None for any other tick authority."""
-    return spec if spec.kind is TickSpecKind.AUTO_LOG_V1 else None
+    """The guide's tick spec when it needs a native tick policy, else None.
+
+    That is auto-log-v1 and auto-symlog-v1 ticks and any GSP-SCENE-034 minor ticks.
+    """
+    if spec.kind in (TickSpecKind.AUTO_LOG_V1, TickSpecKind.AUTO_SYMLOG_V1):
+        return spec
+    return spec if spec.minor is not None else None
 
 
-def apply_log_tick_policy(policy: Any, spec: TickSpec | None) -> None:
-    """Map auto-log-v1 ``target_count`` (Matplotlib numticks) to ``log_numticks``.
+def shows_minor_ticks(spec: TickSpec | None) -> bool:
+    """Whether the guide draws minor ticks (auto-log minors or a GSP-SCENE-034 spec)."""
+    return spec is not None and (spec.minor_visible or spec.minor is not None)
 
-    ``None`` means Matplotlib's ``'auto'``, which the native generator encodes as 0.
+
+def apply_log_tick_policy(policy: Any, spec: TickSpec | None, dvz: Any = None) -> None:
+    """Map a guide's tick spec to the native ``DvzAxisTickPolicy``.
+
+    auto-log-v1 ``target_count`` (Matplotlib numticks) becomes ``log_numticks``, where
+    ``None`` means Matplotlib's ``'auto'`` (0). GSP-SCENE-034 automatic minor ticks
+    select ``DVZ_AXIS_MINOR_LOCATOR_AUTO`` with ``minor_ndivs`` (0 is ``n='auto'``) or
+    ``minor_subs``. Explicit minor ticks are set by ``apply_minor_ticks``.
     """
     if spec is None:
         return
-    if not hasattr(policy, "log_numticks"):
+    if spec.kind is TickSpecKind.AUTO_LOG_V1:
+        if not hasattr(policy, "log_numticks"):
+            raise DatovizV04Unsupported(
+                f"{_UNSUPPORTED}: the Datoviz runtime cannot generate auto-log-v1 ticks"
+            )
+        policy.log_numticks = int(spec.target_count or 0)
+    minor = spec.minor
+    if minor is None or minor.kind is MinorTickKind.EXPLICIT:
+        return
+    if dvz is None or not minor_ticks_ready(dvz):
         raise DatovizV04Unsupported(
-            f"{_UNSUPPORTED}: the Datoviz runtime cannot generate auto-log-v1 ticks"
+            f"{MINOR_TICKS_UNSUPPORTED}: the Datoviz runtime cannot place "
+            f"{minor.kind.value} minor ticks"
         )
-    policy.log_numticks = int(spec.target_count or 0)
+    policy.minor_locator = int(dvz.DVZ_AXIS_MINOR_LOCATOR_AUTO)
+    if minor.kind is MinorTickKind.AUTO_LINEAR_V1:
+        policy.minor_ndivs = int(minor.divisions or 0)
+    else:
+        if len(minor.subs) > len(policy.minor_subs):
+            raise DatovizV04Unsupported(
+                f"{MINOR_TICKS_UNSUPPORTED}: Datoviz holds at most "
+                f"{len(policy.minor_subs)} symlog minor subs"
+            )
+        policy.minor_sub_count = len(minor.subs)
+        for index, value in enumerate(minor.subs):
+            policy.minor_subs[index] = float(value)
+
+
+def apply_minor_ticks(dvz: Any, axis: Any, spec: TickSpec | None) -> None:
+    """Set (or clear) the axis's GSP-SCENE-034 explicit minor ticks."""
+    if not minor_ticks_ready(dvz):
+        if spec is not None and spec.minor is not None:
+            raise DatovizV04Unsupported(
+                f"{MINOR_TICKS_UNSUPPORTED}: the Datoviz runtime cannot place minor ticks"
+            )
+        return
+    values = None
+    if spec is not None and spec.minor is not None and spec.minor.kind is MinorTickKind.EXPLICIT:
+        values = list(spec.minor.values)
+    result = dvz.dvz_axis_set_minor_ticks(axis, values)
+    if values is not None:
+        _require_datoviz_success(
+            result, f"{MINOR_TICKS_UNSUPPORTED}: Datoviz rejected the explicit minor ticks"
+        )
+
+
+def refuse_unrealized_minor_ticks(dvz: Any, guides: Any) -> None:
+    """Preflight: refuse GSP-SCENE-034/035 guide content this runtime cannot draw."""
+    kinds = set(supported_minor_tick_kinds(dvz))
+    for guide in guides:
+        minor = guide.tick_spec.minor
+        if minor is not None and minor.kind.value not in kinds:
+            raise DatovizV04Unsupported(
+                f"{MINOR_TICKS_UNSUPPORTED}: the Datoviz runtime cannot place "
+                f"{minor.kind.value} minor ticks ({guide.id!r})"
+            )
+        if guide.tick_spec.kind is TickSpecKind.AUTO_SYMLOG_V1 and not symlog_ready(dvz):
+            raise DatovizV04Unsupported(
+                f"{_UNSUPPORTED}: the Datoviz runtime cannot generate auto-symlog-v1 ticks"
+            )
+
+
+def refuse_minor_tick_overflow(dvz: Any, axis: Any, guide_id: str) -> None:
+    """Refuse an axis whose current view needs more minor ticks than Datoviz draws.
+
+    Datoviz draws no minor tick at all on such an axis (all-or-nothing overflow), so the
+    adapter refuses the initial view instead of reporting complete minor ticks.
+    """
+    if not minor_ticks_ready(dvz):
+        return
+    state = dvz.DvzAxisMinorTickState()
+    state.struct_size = ctypes.sizeof(dvz.DvzAxisMinorTickState)
+    _require_datoviz_success(
+        dvz.dvz_axis_minor_tick_state(axis, ctypes.byref(state)),
+        "Datoviz minor tick state query failed",
+    )
+    if int(state.status) == int(dvz.DVZ_AXIS_MINOR_STATUS_OVERFLOW):
+        raise DatovizV04Unsupported(
+            f"{MINOR_TICKS_OVERFLOW}: axis guide {guide_id!r} needs {int(state.requested)} "
+            f"minor ticks in its initial view; Datoviz draws at most {int(state.capacity)}"
+        )
 
 
 # Visual types the native scale stage does not draw on a nonlinear panel (native-log

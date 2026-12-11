@@ -34,6 +34,7 @@ from .protocol import (
     TextVisual,
     Texture2D,
     TickSpecKind,
+    MinorTickKind,
     View2D,
     View2DLink,
     View3D,
@@ -253,6 +254,27 @@ class Scene:
                 raise ValueError(
                     f"{TransformDiagnosticCode.VIEW2D_UNSUPPORTED_SCALE.value}: axis guide "
                     f"{axis_guide.id!r} uses auto-log-v1 ticks on a {scale.kind.value} axis"
+                )
+            if (
+                axis_guide.tick_spec.kind is TickSpecKind.AUTO_SYMLOG_V1
+                and scale.kind is not AxisScaleKind.SYMLOG
+            ):
+                # GSP-SCENE-034: automatic symlog ticks belong to a symlog axis.
+                raise ValueError(
+                    f"{TransformDiagnosticCode.VIEW2D_UNSUPPORTED_SCALE.value}: axis guide "
+                    f"{axis_guide.id!r} uses auto-symlog-v1 ticks on a {scale.kind.value} axis"
+                )
+            minor = axis_guide.tick_spec.minor
+            if (
+                minor is not None
+                and minor.kind is MinorTickKind.AUTO_LINEAR_V1
+                and not scale.is_linear
+            ):
+                # GSP-SCENE-034: AutoMinorLocator subdivides linear major steps only.
+                raise ValueError(
+                    f"{TransformDiagnosticCode.VIEW2D_UNSUPPORTED_SCALE.value}: axis guide "
+                    f"{axis_guide.id!r} uses auto-linear-v1 minor ticks on a "
+                    f"{scale.kind.value} axis"
                 )
         for text_guide in self.panel_text_guides:
             if text_guide.panel_id not in panel_ids:

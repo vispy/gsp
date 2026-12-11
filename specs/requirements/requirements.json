@@ -1034,6 +1034,34 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-034",
+      "notes": "Approved ticks-minor-policy (minor ticks follow the source) and scale-symlog. Reference: Matplotlib 3.11 AutoMinorLocator, SymmetricalLogLocator, FixedLocator, Axis.get_minorticklocs. Datoviz realizes it with the native minor-tick contract r2 (rc4/native-minor-ticks-r2 57981c3c1: DvzAxisTickPolicy minor_locator/minor_ndivs/minor_subs, dvz_axis_set_minor_ticks, dvz_axis_minor_tick_state overflow status).",
+      "source": "docs/specification/scene.md",
+      "statement": "TickSpec.minor places unlabelled auto-linear-v1, auto-symlog-v1 or explicit minor ticks as Matplotlib 3.11 draws them, and auto-symlog-v1 places symlog major ticks with LogFormatterSciNotation labels; adapters advertise what they place and refuse an initial view that needs more minor ticks than they draw.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_minor_ticks_protocol.py",
+        "packages/gsp-datoviz/tests/test_datoviz_minor_ticks.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_minor_ticks.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-035",
+      "notes": "Source tick_params(which='minor', length/width/color) and tick mark colours; Datoviz DvzAxisStyle minor_tick_length/minor_tick_width/major_tick_color/minor_tick_color.",
+      "source": "docs/specification/scene.md",
+      "statement": "AxisGuideStyle minor_tick_length_px, minor_tick_width_px, tick_rgba and minor_tick_rgba size minor tick marks and colour tick marks; adapters advertise support or refuse.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_minor_ticks_protocol.py",
+        "packages/gsp-datoviz/tests/test_datoviz_minor_ticks.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_minor_ticks.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",
@@ -1052,7 +1080,7 @@
       "id": "GSP-VIEW-002",
       "notes": "Domain-level executable evidence; backend-specific limits are recorded in profiles/.",
       "source": "spec/transforms.md",
-      "statement": "DATA\u2192NDC and inverse query mapping use the same accepted view/transform snapshot.",
+      "statement": "DATA→NDC and inverse query mapping use the same accepted view/transform snapshot.",
       "status": "accepted",
       "tests": [
         "packages/gsp-core/tests/test_transform_protocol.py",

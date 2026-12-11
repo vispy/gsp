@@ -115,8 +115,8 @@ def _render_x_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
         ticks = _resolve_guide_ticks(axes.xaxis, view.x_scale, guide, view.x_range)
         axes.set_xticks(ticks.values)
         axes.set_xticklabels(ticks.labels)
-        # GSP-SCENE-030: only auto-log-v1 defines (unlabelled) minor ticks; other kinds
-        # replace the minor ticks Matplotlib's log and symlog scales add by default.
+        # GSP-SCENE-030/034: the resolved (unlabelled) minor ticks replace the ones
+        # Matplotlib's log and symlog scales add by default.
         axes.set_xticks(ticks.minor_values, minor=True)
         axes.xaxis.set_minor_formatter(NullFormatter())
     else:
@@ -142,8 +142,8 @@ def _render_y_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
         ticks = _resolve_guide_ticks(axes.yaxis, view.y_scale, guide, view.y_range)
         axes.set_yticks(ticks.values)
         axes.set_yticklabels(ticks.labels)
-        # GSP-SCENE-030: only auto-log-v1 defines (unlabelled) minor ticks; other kinds
-        # replace the minor ticks Matplotlib's log and symlog scales add by default.
+        # GSP-SCENE-030/034: the resolved (unlabelled) minor ticks replace the ones
+        # Matplotlib's log and symlog scales add by default.
         axes.set_yticks(ticks.minor_values, minor=True)
         axes.yaxis.set_minor_formatter(NullFormatter())
     else:
@@ -157,7 +157,7 @@ def _resolve_guide_ticks(
     axis: Any, scale: AxisScale, guide: AxisGuide, data_range: tuple[float, float]
 ) -> ResolvedTicks:
     if guide.tick_spec.kind is not TickSpecKind.AUTO_LOG_V1:
-        return resolve_ticks(guide.tick_spec, data_range)
+        return resolve_ticks(guide.tick_spec, data_range, scale=scale)
     # GSP-SCENE-030: the tick count follows the axis length over the label size.
     return resolve_ticks(guide.tick_spec, data_range, scale=scale, tick_space=axis.get_tick_space())
 
@@ -183,8 +183,20 @@ def _apply_tick_style(
         kwargs["pad"] = _px_to_points(axes, style.tick_label_padding_px)
     if style.tick_label_font_size_px is not None:
         kwargs["labelsize"] = _px_to_points(axes, style.tick_label_font_size_px)
+    if style.tick_rgba is not None:
+        kwargs["color"] = style.tick_rgba
     if kwargs:
         axes.tick_params(axis=axis, **kwargs)
+    # GSP-SCENE-035: minor tick sizes and colour.
+    minor: dict[str, Any] = {}
+    if style.minor_tick_length_px is not None:
+        minor["length"] = _px_to_points(axes, style.minor_tick_length_px)
+    if style.minor_tick_width_px is not None:
+        minor["width"] = _px_to_points(axes, style.minor_tick_width_px)
+    if style.minor_tick_rgba is not None:
+        minor["color"] = style.minor_tick_rgba
+    if minor:
+        axes.tick_params(axis=axis, which="minor", **minor)
     # GSP-SCENE-032: one direction for major and minor ticks.
     axes.tick_params(axis=axis, which="both", direction=style.tick_direction.value)
 
