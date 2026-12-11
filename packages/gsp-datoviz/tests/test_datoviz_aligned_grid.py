@@ -269,6 +269,26 @@ def test_legend_is_placed_against_the_solved_plot_rectangle():
 
 
 @native
+def test_legend_at_device_scale_two_stays_in_the_logical_plot_rectangle():
+    # Before the first frame Datoviz resolves panels at framebuffer size with unit
+    # device scale; the legend is placed after one emitted frame instead.
+    from dataclasses import replace
+
+    scene = _scene(None, legend=True)
+    scene = replace(scene, canvas_size=scene.canvas_size.with_requested_device_scale(2.0))
+    session = _render(scene)
+    try:
+        renderer = session._renderers[-1]
+        box = renderer.legend_handles["legend:a"]["box"]
+        plot_x, plot_y, plot_w, plot_h = _plot_rects(session)["panel:a"]
+        assert plot_w < 480.0  # logical px, not the 960 px framebuffer
+        assert box.x + box.width <= plot_x + plot_w
+        assert box.y >= 0.0 and box.y + box.height <= 360.0
+    finally:
+        session.close()
+
+
+@native
 def test_ndc_text_is_refused_on_an_aligned_panel():
     _require_native()
     text = TextVisual("visual:ndc", ("ndc",), np.asarray([[0.0, 0.0]]), CoordinateSpace.NDC)

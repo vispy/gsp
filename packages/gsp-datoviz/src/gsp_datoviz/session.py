@@ -89,9 +89,9 @@ from ._text_batches import flush_native_text_batches
 from ._aligned_grid import (
     aligned_layout_adaptations,
     aligned_plot_aspect,
-    has_aligned_grids,
+    legends_need_layout_frame,
+    render_layout_frame,
     require_aligned_grid_api,
-    solve_aligned_grids,
 )
 from ._axis_scales import auto_log_spec, auto_log_ticks_ready, refuse_unscaled_visuals
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
@@ -861,14 +861,14 @@ class DatovizSession:
                         # Before legends, which are placed against the final plot rectangle.
                         renderer.fixed_aspect_views[view.id] = apply_fixed_aspect(renderer, view)
                     renderer._store_active_panel_state()
-                if not has_aligned_grids(renderer):
+                if not legends_need_layout_frame(renderer):
                     self._add_panel_legends(renderer, scene, panel.id)
-            if has_aligned_grids(renderer):
-                # Aligned plot rectangles exist only after the grid solve: one native
-                # frame resolves them, then legends are placed against them.
+            if legends_need_layout_frame(renderer):
+                # Aligned plot rectangles and device-scaled ones exist only after one
+                # emitted frame, then legends are placed against them.
                 if scene.legend_guides:
                     flush_native_text_batches(renderer)
-                    solve_aligned_grids(renderer)
+                    render_layout_frame(renderer)
                 for panel in scene.panels:
                     renderer.activate_panel(panel.id)
                     self._add_panel_legends(renderer, scene, panel.id)

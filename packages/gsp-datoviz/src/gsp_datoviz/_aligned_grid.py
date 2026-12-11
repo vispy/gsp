@@ -20,7 +20,7 @@ Lowering:
   neighbours' edges (``DVZ_PANEL_LAYOUT_ASPECT_SHRUNK``, reported).
 
 Builders that place content against the plot rectangle (legends) run after
-:func:`solve_aligned_grids`, which emits one native frame so the grid is resolved.
+:func:`render_layout_frame`, which emits one native frame so the grid is resolved.
 Native spines sit just outside the plot (D26a); nothing compensates for them here.
 """
 
@@ -230,21 +230,32 @@ def aligned_plot_aspect(renderer: Any, view: View2D) -> bool:
     return True
 
 
-def solve_aligned_grids(renderer: Any) -> None:
-    """Render one offscreen frame so aligned grids resolve before plot-relative placement.
+def legends_need_layout_frame(renderer: Any) -> bool:
+    """Whether plot rectangles are final only after one emitted frame.
 
-    Datoviz solves aligned grids only while emitting a frame, and frame emission is
-    incremental per view, so the frame goes through the renderer's own offscreen view
-    (the one PNG capture uses; a later live view suspends it as usual).
+    Aligned grids are solved during frame emission. A device scale other than 1 is
+    applied by the first emitted frame too: before it, Datoviz resolves the panel at
+    framebuffer size with unit device scale, so a legend placed then would land
+    outside the logical plot rectangle.
     """
-    if not has_aligned_grids(renderer):
-        return
+    canvas = getattr(renderer, "resolved_canvas", None)
+    scaled = canvas is not None and (canvas.device_scale_x != 1.0 or canvas.device_scale_y != 1.0)
+    return has_aligned_grids(renderer) or scaled
+
+
+def render_layout_frame(renderer: Any) -> None:
+    """Render one offscreen frame so plot rectangles resolve before plot-relative placement.
+
+    Frame emission is incremental per view, so the frame goes through the renderer's
+    own offscreen view (the one PNG capture uses; a later live view suspends it as usual).
+    """
     from .capabilities import datoviz_v04_capture_ready
 
     if not datoviz_v04_capture_ready(renderer.dvz):
         raise DatovizV04Unsupported(
-            f"{LAYOUT_ALIGNED_GRID_UNSUPPORTED}: placing legends in an aligned grid needs "
-            "one rendered frame, and offscreen rendering is unavailable"
+            f"{LAYOUT_ALIGNED_GRID_UNSUPPORTED}: placing legends in an aligned grid or at a "
+            "device scale other than 1 needs one rendered frame, and offscreen rendering "
+            "is unavailable"
         )
     renderer._ensure_offscreen_view()
     renderer._render_offscreen_frame()
