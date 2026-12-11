@@ -109,7 +109,7 @@ def test_native_consumed_axes_frame_capture_and_landmark(size, scale, origin, tm
             ),
         ),
     )
-    top, bottom, left, right = 43, 40, 36, 24
+    top, bottom, left, right = 43, 48, 44, 24  # outward ticks (GSP-SCENE-032) take room
     outer_x, outer_y = width * 0.1, height * 0.1
     outer_width, outer_height = width * 0.8, height * 0.8
     y = outer_y + (top if origin is PixelOrigin.TOP_LEFT else bottom)

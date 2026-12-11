@@ -28,6 +28,7 @@ from gsp.protocol import (
     PanelPlacement,
     PathVisual,
     TextVisual,
+    TickDirection,
     View2D,
     VisualAttachment,
 )
@@ -41,6 +42,7 @@ from gsp_datoviz._aligned_grid import (
     require_aligned_grid_api,
 )
 from gsp_datoviz._state import DatovizV04Unsupported
+from gsp_datoviz.guides import tick_direction_ready
 from gsp_datoviz.capabilities import gsp_capability_snapshot_from_datoviz
 
 native = pytest.mark.skipif(
@@ -110,6 +112,7 @@ def _scene(
     legend: bool = False,
     extra_visuals=(),
     y_style: AxisGuideStyle | None = None,
+    x_style: AxisGuideStyle | None = None,
 ) -> Scene:
     views, guides, visuals, attachments = [], [], [], []
     for index, (name, y_range) in enumerate(zip(("a", "b"), y_ranges)):
@@ -122,6 +125,7 @@ def _scene(
                 AxisDimension.X,
                 AxisSide.BOTTOM,
                 tick_labels_visible=labels[index],
+                style=x_style or AxisGuideStyle(),
             ),
             AxisGuide(
                 f"guide:{name}:y",
@@ -233,14 +237,36 @@ def test_plots_share_column_edges_with_unequal_tick_label_widths():
 @native
 def test_zero_gap_hidden_inner_labels_leave_one_spine_width():
     _require_native()
-    # No end tick labels on the shared edge: only the upper x spine separates the plots.
-    session = _render(_scene(_grid(), labels=(False, True), y_labels=(False, False)))
+    # No end tick labels and inward ticks on the shared edge: only the upper x spine
+    # separates the plots.
+    inward = AxisGuideStyle(tick_direction=TickDirection.IN)
+    session = _render(
+        _scene(_grid(), labels=(False, True), y_labels=(False, False), x_style=inward)
+    )
     try:
         rects = _plot_rects(session)
         a, b = rects["panel:a"], rects["panel:b"]
         gap = b[1] - (a[1] + a[3])
         # The upper panel's x spine sits on the shared edge: plots are one spine apart.
         assert 0.5 <= gap <= 3.0
+    finally:
+        session.close()
+
+
+@native
+def test_zero_gap_outward_ticks_take_their_length():
+    import datoviz
+
+    _require_native()
+    if not tick_direction_ready(datoviz):
+        pytest.skip("Datoviz wheel draws every tick inward")
+    # Matplotlib lets ganged outward ticks overlap the next plot; native aligned bands
+    # reserve the outward tick extent (a held-preview limitation of GSP-VIEW-011).
+    session = _render(_scene(_grid(), labels=(False, True), y_labels=(False, False)))
+    try:
+        rects = _plot_rects(session)
+        a, b = rects["panel:a"], rects["panel:b"]
+        assert 3.0 < b[1] - (a[1] + a[3]) <= 10.0
     finally:
         session.close()
 

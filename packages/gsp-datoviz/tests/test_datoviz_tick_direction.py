@@ -71,3 +71,63 @@ def test_capability_follows_the_runtime():
 
     caps = gsp_capability_snapshot_from_datoviz(None, dvz=datoviz)
     assert caps.axis_providers[0].supports_tick_direction == tick_direction_ready(datoviz)
+
+
+@pytest.mark.skipif(
+    __import__("os").environ.get("GSP_NATIVE_AXIS_QUALIFICATION") != "1",
+    reason="native Datoviz capture runs in the GPU qualification lane",
+)
+def test_native_outward_ticks_take_reserve_room_and_inward_ones_do_not():
+    import datoviz
+    import numpy as np
+    from gsp.backends import SessionRequest
+    from gsp.protocol import (
+        AxisDimension,
+        AxisGuide,
+        AxisSide,
+        CanvasSize,
+        ExplicitPanelLayoutV1,
+        NormalizedRenderTargetRect,
+        Panel,
+        PanelPlacement,
+        View2D,
+    )
+    from gsp.scene import Scene
+    from gsp_datoviz.session import DatovizSession
+
+    if not tick_direction_ready(datoviz):
+        pytest.skip("Datoviz wheel draws every tick inward")
+
+    def plot_left(direction):
+        view = View2D("view:a", "panel:a", x_range=(0.0, 1.0), y_range=(0.0, 1.0))
+        style = AxisGuideStyle(tick_direction=direction)
+        scene = Scene(
+            "scene:ticks",
+            (Panel("panel:a"),),
+            ExplicitPanelLayoutV1(
+                (PanelPlacement("panel:a", NormalizedRenderTargetRect(0, 0, 1, 1)),)
+            ),
+            views2d=(view,),
+            axis_guides=(
+                AxisGuide("g:x", view.id, AxisDimension.X, AxisSide.BOTTOM, style=style),
+                AxisGuide("g:y", view.id, AxisDimension.Y, AxisSide.LEFT, style=style),
+            ),
+            canvas_size=CanvasSize.pixel_exact(400, 300),
+        )
+        session = DatovizSession(request=SessionRequest())
+        try:
+            session.render(scene).capture_png_bytes()
+            renderer = session._renderers[-1]
+            info = datoviz.DvzPanelFrameInfo()
+            frame = datoviz.dvz_panel_resolve_frame(renderer.panel)
+            assert datoviz.dvz_panel_frame_info(frame, ctypes.byref(info))
+            datoviz.dvz_panel_frame_unref(frame)
+            return float(info.plot_rect_px.x)
+        finally:
+            session.close()
+
+    out, inward, inout = (
+        plot_left(d) for d in (TickDirection.OUT, TickDirection.IN, TickDirection.INOUT)
+    )
+    assert out > inout > inward
+    assert np.isfinite(out)
