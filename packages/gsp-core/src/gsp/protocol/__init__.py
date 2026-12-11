@@ -95,6 +95,15 @@ from .extensions import (
     tiled_image_extension_manifest,
     validate_extension_manifest,
 )
+from .scales import (
+    LINEAR_SCALE,
+    LOG_CLIP_SENTINEL,
+    VIEW2D_SCALE_LOG_CAPABILITY,
+    VIEW2D_SCALE_SYMLOG_CAPABILITY,
+    AxisScale,
+    AxisScaleKind,
+    LogNonpositive,
+)
 from .dashes import (
     PATH_VISUAL_DASH_CAPABILITY,
     STROKE_DASH_MAX_ENTRIES,
@@ -207,6 +216,7 @@ from .panels import (
     fixed_aspect_view_limits,
     linked_view2d_updates,
     resolved_attachment_clip_rect,
+    view2d_scale_capabilities,
 )
 from .view3d import (
     CAMERA3D_EPSILON,
@@ -662,6 +672,14 @@ __all__ = [
     "StrokeDash",
     "STROKE_DASH_MAX_ENTRIES",
     "PATH_VISUAL_DASH_CAPABILITY",
+    "LINEAR_SCALE",
+    "LOG_CLIP_SENTINEL",
+    "VIEW2D_SCALE_LOG_CAPABILITY",
+    "VIEW2D_SCALE_SYMLOG_CAPABILITY",
+    "AxisScale",
+    "AxisScaleKind",
+    "LogNonpositive",
+    "view2d_scale_capabilities",
     "StrokeJoin",
     "TiledImageQueryPayload",
     "TiledImageSource",

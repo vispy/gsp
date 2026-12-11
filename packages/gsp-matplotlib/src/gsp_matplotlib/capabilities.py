@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from gsp.protocol import (
+    VIEW2D_SCALE_LOG_CAPABILITY,
+    VIEW2D_SCALE_SYMLOG_CAPABILITY,
     AxisProviderCapability,
     CapabilitySnapshot,
     FontLayoutCapability,
@@ -246,6 +248,7 @@ def capability_snapshot() -> CapabilitySnapshot:
             view2d_links="native",
             axes_text=True,
             view2d_box_aspect="native",
+            view2d_scales=(VIEW2D_SCALE_LOG_CAPABILITY, VIEW2D_SCALE_SYMLOG_CAPABILITY),
         ),
         guide_layout_capability=GuideLayoutCapability(
             panel_text_title_alignment=True,

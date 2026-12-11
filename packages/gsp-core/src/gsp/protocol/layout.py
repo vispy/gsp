@@ -8,6 +8,7 @@ import math
 from typing import Final, Literal, TypeAlias
 
 from .ids import validate_id
+from .scales import LINEAR_SCALE, AxisScale
 
 
 class ConformanceTier(str, Enum):
@@ -299,9 +300,15 @@ class ResolvedPanelLayout:
     grid_clip_rect_px: LogicalPixelRect | None = None
     z_layers: tuple[LayoutLayer, ...] = ()
     diagnostics: tuple[LayoutDiagnostic, ...] = ()
+    # GSP-SCENE-029: data_to_screen_transform is the affine part, applied to
+    # x_scale/y_scale-transformed DATA coordinates.
+    x_scale: AxisScale = LINEAR_SCALE
+    y_scale: AxisScale = LINEAR_SCALE
 
     def __post_init__(self) -> None:
         validate_id(self.panel_id)
+        if not isinstance(self.x_scale, AxisScale) or not isinstance(self.y_scale, AxisScale):
+            raise TypeError("x_scale and y_scale must be AxisScale values")
         if self.view_id is not None:
             validate_id(self.view_id)
         if self.panel_rect_px.width <= 0.0 or self.panel_rect_px.height <= 0.0:

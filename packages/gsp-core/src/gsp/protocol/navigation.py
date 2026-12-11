@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from enum import Enum
 import math
 import sys
@@ -538,13 +538,13 @@ def pan_view2d(
     )
     _validate_finite("dx_px", dx_px)
     _validate_finite("dy_px", dy_px)
-    x0, x1 = view.x_range
-    y0, y1 = view.y_range
+    # GSP-SCENE-029: pan in scaled space, so a log axis pans multiplicatively.
+    x0, x1 = view.scaled_x_range
+    y0, y1 = view.scaled_y_range
     data_dx = -dx_px / panel_rect.width * (x1 - x0)
     y_sign = 1.0 if pixel_origin is PixelOrigin.TOP_LEFT else -1.0
     data_dy = y_sign * dy_px / panel_rect.height * (y1 - y0)
-    return replace(
-        view,
+    return view.with_scaled_ranges(
         x_range=(x0 + data_dx, x1 + data_dx),
         y_range=(y0 + data_dy, y1 + data_dy),
     )
@@ -586,14 +586,14 @@ def zoom_view2d_about(
     tx = (anchor_px[0] - panel_rect.x) / panel_rect.width
     logical_y_fraction = (anchor_px[1] - panel_rect.y) / panel_rect.height
     ty = 1.0 - logical_y_fraction if pixel_origin is PixelOrigin.TOP_LEFT else logical_y_fraction
-    x0, x1 = view.x_range
-    y0, y1 = view.y_range
+    # GSP-SCENE-029: zoom in scaled space, so a log axis zooms multiplicatively.
+    x0, x1 = view.scaled_x_range
+    y0, y1 = view.scaled_y_range
     anchor_data_x = x0 + tx * (x1 - x0)
     anchor_data_y = y0 + ty * (y1 - y0)
     new_span_x = (x1 - x0) / factor_x
     new_span_y = (y1 - y0) / factor_y
-    return replace(
-        view,
+    return view.with_scaled_ranges(
         x_range=(anchor_data_x - tx * new_span_x, anchor_data_x + (1.0 - tx) * new_span_x),
         y_range=(anchor_data_y - ty * new_span_y, anchor_data_y + (1.0 - ty) * new_span_y),
     )

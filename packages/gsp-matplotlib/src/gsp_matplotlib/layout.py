@@ -98,6 +98,8 @@ def resolve_matplotlib_layout_snapshot(
                 data_to_screen_transform=_data_to_top_left_transform(
                     axes, metrics, native_plot_rect, plot_rect
                 ),
+                # GSP-SCENE-029: transData's affine part follows Matplotlib's scales.
+                **({"x_scale": view.x_scale, "y_scale": view.y_scale} if view is not None else {}),
                 guide_boxes=guide_boxes,
                 tick_label_boxes=tick_label_boxes,
                 axis_label_boxes=axis_label_boxes,

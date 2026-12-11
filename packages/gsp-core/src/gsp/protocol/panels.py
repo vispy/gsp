@@ -9,6 +9,7 @@ from enum import Enum
 from .guides import AxisDimension
 from .ids import validate_id
 from .layout import LogicalPixelRect, ResolvedLayoutSnapshot
+from .scales import LINEAR_SCALE, AxisScale
 from .transforms import TransformDiagnosticCode, ViewKind, validate_view2d_limits
 
 
@@ -65,6 +66,10 @@ class View2D:
     # GSP-SCENE-024: fixed plot-box height/width ratio, independent of the data
     # limits (Matplotlib set_box_aspect); placed by aspect_anchor.
     box_aspect: float | None = None
+    # GSP-SCENE-029: per-axis scale applied to DATA before the affine view mapping.
+    # Ranges stay in DATA units.
+    x_scale: AxisScale = LINEAR_SCALE
+    y_scale: AxisScale = LINEAR_SCALE
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -119,6 +124,16 @@ class View2D:
             )
         validate_view2d_limits("x_range", self.x_range)
         validate_view2d_limits("y_range", self.y_range)
+        for name in ("x_scale", "y_scale"):
+            scale = getattr(self, name)
+            if not isinstance(scale, AxisScale):
+                raise TypeError(f"{name} must be an AxisScale")
+            limits = self.x_range if name == "x_scale" else self.y_range
+            if not all(scale.accepts_limit(value) for value in limits):
+                raise ValueError(
+                    f"{TransformDiagnosticCode.VIEW2D_SCALE_DOMAIN.value}: a {scale.kind.value} "
+                    f"{name} needs positive range endpoints"
+                )
 
     @property
     def fixed_aspect(self) -> bool:
@@ -131,6 +146,27 @@ class View2D:
         return self.fixed_aspect or self.box_aspect is not None
 
     @property
+    def scaled_x_range(self) -> tuple[float, float]:
+        """GSP-SCENE-029: x range in scaled space, where the view mapping is affine."""
+        return _scaled(self.x_scale, self.x_range)
+
+    @property
+    def scaled_y_range(self) -> tuple[float, float]:
+        """GSP-SCENE-029: y range in scaled space, where the view mapping is affine."""
+        return _scaled(self.y_scale, self.y_range)
+
+    def with_scaled_ranges(
+        self, x_range: tuple[float, float] | None = None, y_range: tuple[float, float] | None = None
+    ) -> View2D:
+        """Return this view with ranges given in scaled space (converted back to DATA)."""
+        changes = {}
+        if x_range is not None:
+            changes["x_range"] = _unscaled(self.x_scale, x_range)
+        if y_range is not None:
+            changes["y_range"] = _unscaled(self.y_scale, y_range)
+        return replace(self, **changes)
+
+    @property
     def xlim(self) -> tuple[float, float]:
         """S027 alias for the x data limits."""
         return self.x_range
@@ -139,6 +175,18 @@ class View2D:
     def ylim(self) -> tuple[float, float]:
         """S027 alias for the y data limits."""
         return self.y_range
+
+
+def _scaled(scale: AxisScale, limits: tuple[float, float]) -> tuple[float, float]:
+    if scale.is_linear:
+        return limits
+    return (scale.forward(limits[0]), scale.forward(limits[1]))
+
+
+def _unscaled(scale: AxisScale, limits: tuple[float, float]) -> tuple[float, float]:
+    if scale.is_linear:
+        return (float(limits[0]), float(limits[1]))
+    return (scale.inverse(limits[0]), scale.inverse(limits[1]))
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,12 +236,27 @@ def linked_view2d_updates(
     return tuple(updated.values())
 
 
+def view2d_scale_capabilities(views: tuple[View2D, ...] | list[View2D]) -> tuple[str, ...]:
+    """GSP-SCENE-029 capability ids an adapter must advertise to realize these views.
+
+    Adapters compare them with ``LayoutCapability.view2d_scales`` and refuse a scene
+    naming the missing id (``GSP_VIEW2D_UNSUPPORTED_SCALE``); they never draw linear.
+    """
+    needed = {
+        scale.capability
+        for view in views
+        for scale in (view.x_scale, view.y_scale)
+        if scale.capability is not None
+    }
+    return tuple(sorted(needed))
+
+
 def fixed_aspect_box_ratio(view: View2D) -> float:
     """Height/width ratio of a plot rectangle that honours the view's data aspect."""
     if not view.fixed_aspect:
         raise ValueError("fixed_aspect_box_ratio requires aspect_policy=EQUAL")
-    x0, x1 = view.x_range
-    y0, y1 = view.y_range
+    x0, x1 = view.scaled_x_range
+    y0, y1 = view.scaled_y_range
     return view.data_aspect * abs(y1 - y0) / abs(x1 - x0)
 
 
@@ -253,20 +316,21 @@ def fixed_aspect_view_limits(view: View2D, plot: LogicalPixelRect) -> View2D:
         return view
     if plot.width <= 0.0 or plot.height <= 0.0:
         raise ValueError("fixed aspect requires a non-empty plot rectangle")
-    (x0, x1), (y0, y1) = view.x_range, view.y_range
-    # Data units per pixel along each axis; the aspect needs y_scale = x_scale / data_aspect.
-    x_scale = abs(x1 - x0) / plot.width
-    y_scale = abs(y1 - y0) / plot.height
-    target_y = x_scale / view.data_aspect
-    if math.isclose(target_y, y_scale, rel_tol=1e-12):
+    # In scaled space (GSP-SCENE-029), like Matplotlib's apply_aspect on log axes.
+    (x0, x1), (y0, y1) = view.scaled_x_range, view.scaled_y_range
+    # Scaled units per pixel along each axis; the aspect needs y = x / data_aspect.
+    x_per_px = abs(x1 - x0) / plot.width
+    y_per_px = abs(y1 - y0) / plot.height
+    target_y = x_per_px / view.data_aspect
+    if math.isclose(target_y, y_per_px, rel_tol=1e-12):
         return view
-    if target_y > y_scale:
+    if target_y > y_per_px:
         half = 0.5 * target_y * plot.height * math.copysign(1.0, y1 - y0)
         centre = 0.5 * (y0 + y1)
-        return replace(view, y_range=(centre - half, centre + half))
-    half = 0.5 * y_scale * view.data_aspect * plot.width * math.copysign(1.0, x1 - x0)
+        return view.with_scaled_ranges(y_range=(centre - half, centre + half))
+    half = 0.5 * y_per_px * view.data_aspect * plot.width * math.copysign(1.0, x1 - x0)
     centre = 0.5 * (x0 + x1)
-    return replace(view, x_range=(centre - half, centre + half))
+    return view.with_scaled_ranges(x_range=(centre - half, centre + half))
 
 
 @dataclass(frozen=True, slots=True)

@@ -288,8 +288,14 @@ class LayoutCapability:
     # GSP-SCENE-024 View2D.box_aspect: native (live on resize), adapted (resolved at
     # render) or unsupported.
     view2d_box_aspect: GuideRealizationStatus = "unsupported"
+    # GSP-SCENE-029 View2D axis scales realized, as capability ids
+    # (view2d.scale.log.v1, view2d.scale.symlog.v1); linear needs none.
+    view2d_scales: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "view2d_scales", tuple(self.view2d_scales))
+        if any(not isinstance(item, str) or not item for item in self.view2d_scales):
+            raise ValueError("view2d_scales must contain non-empty capability ids")
         if self.view2d_fixed_aspect not in ("native", "resolved", "adapted", "unsupported"):
             raise ValueError(
                 "view2d_fixed_aspect must be native, resolved, adapted, or unsupported"

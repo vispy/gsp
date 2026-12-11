@@ -96,6 +96,7 @@ from gsp_matplotlib.color_mapping import (
     resolve_color_scale,
 )
 from gsp_matplotlib.transforms import (
+    apply_view2d_scales,
     plot_ndc_to_axes_fraction,
     transformed_positions,
 )
@@ -475,6 +476,8 @@ def _render_protocol_scene_with_layout(
                 artist.set_clip_on(True)
 
     if view is not None:
+        # GSP-SCENE-029: Matplotlib's own scales, set before the DATA limits.
+        apply_view2d_scales(axes, view)
         axes.set_xlim(view.x_range)
         axes.set_ylim(view.y_range)
         axes.set_aspect("auto")

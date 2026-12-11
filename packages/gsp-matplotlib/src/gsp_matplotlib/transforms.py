@@ -3,11 +3,18 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
-from gsp.protocol import AffineTransform2DResource, CoordinateSpace, View2D
+from gsp.protocol import (
+    AffineTransform2DResource,
+    AxisScale,
+    AxisScaleKind,
+    CoordinateSpace,
+    View2D,
+)
 from gsp.protocol.transforms import VisualTransformBinding
 
 
@@ -103,3 +110,18 @@ def _binding_matrix(
     if resources is None or binding.ref.id not in resources:
         raise ValueError(f"missing transform resource: {binding.ref.id}")
     return np.asarray(resources[binding.ref.id].matrix, dtype=np.float64)
+
+
+def apply_view2d_scales(axes: Any, view: View2D) -> None:
+    """Realize GSP-SCENE-029 View2D axis scales with Matplotlib's own scales."""
+    for setter, scale in ((axes.set_xscale, view.x_scale), (axes.set_yscale, view.y_scale)):
+        name, options = _mpl_scale(scale)
+        setter(name, **options)
+
+
+def _mpl_scale(scale: AxisScale) -> tuple[str, dict[str, Any]]:
+    if scale.kind is AxisScaleKind.LINEAR:
+        return "linear", {}
+    if scale.kind is AxisScaleKind.LOG:
+        return "log", {"base": scale.base, "nonpositive": scale.nonpositive.value}
+    return "symlog", {"base": scale.base, "linthresh": scale.linthresh, "linscale": scale.linscale}

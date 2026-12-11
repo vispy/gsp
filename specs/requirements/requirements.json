@@ -967,6 +967,19 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-029",
+      "notes": "Maintainer-approved log support (contract C-SCALE, plan WP-SCALE-LOG). Matplotlib realizes log and symlog with its own scales. The Datoviz adapter must refuse nonlinear scales until Datoviz owns per-attachment derived coordinates; its lowering and test follow the engine work.",
+      "source": "docs/specification/scene.md",
+      "statement": "View2D x_scale/y_scale apply a per-axis log or symlog scale to DATA before the affine view mapping; navigation and aspect work in scaled space; adapters realize them or fail explicitly.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_view2d_scale_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_view2d_scale.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",

@@ -68,13 +68,16 @@ def _view_transforms(
             panels.append(panel)
             continue
         rect = panel.plot_rect_px
-        x0, x1 = view.x_range
-        y0, y1 = view.y_range
+        # GSP-SCENE-029: the affine part, applied after the per-axis scale.
+        x0, x1 = view.scaled_x_range
+        y0, y1 = view.scaled_y_range
         sx, sy = rect.width / (x1 - x0), -rect.height / (y1 - y0)
         panels.append(
             replace(
                 panel,
                 view_id=view.id,
+                x_scale=view.x_scale,
+                y_scale=view.y_scale,
                 data_to_screen_transform=(
                     sx,
                     0.0,

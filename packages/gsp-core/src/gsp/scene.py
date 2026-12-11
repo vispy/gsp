@@ -26,9 +26,11 @@ from .protocol import (
     PointVisual,
     PrimitiveVisual,
     SegmentVisual,
+    TransformDiagnosticCode,
     SphereVisual,
     TextVisual,
     Texture2D,
+    TickSpecKind,
     View2D,
     View2DLink,
     View3D,
@@ -216,6 +218,17 @@ class Scene:
                 ) from exc
             if not isinstance(view, View2D):
                 raise ValueError("AxisGuide requires a View2D")
+            scale = view.x_scale if axis_guide.dimension.value == "x" else view.y_scale
+            if (
+                not scale.is_linear
+                and axis_guide.tick_spec.kind is TickSpecKind.AUTO_LINEAR_NICE_V0
+            ):
+                # GSP-SCENE-029 v1: automatic ticks for nonlinear scales come with the
+                # scale-aware tick contract (C-TICKS); producers send explicit ticks.
+                raise ValueError(
+                    f"{TransformDiagnosticCode.VIEW2D_UNSUPPORTED_SCALE.value}: axis guide "
+                    f"{axis_guide.id!r} uses linear automatic ticks on a {scale.kind.value} axis"
+                )
         for text_guide in self.panel_text_guides:
             if text_guide.panel_id not in panel_ids:
                 raise ValueError(
@@ -280,10 +293,16 @@ class Scene:
                         f"View2D {view_id!r} is in more than one {link.dimension.value} view link"
                     )
                 seen.add(key)
-                value = getattr(view, link.range_field)
+                scale_field = "x_scale" if link.dimension.value == "x" else "y_scale"
+                value = (getattr(view, link.range_field), getattr(view, scale_field))
                 if first is None:
                     first = value
-                elif value != first:
+                elif value[1] != first[1]:
+                    raise ValueError(
+                        f"{TransformDiagnosticCode.VIEW2D_LINK_SCALE_MISMATCH.value}: view link "
+                        f"{link.id!r}: linked views must share one {scale_field}"
+                    )
+                elif value[0] != first[0]:
                     raise ValueError(
                         f"view link {link.id!r}: linked views must start with equal "
                         f"{link.range_field}"
