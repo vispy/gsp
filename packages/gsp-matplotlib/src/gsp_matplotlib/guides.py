@@ -170,6 +170,8 @@ def _axis_label_kwargs(axes: matplotlib.axes.Axes, style: AxisGuideStyle) -> dic
         kwargs["fontsize"] = _px_to_points(axes, style.axis_label_font_size_px)
     if style.axis_label_padding_px is not None:
         kwargs["labelpad"] = _px_to_points(axes, style.axis_label_padding_px)
+    if style.axis_label_rgba is not None:  # GSP-SCENE-036
+        kwargs["color"] = style.axis_label_rgba
     return kwargs
 
 
@@ -187,6 +189,8 @@ def _apply_tick_style(
         kwargs["labelsize"] = _px_to_points(axes, style.tick_label_font_size_px)
     if style.tick_rgba is not None:
         kwargs["color"] = style.tick_rgba
+    if style.tick_label_rgba is not None:  # GSP-SCENE-036
+        kwargs["labelcolor"] = style.tick_label_rgba
     if kwargs:
         axes.tick_params(axis=axis, **kwargs)
     # GSP-SCENE-035: minor tick sizes and colour.
@@ -222,6 +226,24 @@ def _render_grid(axes: matplotlib.axes.Axes, axis: Literal["x", "y"], guide: Axi
             # Ticks made later copy the first tick's resolved (unscaled) dash pattern.
             getattr(axes, f"{axis}axis").get_major_ticks()
         axes.grid(guide.grid_visible, axis=axis, **kwargs)
+    # GSP-SCENE-036: grid lines at the minor ticks.
+    minor = _minor_grid_kwargs(axes, guide.style) if guide.minor_grid_visible else {}
+    with unscaled_dashes():
+        if "linestyle" in minor:
+            getattr(axes, f"{axis}axis").get_minor_ticks()
+        axes.grid(guide.minor_grid_visible, which="minor", axis=axis, **minor)
+
+
+def _minor_grid_kwargs(axes: matplotlib.axes.Axes, style: AxisGuideStyle) -> dict[str, Any]:
+    kwargs: dict[str, Any] = {}
+    if style.minor_grid_rgba is not None:
+        kwargs["color"] = style.minor_grid_rgba
+    if style.minor_grid_width_px is not None:
+        kwargs["linewidth"] = _px_to_points(axes, style.minor_grid_width_px)
+    if style.minor_grid_dash is not None:
+        kwargs["linestyle"] = matplotlib_dashes(axes, style.minor_grid_dash)
+        kwargs["dash_capstyle"] = "butt"
+    return kwargs
 
 
 def _style_spine(axes: matplotlib.axes.Axes, side: str, style: AxisGuideStyle) -> None:

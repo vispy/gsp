@@ -1680,6 +1680,8 @@ class DatovizV04ProtocolRenderer:
         y_style: AxisGuideStyle | None = None,
         x_auto_log: TickSpec | None = None,
         y_auto_log: TickSpec | None = None,
+        x_minor_grid: bool = False,
+        y_minor_grid: bool = False,
     ) -> None:
         """Configure Datoviz v0.4-dev native panel domains and panel-owned axes.
 
@@ -1724,6 +1726,7 @@ class DatovizV04ProtocolRenderer:
             theme_scale=self._native_theme_scale(),
             px_scale=self._canvas_px_scale(),
             show_minor_ticks=shows_minor_ticks(x_auto_log),
+            show_minor_grid=x_minor_grid,
         )
         _configure_axis_review_style(
             self.dvz,
@@ -1735,6 +1738,7 @@ class DatovizV04ProtocolRenderer:
             theme_scale=self._native_theme_scale(),
             px_scale=self._canvas_px_scale(),
             show_minor_ticks=shows_minor_ticks(y_auto_log),
+            show_minor_grid=y_minor_grid,
         )
         _configure_axis_review_plot_margins(self.dvz, x_axis)
         _configure_axis_review_plot_margins(self.dvz, y_axis)

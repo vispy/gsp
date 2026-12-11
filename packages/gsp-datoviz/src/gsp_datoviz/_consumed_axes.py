@@ -9,7 +9,12 @@ from gsp.protocol import AxisDimension, GuideQueryPolicy, PixelOrigin, TickSpecK
 
 from ._state import DatovizV04Unsupported
 from ._axis_scales import shows_minor_ticks
-from .guides import _assign_axis_dashes, apply_guide_tick_colors, apply_tick_direction
+from .guides import (
+    _assign_axis_dashes,
+    apply_guide_tick_colors,
+    apply_minor_grid,
+    apply_tick_direction,
+)
 from .native_api import _ctypes_pointer_arg, _require_datoviz_success
 
 
@@ -133,6 +138,7 @@ def configure_consumed_axes(renderer: Any, guides: tuple[Any, ...]) -> None:
         apply_guide_tick_colors(style, guide.style)
         _assign_axis_dashes(dvz, style, guide.style)
         apply_tick_direction(dvz, style, guide.style)
+        apply_minor_grid(dvz, style, guide.style, guide.minor_grid_visible, 1.0)
         _require_datoviz_success(dvz.dvz_axis_set_style(axis, style), "consumed axis style failed")
         _require_datoviz_success(
             dvz.dvz_axis_set_plot_margins(axis, 0, 0, 0, 0), "consumed axis margins failed"

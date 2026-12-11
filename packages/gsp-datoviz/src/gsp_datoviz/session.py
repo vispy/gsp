@@ -980,6 +980,8 @@ class DatovizSession:
             y_auto_log=auto_log_spec(y_guide.tick_spec),
             x_style=x_guide.style,
             y_style=y_guide.style,
+            x_minor_grid=x_guide.minor_grid_visible,
+            y_minor_grid=y_guide.minor_grid_visible,
         )
         if renderer.consumed_layout_snapshot is not None:
             configure_consumed_axes(renderer, guides)

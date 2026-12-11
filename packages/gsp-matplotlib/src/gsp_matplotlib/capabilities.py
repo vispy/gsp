@@ -88,6 +88,8 @@ def matplotlib_axis_provider_capability() -> AxisProviderCapability:
         supports_minor_tick_style=True,
         supports_tick_colors=True,
         supports_grid_spine_style=True,
+        supports_label_colors=True,
+        supports_minor_grid=True,
     )
 
 

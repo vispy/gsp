@@ -175,6 +175,7 @@ def _configure_axis_review_style(
     theme_scale: float = NATIVE_THEME_LEGACY_DPI / 72.0,
     show_minor_ticks: bool = False,
     px_scale: float = 1.0,
+    show_minor_grid: bool = False,
 ) -> None:
     """Apply the native review axis theme; ``theme_scale`` is Datoviz px per point.
 
@@ -214,6 +215,7 @@ def _configure_axis_review_style(
         # theme's own minor ticks would add marks the source never asked for.
         style.show_minor_ticks = bool(show_minor_ticks and show_tick_marks)
     apply_tick_direction(dvz, style, guide_style)
+    apply_minor_grid(dvz, style, guide_style, show_minor_grid, px_scale)
     if tick_label_visibility_ready(dvz):
         style.show_tick_labels = show_tick_labels
     elif not show_tick_labels:
@@ -272,6 +274,9 @@ def apply_guide_tick_colors(style: Any, guide_style: AxisGuideStyle | None) -> N
         ("minor_tick_rgba", "minor_tick_color"),
         ("grid_rgba", "grid_color"),
         ("spine_rgba", "spine_color"),
+        ("tick_label_rgba", "tick_label_color"),
+        ("axis_label_rgba", "axis_label_color"),
+        ("minor_grid_rgba", "minor_grid_color"),
     ):
         rgba = getattr(guide_style, gsp_name)
         if rgba is None:
@@ -279,12 +284,71 @@ def apply_guide_tick_colors(style: Any, guide_style: AxisGuideStyle | None) -> N
         if not hasattr(style, native_name):
             raise DatovizV04Unsupported(f"Datoviz axis style cannot realize {gsp_name}")
         rgba8 = tuple(round(255 * c) for c in rgba)
-        if native_name == "grid_color":
+        if native_name in ("grid_color", "minor_grid_color"):
             # Datoviz draws no grid line at all with an opaque grid colour (alpha 255;
             # native defect R-GRID-OPAQUE). Alpha 254 blends within one 8-bit level of
             # the opaque colour, so the grid shows as the source draws it.
             rgba8 = (*rgba8[:3], min(rgba8[3], GRID_ALPHA_MAX))
         _assign_style_color(style, native_name, rgba8)
+        flag = LABEL_COLOR_FLAGS.get(native_name)
+        if flag is not None:
+            if not hasattr(style, flag):
+                raise DatovizV04Unsupported(f"Datoviz axis style cannot realize {gsp_name}")
+            setattr(style, flag, True)
+
+
+# GSP-SCENE-036 label colours need their native "has_*" switch.
+LABEL_COLOR_FLAGS = {
+    "tick_label_color": "has_tick_label_color",
+    "axis_label_color": "has_axis_label_color",
+}
+
+
+def label_colors_ready(dvz: Any) -> bool:
+    """Whether DvzAxisStyle carries tick and axis label colours (GSP-SCENE-036)."""
+    fields = {f[0] for f in getattr(getattr(dvz, "DvzAxisStyle", None), "_fields_", ())}
+    return {
+        "tick_label_color",
+        "has_tick_label_color",
+        "axis_label_color",
+        "has_axis_label_color",
+    } <= fields
+
+
+MINOR_GRID_FIELDS = ("show_minor_grid", "minor_grid_color", "minor_grid_width", "minor_grid_dash")
+
+
+def minor_grid_ready(dvz: Any) -> bool:
+    """Whether DvzAxisStyle carries the native minor grid (GSP-SCENE-036)."""
+    fields = {f[0] for f in getattr(getattr(dvz, "DvzAxisStyle", None), "_fields_", ())}
+    return set(MINOR_GRID_FIELDS) <= fields
+
+
+def apply_minor_grid(
+    dvz: Any, style: Any, guide_style: AxisGuideStyle | None, show: bool, px_scale: float
+) -> None:
+    """GSP-SCENE-036 minor grid: visibility, width (canvas to Datoviz px) and dash."""
+    if not show:
+        if hasattr(style, "show_minor_grid"):
+            style.show_minor_grid = False
+        return
+    if not minor_grid_ready(dvz):
+        raise DatovizV04Unsupported(
+            "Datoviz axis style cannot draw minor grid lines (GSP-SCENE-036 needs "
+            "DvzAxisStyle.show_minor_grid)"
+        )
+    style.show_minor_grid = True
+    if guide_style is None:
+        return
+    if guide_style.minor_grid_width_px is not None:
+        style.minor_grid_width = float(guide_style.minor_grid_width_px) * float(px_scale)
+    if guide_style.minor_grid_dash is not None:
+        fill_stroke_dash(
+            style.minor_grid_dash,
+            guide_style.minor_grid_dash,
+            1.0,
+            _stroke_cap_value(dvz, StrokeCap.BUTT),
+        )
 
 
 def _apply_guide_style_sizes(style: Any, guide_style: AxisGuideStyle | None, scale: float) -> None:

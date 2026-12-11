@@ -1286,6 +1286,8 @@ def datoviz_v04_axis_provider_capability(
         supports_minor_tick_style=_minor_tick_style_ready(dvz),
         supports_tick_colors=_minor_tick_style_ready(dvz),
         supports_grid_spine_style=_grid_spine_style_ready(dvz),
+        supports_label_colors=_label_colors_ready(dvz),
+        supports_minor_grid=_minor_grid_ready(dvz),
         supports_text_query=False,
         diagnostics=(
             "axis-provider-selected: datoviz.v04.panel_axis.wip",
@@ -1464,6 +1466,18 @@ def _grid_spine_style_ready(dvz: Any) -> bool:
     style_type = getattr(dvz, "DvzAxisStyle", None) if dvz is not None else None
     fields = {field[0] for field in getattr(style_type, "_fields_", ())}
     return {"grid_color", "spine_color", "spine_width"} <= fields
+
+
+def _label_colors_ready(dvz: Any) -> bool:
+    from .guides import label_colors_ready  # Deferred: guides imports this module.
+
+    return label_colors_ready(dvz)
+
+
+def _minor_grid_ready(dvz: Any) -> bool:
+    from .guides import minor_grid_ready  # Deferred: guides imports this module.
+
+    return minor_grid_ready(dvz)
 
 
 def _auto_log_ticks_ready(dvz: Any) -> bool:

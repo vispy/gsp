@@ -239,6 +239,9 @@ class AxisProviderCapability:
     supports_minor_tick_style: bool = False
     supports_tick_colors: bool = False
     supports_grid_spine_style: bool = False
+    # GSP-SCENE-036: tick-label and axis-label colours, and the minor grid realized.
+    supports_label_colors: bool = False
+    supports_minor_grid: bool = False
 
     def __post_init__(self) -> None:
         if not self.provider_id:

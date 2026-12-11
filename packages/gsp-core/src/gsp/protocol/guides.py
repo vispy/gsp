@@ -153,6 +153,17 @@ class TickDirection(str, Enum):
     INOUT = "inout"
 
 
+AXIS_GUIDE_STYLE_COLOR_FIELDS = (
+    "tick_rgba",
+    "minor_tick_rgba",
+    "grid_rgba",
+    "spine_rgba",
+    "tick_label_rgba",
+    "axis_label_rgba",
+    "minor_grid_rgba",
+)
+
+
 @dataclass(frozen=True, slots=True)
 class AxisGuideStyle:
     """Logical-pixel style hints for axis guides."""
@@ -183,11 +194,18 @@ class AxisGuideStyle:
     grid_rgba: tuple[float, float, float, float] | None = None
     spine_rgba: tuple[float, float, float, float] | None = None
     spine_width_px: float | None = None
+    # GSP-SCENE-036: tick label and axis label text colours, and the minor grid style
+    # (drawn only when AxisGuide.minor_grid_visible); None keeps the backend theme.
+    tick_label_rgba: tuple[float, float, float, float] | None = None
+    axis_label_rgba: tuple[float, float, float, float] | None = None
+    minor_grid_rgba: tuple[float, float, float, float] | None = None
+    minor_grid_width_px: float | None = None
+    minor_grid_dash: StrokeDash | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.tick_direction, TickDirection):
             raise TypeError("AxisGuideStyle tick_direction must be a TickDirection")
-        for name in ("tick_rgba", "minor_tick_rgba", "grid_rgba", "spine_rgba"):
+        for name in AXIS_GUIDE_STYLE_COLOR_FIELDS:
             value = getattr(self, name)
             if value is None:
                 continue
@@ -199,7 +217,7 @@ class AxisGuideStyle:
             if not all(math.isfinite(v) and 0.0 <= v <= 1.0 for v in value):
                 raise ValueError(f"AxisGuideStyle {name} values must be in [0, 1]")
             object.__setattr__(self, name, tuple(float(v) for v in value))
-        for name in ("grid_dash", "spine_dash", "tick_dash"):
+        for name in ("grid_dash", "spine_dash", "tick_dash", "minor_grid_dash"):
             validate_optional_stroke_dash(f"AxisGuideStyle {name}", getattr(self, name))
         for field_name in (
             "axis_label_font_size_px",
@@ -213,6 +231,7 @@ class AxisGuideStyle:
             "minor_tick_length_px",
             "minor_tick_width_px",
             "spine_width_px",
+            "minor_grid_width_px",
         ):
             _validate_optional_nonnegative(field_name, getattr(self, field_name))
 
@@ -329,10 +348,21 @@ class AxisGuide:
     # rotated label's bounding box hangs below the tick with the edge chosen by
     # ``rotated_tick_label_anchor`` on the tick (Matplotlib rotation_mode "xtick").
     tick_label_rotation_rad: float = 0.0
+    # GSP-SCENE-036: grid lines at the minor tick positions, styled by the minor_grid_*
+    # style fields; needs minor ticks in tick_spec (``minor`` or auto-log minors).
+    minor_grid_visible: bool = False
 
     def __post_init__(self) -> None:
         validate_id(self.id)
         validate_id(self.view_id)
+        if not isinstance(self.minor_grid_visible, bool):
+            raise TypeError("AxisGuide minor_grid_visible must be a bool")
+        if (
+            self.minor_grid_visible
+            and self.tick_spec.minor is None
+            and not self.tick_spec.minor_visible
+        ):
+            raise ValueError("AxisGuide minor_grid_visible needs minor ticks in tick_spec")
         rotation = self.tick_label_rotation_rad
         if isinstance(rotation, bool) or not isinstance(rotation, (int, float)):
             raise TypeError("AxisGuide tick_label_rotation_rad must be a real number")
