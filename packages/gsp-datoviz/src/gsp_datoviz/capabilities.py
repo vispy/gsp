@@ -1280,6 +1280,7 @@ def datoviz_v04_axis_provider_capability(
         supports_guide_query=guide_query_supported,
         supports_auto_log_ticks=_auto_log_ticks_ready(dvz),
         supports_minor_ticks=_auto_log_ticks_ready(dvz),
+        supports_tick_direction=_tick_direction_ready(dvz),
         supports_text_query=False,
         diagnostics=(
             "axis-provider-selected: datoviz.v04.panel_axis.wip",
@@ -1403,6 +1404,12 @@ def _tick_label_visibility_ready(dvz: Any) -> bool:
     from .guides import tick_label_visibility_ready  # Deferred: guides imports this module.
 
     return tick_label_visibility_ready(dvz)
+
+
+def _tick_direction_ready(dvz: Any) -> bool:
+    from .guides import tick_direction_ready  # Deferred: guides imports this module.
+
+    return tick_direction_ready(dvz)
 
 
 def _aligned_grid_ready(dvz: Any) -> bool:

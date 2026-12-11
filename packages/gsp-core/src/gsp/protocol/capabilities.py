@@ -229,6 +229,8 @@ class AxisProviderCapability:
     # GSP-SCENE-030: TickSpec auto-log-v1 decades and their minor ticks realized.
     supports_auto_log_ticks: bool = False
     supports_minor_ticks: bool = False
+    # GSP-SCENE-032: AxisGuideStyle.tick_direction realized.
+    supports_tick_direction: bool = False
 
     def __post_init__(self) -> None:
         if not self.provider_id:

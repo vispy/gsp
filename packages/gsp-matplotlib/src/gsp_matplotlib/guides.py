@@ -185,6 +185,8 @@ def _apply_tick_style(
         kwargs["labelsize"] = _px_to_points(axes, style.tick_label_font_size_px)
     if kwargs:
         axes.tick_params(axis=axis, **kwargs)
+    # GSP-SCENE-032: one direction for major and minor ticks.
+    axes.tick_params(axis=axis, which="both", direction=style.tick_direction.value)
 
 
 def _grid_kwargs(axes: matplotlib.axes.Axes, style: AxisGuideStyle) -> dict[str, Any]:

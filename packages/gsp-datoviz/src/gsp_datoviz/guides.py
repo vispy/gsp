@@ -12,6 +12,7 @@ from gsp.protocol import (
     ColorbarPlacement,
     ColorMapId,
     StrokeCap,
+    TickDirection,
 )
 
 from ._state import (
@@ -122,6 +123,37 @@ def tick_label_visibility_ready(dvz: Any) -> bool:
     return any(field[0] == "show_tick_labels" for field in fields)
 
 
+def tick_direction_ready(dvz: Any) -> bool:
+    """Whether native axis styles take a tick direction (GSP-SCENE-032).
+
+    ``datoviz-native-tick-policy`` contract: ``DvzAxisStyle.major_tick_direction`` and
+    ``minor_tick_direction`` with ``DVZ_AXIS_TICK_DIRECTION_OUT/IN/INOUT``. Older
+    runtimes draw every tick inward.
+    """
+    style_type = getattr(dvz, "DvzAxisStyle", None) if dvz is not None else None
+    fields = {field[0] for field in getattr(style_type, "_fields_", ())}
+    return (
+        getattr(dvz, "DVZ_AXIS_TICK_DIRECTION_OUT", None) is not None
+        and {"major_tick_direction", "minor_tick_direction"} <= fields
+    )
+
+
+TICK_DIRECTION_ADAPTATION = (
+    "axis_tick_direction_adapted: this Datoviz runtime draws tick marks inside the plot "
+    "whatever AxisGuideStyle.tick_direction requests (GSP-SCENE-032)"
+)
+
+
+def apply_tick_direction(dvz: Any, style: Any, guide_style: AxisGuideStyle | None) -> None:
+    """Set both native tick directions from the guide style (outward by default)."""
+    if not tick_direction_ready(dvz):
+        return
+    direction = TickDirection.OUT if guide_style is None else guide_style.tick_direction
+    value = int(getattr(dvz, f"DVZ_AXIS_TICK_DIRECTION_{direction.name}"))
+    style.major_tick_direction = value
+    style.minor_tick_direction = value
+
+
 def tick_label_rotation_ready(dvz: Any) -> bool:
     """Whether the native axis style can rotate x tick labels (GSP-SCENE-025)."""
     style_type = getattr(dvz, "DvzAxisStyle", None) if dvz is not None else None
@@ -181,6 +213,7 @@ def _configure_axis_review_style(
         # GSP draws minor ticks only on request (TickSpec.minor_visible); the native
         # theme's own minor ticks would add marks the source never asked for.
         style.show_minor_ticks = bool(show_minor_ticks and show_tick_marks)
+    apply_tick_direction(dvz, style, guide_style)
     if tick_label_visibility_ready(dvz):
         style.show_tick_labels = show_tick_labels
     elif not show_tick_labels:

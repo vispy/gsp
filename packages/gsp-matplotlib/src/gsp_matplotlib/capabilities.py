@@ -81,6 +81,7 @@ def matplotlib_axis_provider_capability() -> AxisProviderCapability:
         supports_tick_dash=False,
         supports_auto_log_ticks=True,
         supports_minor_ticks=True,
+        supports_tick_direction=True,
     )
 
 

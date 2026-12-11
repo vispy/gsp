@@ -57,6 +57,14 @@ class PanelTextRole(str, Enum):
     SUBTITLE = "subtitle"
 
 
+class TickDirection(str, Enum):
+    """GSP-SCENE-032: which side of the axis line tick marks extend to."""
+
+    OUT = "out"
+    IN = "in"
+    INOUT = "inout"
+
+
 @dataclass(frozen=True, slots=True)
 class AxisGuideStyle:
     """Logical-pixel style hints for axis guides."""
@@ -74,8 +82,13 @@ class AxisGuideStyle:
     grid_dash: StrokeDash | None = None
     spine_dash: StrokeDash | None = None
     tick_dash: StrokeDash | None = None
+    # GSP-SCENE-032: tick marks extend outside the plot (Matplotlib's default), inside
+    # it, or across the axis line; major and minor ticks alike.
+    tick_direction: TickDirection = TickDirection.OUT
 
     def __post_init__(self) -> None:
+        if not isinstance(self.tick_direction, TickDirection):
+            raise TypeError("AxisGuideStyle tick_direction must be a TickDirection")
         for name in ("grid_dash", "spine_dash", "tick_dash"):
             validate_optional_stroke_dash(f"AxisGuideStyle {name}", getattr(self, name))
         for field_name in (

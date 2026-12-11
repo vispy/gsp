@@ -86,6 +86,7 @@ from .legends import LEGEND_ADAPTATION, add_legend_guide, validate_legend_guide
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
 from ._state import DatovizV04Unsupported
 from ._text_batches import flush_native_text_batches
+from .guides import TICK_DIRECTION_ADAPTATION, tick_direction_ready
 from ._aligned_grid import (
     aligned_layout_adaptations,
     aligned_plot_aspect,
@@ -205,6 +206,12 @@ class DatovizSession:
             self._diagnostics.append(LEGEND_ADAPTATION)
         if scene.figure_title_guides and FIGURE_TITLE_ADAPTATION not in self._diagnostics:
             self._diagnostics.append(FIGURE_TITLE_ADAPTATION)
+        if (
+            not tick_direction_ready(self._dvz)
+            and any(g.visible and g.tick_marks_visible for g in scene.axis_guides)
+            and TICK_DIRECTION_ADAPTATION not in self._diagnostics
+        ):
+            self._diagnostics.append(TICK_DIRECTION_ADAPTATION)
         if layout_snapshot is not None and any(
             getattr(visual, "coordinate_space", None) is CoordinateSpace.AXES
             for visual in scene.visuals

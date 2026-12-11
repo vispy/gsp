@@ -1006,6 +1006,20 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-032",
+      "notes": "Approved maintainer decision ticks-direction-out (native default outward). Datoviz realizes it with DvzAxisStyle.major_tick_direction/minor_tick_direction (native tick-policy contract); older runtimes report axis_tick_direction_adapted.",
+      "source": "docs/specification/scene.md",
+      "statement": "AxisGuideStyle.tick_direction (out by default, in or inout) sets the side of the axis line that major and minor tick marks extend to; adapters advertise supports_tick_direction or report that they draw their theme direction.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_tick_direction_protocol.py",
+        "packages/gsp-datoviz/tests/test_datoviz_tick_direction.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_tick_direction.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",

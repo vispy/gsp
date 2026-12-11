@@ -120,6 +120,7 @@ from .guides import (
     rotated_tick_label_anchor,
     PanelTextRole,
     TitleAlignment,
+    TickDirection,
     TickSpec,
     TickSpecKind,
 )
@@ -684,6 +685,7 @@ __all__ = [
     "TileStatus",
     "TickSpec",
     "TickSpecKind",
+    "TickDirection",
     "StrokeCap",
     "StrokeDash",
     "STROKE_DASH_MAX_ENTRIES",
