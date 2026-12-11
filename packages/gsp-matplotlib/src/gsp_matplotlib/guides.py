@@ -84,6 +84,8 @@ def render_panel_text_guides(
             kwargs: dict[str, Any] = {}
             if guide.style.title_font_size_px is not None:
                 kwargs["fontsize"] = _px_to_points(axes, guide.style.title_font_size_px)
+            if guide.style.title_rgba is not None:  # GSP-SCENE-036
+                kwargs["color"] = guide.style.title_rgba
             if guide.style.guide_margin_px is not None:
                 kwargs["pad"] = _px_to_points(axes, guide.style.guide_margin_px)
             axes.set_title(guide.text, loc=guide.alignment.value, **kwargs)

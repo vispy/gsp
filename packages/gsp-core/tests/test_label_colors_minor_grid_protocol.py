@@ -57,3 +57,14 @@ def test_minor_grid_needs_minor_ticks():
 def test_capabilities_default_to_unsupported():
     caps = AxisProviderCapability(provider_id="p", backend_id="b", provider_status="supported")
     assert not caps.supports_label_colors and not caps.supports_minor_grid
+
+
+def test_panel_title_colour_validates():
+    from gsp.protocol import PanelTextGuideStyle
+
+    assert PanelTextGuideStyle().title_rgba is None
+    assert PanelTextGuideStyle(title_rgba=(1, 1, 1, 1)).title_rgba == (1.0, 1.0, 1.0, 1.0)
+    with pytest.raises(TypeError):
+        PanelTextGuideStyle(title_rgba=(1, 1, 1))
+    with pytest.raises(ValueError):
+        PanelTextGuideStyle(title_rgba=(1, 1, 1, 2))

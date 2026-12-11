@@ -1065,9 +1065,9 @@
       "destination": "docs/specification/scene.md",
       "domain": "scene",
       "id": "GSP-SCENE-036",
-      "notes": "Source tick_params(labelcolor), axis label colour, grid(which='minor') colour/width/dash; Datoviz DvzAxisStyle tick_label_color/has_tick_label_color, axis_label_color/has_axis_label_color, show_minor_grid/minor_grid_color/minor_grid_width/minor_grid_dash.",
+      "notes": "Source tick_params(labelcolor), axis label and axes title colours, grid(which='minor') colour/width/dash; Datoviz DvzAxisStyle tick_label_color/has_tick_label_color, axis_label_color/has_axis_label_color, show_minor_grid/minor_grid_color/minor_grid_width/minor_grid_dash. Datoviz text style colour for panel titles.",
       "source": "docs/specification/scene.md",
-      "statement": "AxisGuideStyle tick_label_rgba and axis_label_rgba colour tick labels and the axis label; AxisGuide.minor_grid_visible draws grid lines at the minor ticks, styled by minor_grid_rgba, minor_grid_width_px and minor_grid_dash; adapters advertise support or refuse.",
+      "statement": "AxisGuideStyle tick_label_rgba and axis_label_rgba colour tick labels and the axis label, PanelTextGuideStyle.title_rgba a panel title; AxisGuide.minor_grid_visible draws grid lines at the minor ticks, styled by minor_grid_rgba, minor_grid_width_px and minor_grid_dash; adapters advertise support or refuse.",
       "status": "accepted",
       "tests": [
         "packages/gsp-core/tests/test_label_colors_minor_grid_protocol.py",

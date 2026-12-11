@@ -96,7 +96,10 @@ def add_panel_title(
 
         font_size = native_theme_px(NATIVE_THEME_TITLE_PT, renderer_native_theme_scale(renderer))
     style.size_px = font_size
-    style.color[:] = (32, 32, 32, 255)
+    title_rgba = guide.style.title_rgba  # GSP-SCENE-036
+    style.color[:] = (
+        (32, 32, 32, 255) if title_rgba is None else tuple(round(255 * c) for c in title_rgba)
+    )
     style.renderer = _text_renderer_value(dvz)
     _require_datoviz_success(
         dvz.dvz_panel_title_set_style(title, _ctypes_pointer_arg(style)),

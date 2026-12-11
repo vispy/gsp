@@ -193,3 +193,65 @@ def test_explicit_ticks_beyond_the_native_axis_capacity_are_refused_with_a_code(
     refuse_explicit_tick_overflow((guide(EXPLICIT_TICKS_MAX),))
     with pytest.raises(DatovizV04Unsupported, match="^GSP_AXIS_EXPLICIT_TICKS_OVERFLOW: .*100"):
         refuse_explicit_tick_overflow((guide(100),))
+
+
+@pytest.mark.skipif(
+    os.environ.get("GSP_NATIVE_AXIS_QUALIFICATION") != "1",
+    reason="native Datoviz capture runs in the GPU qualification lane",
+)
+def test_native_panel_title_colour_is_drawn():
+    import io
+
+    from gsp.backends import SessionRequest
+    from gsp.protocol import (
+        AxisDimension,
+        AxisGuide,
+        AxisSide,
+        CanvasSize,
+        ExplicitPanelLayoutV1,
+        NormalizedRenderTargetRect,
+        Panel,
+        PanelPlacement,
+        PanelTextGuide,
+        PanelTextGuideStyle,
+        PanelTextRole,
+        View2D,
+    )
+    from gsp.scene import Scene
+    from gsp_datoviz.session import DatovizSession
+    from PIL import Image
+
+    def greens(title_rgba):
+        view = View2D("view:a", "panel:a", x_range=(0.0, 1.0), y_range=(0.0, 1.0))
+        style = PanelTextGuideStyle(title_font_size_px=30.0, title_rgba=title_rgba)
+        scene = Scene(
+            "scene:title",
+            (Panel("panel:a"),),
+            ExplicitPanelLayoutV1(
+                (PanelPlacement("panel:a", NormalizedRenderTargetRect(0, 0, 1, 1)),)
+            ),
+            views2d=(view,),
+            axis_guides=(
+                AxisGuide("g:x", view.id, AxisDimension.X, AxisSide.BOTTOM),
+                AxisGuide("g:y", view.id, AxisDimension.Y, AxisSide.LEFT),
+            ),
+            panel_text_guides=(
+                PanelTextGuide("t", "panel:a", PanelTextRole.TITLE, "Title", style=style),
+            ),
+            canvas_size=CanvasSize.pixel_exact(400, 300),
+        )
+        session = DatovizSession(request=SessionRequest())
+        try:
+            png = session.render(scene).capture_png_bytes()
+        finally:
+            session.close()
+        image = Image.open(io.BytesIO(bytes(png))).convert("RGB")
+        return sum(
+            1
+            for y in range(image.height // 4)
+            for x in range(image.width)
+            if (p := image.getpixel((x, y)))[1] > 100 and p[0] < 60 and p[2] < 60
+        )
+
+    assert greens(None) == 0
+    assert greens((0.0, 0.6, 0.0, 1.0)) > 30

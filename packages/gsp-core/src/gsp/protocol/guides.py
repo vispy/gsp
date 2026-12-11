@@ -242,10 +242,21 @@ class PanelTextGuideStyle:
 
     title_font_size_px: float | None = None
     guide_margin_px: float | None = None
+    # GSP-SCENE-036: straight RGBA title text colour; None keeps the backend theme.
+    title_rgba: tuple[float, float, float, float] | None = None
 
     def __post_init__(self) -> None:
         _validate_optional_nonnegative("title_font_size_px", self.title_font_size_px)
         _validate_optional_nonnegative("guide_margin_px", self.guide_margin_px)
+        if self.title_rgba is not None:
+            color = tuple(self.title_rgba)
+            if len(color) != 4 or any(
+                isinstance(v, bool) or not isinstance(v, (int, float)) for v in color
+            ):
+                raise TypeError("PanelTextGuideStyle title_rgba must be four real numbers")
+            if not all(math.isfinite(v) and 0.0 <= v <= 1.0 for v in color):
+                raise ValueError("PanelTextGuideStyle title_rgba components must be in [0, 1]")
+            object.__setattr__(self, "title_rgba", tuple(float(v) for v in color))
 
 
 @dataclass(frozen=True, slots=True)

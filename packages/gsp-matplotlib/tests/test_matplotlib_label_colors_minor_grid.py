@@ -82,3 +82,18 @@ def test_reference_draws_the_styled_minor_grid_only_on_request():
 def test_reference_advertises_gsp_scene_036():
     caps = matplotlib_axis_provider_capability()
     assert caps.supports_label_colors and caps.supports_minor_grid
+
+
+def test_reference_colours_the_panel_title():
+    from gsp.protocol import PanelTextGuide, PanelTextGuideStyle, PanelTextRole
+    from gsp_matplotlib.guides import render_panel_text_guides
+
+    figure, axes = plt.subplots()
+    try:
+        style = PanelTextGuideStyle(title_rgba=(0.0, 0.5, 0.0, 1.0))
+        render_panel_text_guides(
+            axes, (PanelTextGuide("t", "p", PanelTextRole.TITLE, "Title", style=style),)
+        )
+        assert np.allclose(to_rgba(axes.title.get_color()), (0, 0.5, 0, 1))
+    finally:
+        plt.close(figure)
