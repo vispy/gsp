@@ -63,6 +63,15 @@ def grid_band(cuts: tuple[int, ...], z_order: int) -> int:
     return bisect_left(cuts, z_order)
 
 
+def native_grid_cuts(dvz: Any, scene: Scene, panel_id: str) -> tuple[int, ...]:
+    """Use native bands only when the runtime can realize ordered grid slots.
+
+    ``require_grid_orders`` checks old runtimes before lowering. Its equivalent-below
+    case must keep both data and grids in their original bands (SPEC 4.5).
+    """
+    return panel_grid_cuts(scene, panel_id) if grid_order_ready(dvz) else ()
+
+
 def attachment_z_orders(scene: Scene, panel_id: str) -> dict[str, int]:
     """``z_order`` of each visible attachment of one panel, by visual id."""
     return {
@@ -72,18 +81,31 @@ def attachment_z_orders(scene: Scene, panel_id: str) -> dict[str, int]:
     }
 
 
-def require_grid_orders(dvz: Any, scene: Scene) -> None:
-    """Refuse a GSP-SCENE-037 placement the runtime or the lowering cannot honour."""
+def require_grid_orders(dvz: Any, scene: Scene) -> tuple[str, ...]:
+    """Validate requested placements and report their realization (SPEC 4.3/4.5)."""
     kinds = {visual.id: visual for visual in scene.visuals}
+    diagnostics = []
     for panel in scene.panels:
         cuts = panel_grid_cuts(scene, panel.id)
         if not cuts:
             continue
         if not grid_order_ready(dvz):
-            raise DatovizV04Unsupported(
-                f"{GRID_ORDER_UNSUPPORTED}: the Datoviz runtime cannot place grid lines among "
-                f"the visuals of panel {panel.id} (GSP-SCENE-037 needs dvz_axis_set_grid_paint "
-                "and the SOURCE panel paint order)"
+            if any(
+                item.panel_id == panel.id and item.z_order <= cuts[-1] for item in scene.attachments
+            ):
+                raise DatovizV04Unsupported(
+                    f"{GRID_ORDER_UNSUPPORTED}: the Datoviz runtime cannot place grid lines among "
+                    f"the visuals of panel {panel.id} (GSP-SCENE-037 needs dvz_axis_set_grid_paint "
+                    "and the SOURCE panel paint order)"
+                )
+            status = "grid_order_equivalent_below"
+        else:
+            status = "grid_order_applied"
+        view = scene.primary_view_for_panel(panel.id)
+        for guide in placed_guides(tuple(g for g in scene.axis_guides if g.view_id == view.id)):
+            diagnostics.append(
+                f"{status}: guide {guide.id!r} grid_z_order={guide.grid_z_order}; "
+                f"supports_grid_z_order={grid_order_ready(dvz)}"
             )
         for visual_id, z_order in attachment_z_orders(scene, panel.id).items():
             visual = kinds.get(visual_id)
@@ -93,11 +115,12 @@ def require_grid_orders(dvz: Any, scene: Scene) -> None:
                     f"{panel.id} above {type(visual).__name__} {visual_id} "
                     f"(z_order {z_order} <= grid_z_order {cuts[-1]}, GSP-SCENE-037)"
                 )
+    return tuple(diagnostics)
 
 
 def apply_grid_paint(dvz: Any, axis: Any, guide: AxisGuide, cuts: tuple[int, ...]) -> None:
     """Place one axis grid (major and minor) at its band; no placement keeps the default."""
-    if not (draws_grid(guide) and guide.grid_z_order is not None):
+    if not cuts or not (draws_grid(guide) and guide.grid_z_order is not None):
         return
     desc = dvz.dvz_grid_paint_desc()
     desc.mode = int(getattr(dvz, "DVZ_GRID_PAINT_ORDERED", _ORDERED_FALLBACK))

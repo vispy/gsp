@@ -1088,7 +1088,8 @@
         "packages/gsp-core/tests/test_grid_z_order_protocol.py",
         "packages/gsp-datoviz/tests/test_datoviz_axes2_grid.py",
         "packages/gsp-matplotlib/tests/test_matplotlib_axes2_grid.py",
-        "packages/gsp-matplotlib/tests/test_matplotlib_grid_z_order.py"
+        "packages/gsp-matplotlib/tests/test_matplotlib_grid_z_order.py",
+        "packages/gsp-datoviz/tests/test_datoviz_grid_z_order.py"
       ]
     },
     {

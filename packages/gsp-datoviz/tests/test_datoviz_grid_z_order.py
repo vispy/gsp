@@ -31,6 +31,7 @@ from gsp_datoviz._grid_order import (
     apply_grid_paint,
     grid_band,
     grid_order_ready,
+    native_grid_cuts,
     panel_grid_cuts,
     require_grid_orders,
 )
@@ -147,6 +148,53 @@ def test_placement_is_refused_without_the_native_api():
     dvz, _ = _fake_dvz()
     assert grid_order_ready(dvz)
     require_grid_orders(dvz, _scene(x_order=0))
+
+
+def test_old_runtime_accepts_only_cuts_below_every_attachment():
+    old = SimpleNamespace()
+    scene = _scene(x_order=-2, y_order=-1)
+    diagnostics = require_grid_orders(old, scene)
+    assert len(diagnostics) == 2
+    assert all("grid_order_equivalent_below" in item for item in diagnostics)
+    assert all("supports_grid_z_order=False" in item for item in diagnostics)
+    assert "grid_z_order=-2" in diagnostics[0]
+    assert "grid_z_order=-1" in diagnostics[1]
+    assert native_grid_cuts(old, scene, "panel:a") == ()
+    for guide in scene.axis_guides:
+        # No missing ordered-grid symbol is needed; both data and grids keep
+        # their original native bands, rather than shifting data above cut bands.
+        apply_grid_paint(old, "unused", guide, ())
+    with pytest.raises(DatovizV04Unsupported, match="GSP_VIEW2D_GRID_ORDER_UNSUPPORTED"):
+        require_grid_orders(old, _scene(x_order=-2, y_order=0))
+
+
+def test_modern_runtime_reports_the_requested_guide_cut_and_capability():
+    dvz, _ = _fake_dvz()
+    scene = _scene(x_order=0)
+    diagnostics = require_grid_orders(dvz, scene)
+    assert len(diagnostics) == 1
+    assert "grid_order_applied" in diagnostics[0]
+    assert "grid_z_order=0" in diagnostics[0]
+    assert "supports_grid_z_order=True" in diagnostics[0]
+    assert native_grid_cuts(dvz, scene, "panel:a") == (0,)
+
+
+@native
+def test_old_runtime_equivalent_below_keeps_the_default_pixels(monkeypatch):
+    import datoviz
+    from PIL import Image
+    from gsp.backends import SessionRequest
+    from gsp_datoviz.session import DatovizSession
+
+    baseline = _render(_scene())
+    monkeypatch.setattr(datoviz, "dvz_axis_set_grid_paint", None)
+    with DatovizSession(request=SessionRequest()) as session:
+        renderer = session.render(_scene(x_order=-2, y_order=-1))
+        png = renderer.capture_png_bytes()
+        actual = np.asarray(Image.open(io.BytesIO(png)))
+        assert np.array_equal(actual[:, :, :3], np.asarray(baseline))
+        diagnostics = session.diagnostics
+        assert sum("grid_order_equivalent_below" in item for item in diagnostics) == 2
 
 
 def test_a_grid_above_overlay_text_is_refused():

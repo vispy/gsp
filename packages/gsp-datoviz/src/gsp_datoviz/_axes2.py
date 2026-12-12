@@ -52,7 +52,7 @@ from gsp.protocol import (
     secondary_guide_range,
 )
 
-from ._grid_order import apply_grid_paint, panel_grid_cuts
+from ._grid_order import apply_grid_paint, native_grid_cuts
 from ._text_markup import set_axis_label_markup
 from ._state import DatovizV04Unsupported
 from .native_api import _ctypes_pointer_arg, _is_null_handle, _require_datoviz_success
@@ -509,7 +509,7 @@ def configure_axes2_panel(
         _configure_extra_style(renderer, extra)
     update_axes2_axes(renderer, view)
     # GSP-SCENE-037 on the extra axis handle; its rank follows the primaries in add order.
-    cuts = panel_grid_cuts(scene, panel_id)
+    cuts = native_grid_cuts(dvz, scene, panel_id)
     for extra in state.extras:
         if extra.guide is not None:
             apply_grid_paint(dvz, extra.axis, extra.guide, cuts)

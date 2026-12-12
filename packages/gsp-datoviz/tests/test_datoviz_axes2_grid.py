@@ -81,6 +81,14 @@ def test_old_runtime_refuses_a_placed_extra_grid_and_keeps_null_ones():
     with pytest.raises(DatovizV04Unsupported, match="GSP_VIEW2D_GRID_ORDER_UNSUPPORTED"):
         require_grid_orders(old, replace(scene, axis_guides=placed))
 
+    below = tuple(
+        replace(g, grid_z_order=-100) if g.id == "guide:x2" else g for g in scene.axis_guides
+    )
+    diagnostics = require_grid_orders(old, replace(scene, axis_guides=below))
+    assert len(diagnostics) == 1
+    assert "guide:x2" in diagnostics[0]
+    assert "grid_order_equivalent_below" in diagnostics[0]
+
 
 # ---------------------------------------------------------------------------------------------
 # Native captures

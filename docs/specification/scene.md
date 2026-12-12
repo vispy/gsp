@@ -125,6 +125,14 @@ Guides are not pre-rendered decorations. Query geometry and exact layout require
 
 `GSP-SCENE-037`: `AxisGuide.grid_z_order` (integer or null, default null) places the guide's grid lines in the `GSP-SCENE-031` painter order of its panel: after every attachment with `z_order` less than or equal to it and before every attachment with a greater `z_order`. Null keeps the grid below every visual. It moves the grid lines only; tick marks, tick labels, the axis label and the spine are outside it. An x and a y grid at the same value draw x first, and the grids of twin and secondary guides (`ARCH-AXES-2`) draw after both, in the order their axes are added. It applies to 2D panels with a `View2D` and no `View3D` (otherwise `GSP_VIEW2D_GRID_ORDER_UNSUPPORTED`), has no effect when the guide draws no grid lines (neither `grid_visible` nor `minor_grid_visible`), and the minor grid (`GSP-SCENE-036`) shares it, also when it is drawn without the major grid. Adapters advertise `AxisProviderCapability.supports_grid_z_order` and refuse a non-null value they cannot realize.
 
+On a Datoviz runtime without ordered grid paint, a non-null cut is accepted only
+when every attachment in that panel has a greater `z_order`. The grids then keep
+their default position below the data, and diagnostics report
+`grid_order_equivalent_below`, the received guide cut and
+`supports_grid_z_order=False`. A cut that would put a grid above any attachment is
+refused with `GSP_VIEW2D_GRID_ORDER_UNSUPPORTED`. A runtime that applies the cut
+reports `grid_order_applied`, the guide cut and its capability value.
+
 ### Legend guides
 
 `GSP-SCENE-018`: the `guide.legend.v1` contract adds `Scene.legend_guides`, a tuple of

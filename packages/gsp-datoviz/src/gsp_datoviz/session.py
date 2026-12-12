@@ -110,7 +110,7 @@ from ._grid_order import (
     apply_grid_paint,
     attachment_z_orders,
     grid_band,
-    panel_grid_cuts,
+    native_grid_cuts,
     placed_guides,
     require_grid_orders,
 )
@@ -299,7 +299,9 @@ class DatovizSession:
             require_aligned_grid_api(self._dvz, scene.panel_layout)
         require_scene_background(self._dvz, scene)
         require_plot_backgrounds(self._dvz, scene.views2d)
-        require_grid_orders(self._dvz, scene)
+        for diagnostic in require_grid_orders(self._dvz, scene):
+            if diagnostic not in self._diagnostics:
+                self._diagnostics.append(diagnostic)
         if scene.figure_layers and FIGURE_LAYERS_CAPABILITY not in self.capabilities.extensions:
             raise ValueError("Datoviz runtime does not support figure layers")
         if scene.panel_text_guides:
@@ -1016,7 +1018,7 @@ class DatovizSession:
                         raise ValueError("Datoviz supports one panel title per alignment")
                     for title in titles:
                         add_panel_title(renderer, title, panel_layout)
-                cuts = panel_grid_cuts(scene, panel.id)
+                cuts = native_grid_cuts(self._dvz, scene, panel.id)
                 z_orders = attachment_z_orders(scene, panel.id) if cuts else {}
                 for visual in _canonical_visual_emission_order(scene.visuals_for_panel(panel.id)):
                     renderer.grid_band = grid_band(cuts, z_orders.get(visual.id, 0))
@@ -1141,7 +1143,7 @@ class DatovizSession:
             y_minor_grid=y_guide.minor_grid_visible,
         )
         # Bands span every placed grid of the panel, extra (twin/secondary) guides included.
-        cuts = panel_grid_cuts(scene, panel_id)
+        cuts = native_grid_cuts(renderer.dvz, scene, panel_id)
         for guide, dim in ((x_guide, "DVZ_DIM_X"), (y_guide, "DVZ_DIM_Y")):
             if placed_guides((guide,)):
                 axis = renderer.dvz.dvz_panel_axis(
