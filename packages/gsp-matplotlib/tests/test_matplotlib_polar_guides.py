@@ -407,3 +407,77 @@ def test_guide_scope_and_unhit_families_are_refused_by_name():
 
 def test_markers_fixture_matches_x4():
     np.testing.assert_array_equal(ps.query_scene().visuals[1].positions, MARKERS)
+
+
+@pytest.mark.parametrize("scale", [1.0, 2.0])
+@pytest.mark.parametrize("kind", ["full", "sector"])
+def test_title_keeps_its_pad_above_the_top_angle_label(kind, scale):
+    # Matplotlib's PolarAxes keeps the title above its top angle label; the reference measures
+    # the title pad from the guide labels, not from the plot box they overflow.
+    scene = ps.titled_scene(kind, device_scale=scale)
+    with MatplotlibSession(request=SessionRequest()) as session:
+        result = session.render(scene)
+        image = _image(session.capture())
+        axes = result.axes
+        renderer = axes.figure.canvas.get_renderer()
+        title = axes.title.get_window_extent(renderer)
+        _, texts = _guide_artists(axes)
+        boxes = {text.get_text(): text.get_window_extent(renderer) for text in texts}
+        plot_top = axes.get_window_extent(renderer).y1
+        snapshot_title = result.layout_snapshot.only_panel().title_boxes[0].rect_px
+        sy = axes.figure.bbox.height / scene.canvas_size.height
+    label_top = max(box.y1 for box in boxes.values())
+    assert label_top > plot_top + 1.0  # the top angle label overflows the plot box
+    assert title.y0 >= label_top + 1.0
+    assert not any(title.overlaps(box) for box in boxes.values())
+    # The layout snapshot reports the lifted title.
+    assert snapshot_title.y + snapshot_title.height == pytest.approx(
+        scene.canvas_size.height - title.y0 / sy, abs=1.0
+    )
+    ink = ps.title_ink_collisions(image)
+    assert ink["guide_ink_inside"] == 0
+    assert ink["gap_px"] >= 2.0 * scale
+    assert ink["title_box"][1] > 0  # the title stays on the canvas
+
+
+@pytest.mark.parametrize("alignment", ["left", "right"])
+def test_aligned_titles_clear_the_top_angle_label_too(alignment):
+    from gsp.protocol import TitleAlignment
+
+    scene = ps.titled_scene("full", alignment=TitleAlignment(alignment), text="90° clear")
+    with MatplotlibSession(request=SessionRequest()) as session:
+        result = session.render(scene)
+        image = _image(session.capture())
+        axes = result.axes
+        renderer = axes.figure.canvas.get_renderer()
+        artist = axes._left_title if alignment == "left" else axes._right_title
+        title = artist.get_window_extent(renderer)
+        _, texts = _guide_artists(axes)
+        label_top = max(text.get_window_extent(renderer).y1 for text in texts)
+    # Whatever its alignment, the title sits above the guide's top band.
+    assert title.y0 >= label_top + 1.0
+    ink = ps.title_ink_collisions(image)
+    assert ink["guide_ink_inside"] == 0 and ink["gap_px"] >= 2.0
+
+
+def test_title_lift_is_rebuilt_not_stacked():
+    from gsp_matplotlib._polar_guides import lift_titles_above_polar_guide
+
+    scene = ps.titled_scene("full")
+    with MatplotlibSession(request=SessionRequest()) as session:
+        result = session.render(scene)
+        axes = result.axes
+        renderer = axes.figure.canvas.get_renderer()
+        plot = active_plot_rect(axes, result.layout_snapshot.render_target)
+        from gsp.protocol import PolarGuideMetrics, polar_guide_layout
+
+        metrics = PolarGuideMetrics(font_size_px=13.9, tick_gap_px=4.9, spine_width_px=1.1)
+        layout = polar_guide_layout(
+            scene.views2d[0], scene.polar_axis_guides[0], plot, lambda text: (20.0, 14.0), metrics
+        )
+        lift = lift_titles_above_polar_guide(axes, layout)
+        once = axes.title.get_window_extent(renderer)
+        assert lift_titles_above_polar_guide(axes, layout) == lift
+        twice = axes.title.get_window_extent(renderer)
+    assert lift > 0.0
+    assert twice.y0 == pytest.approx(once.y0)

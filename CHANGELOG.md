@@ -7,6 +7,9 @@ the current experimental candidate rather than a package-index release.
 
 ### Rendering and interaction
 
+- A panel title above a polar guide keeps its gap above the top angle label instead of
+  overlapping it. The Matplotlib reference does this itself; Datoviz needs a native runtime
+  with the matching panel-title fix.
 - Added opt-in per-path `PathRenderingOptions` (`auto`/`envelope`) with structured
   `PathRenderingSession` reports; stroked rendering remains the default.
 - Add paired synchronous frame outcomes and owned hosted subscriptions; notify producers before presentation resumes and resize resources retire.

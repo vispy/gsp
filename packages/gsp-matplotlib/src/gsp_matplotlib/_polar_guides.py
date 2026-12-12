@@ -9,7 +9,9 @@ than Matplotlib's ``PolarAxes`` square sector padding:
    and shrinks it by the reserve bands, before the fixed-aspect fit;
 2. after the fit, ``draw_polar_guide`` lays out ticks and labels on the final plot box and draws
    rays and rings (below the data, z -10) and the spine (above, z 999) as DATA-interpolated
-   lines through the projection, plus the angle and radius labels.
+   lines through the projection, plus the angle and radius labels;
+3. ``lift_titles_above_polar_guide`` keeps the panel titles their pad above the guide's top
+   overflow, as Matplotlib's ``PolarAxes`` keeps its title above the top angle label.
 
 Defaults are Matplotlib's polar defaults (10 pt labels, 3.5 pt pad, 0.8 pt black spine, 0.8 pt
 ``#b0b0b0`` grid, no tick marks). Labels are measured with Matplotlib's text engine. Positions
@@ -23,6 +25,7 @@ from typing import Any
 import matplotlib
 import matplotlib.lines
 import matplotlib.text
+import matplotlib.transforms
 import numpy as np
 from gsp.protocol import (
     AxisDimension,
@@ -33,6 +36,7 @@ from gsp.protocol import (
     RenderTarget,
     View2D,
     polar_guide_layout,
+    polar_overflow_reserve,
     resolve_polar_guide_layout,
 )
 
@@ -169,6 +173,23 @@ def draw_polar_guide(
     return layout
 
 
+def lift_titles_above_polar_guide(axes: Any, layout: PolarGuideLayout) -> float:
+    """Raise the panel titles by the guide's top overflow; return it (logical px).
+
+    Matplotlib places a title its pad above the axes box. The guide labels sit outside that
+    box, in the reserve band, so the pad is measured from the top of the measured labels
+    instead. The offset is rebuilt from Matplotlib's own title transform, so repeating the
+    call does not stack it.
+    """
+    overflow = polar_overflow_reserve(layout)[1]
+    lift = matplotlib.transforms.ScaledTranslation(
+        0.0, _px_to_points(axes, overflow) / 72.0, axes.figure.dpi_scale_trans
+    )
+    for title in (axes.title, axes._left_title, axes._right_title):
+        title.set_transform(axes.transAxes + axes.titleOffsetTrans + lift)
+    return overflow
+
+
 def _line(axes: Any, data: np.ndarray, transform: Any, **kwargs: Any) -> Any:
     artist = matplotlib.lines.Line2D(
         np.array(data[:, 0], dtype=np.float64),
@@ -212,5 +233,6 @@ __all__ = [
     "GUIDE_GID",
     "SPINE_ZORDER",
     "draw_polar_guide",
+    "lift_titles_above_polar_guide",
     "reserve_polar_guide",
 ]

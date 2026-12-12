@@ -8,10 +8,14 @@ Variants used by the core, reference and native tests:
 - ``negative_origin``: radius 0..10 with ``r_origin = -4`` (a hole of 4 units at r = 0);
 - ``explicit``: explicit angle ticks with labels and explicit radius ticks;
 - ``styled``: grid width/colour/dash, spine width/colour, label size and padding.
+
+``titled_scene`` adds a panel title above a guide whose top angle label (90 degrees) sits above
+the plot box; ``title_ink_collisions`` measures, on a capture, the guide ink inside the title.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 from typing import Any
 
@@ -23,10 +27,14 @@ from gsp.protocol import (
     CoordinateSpace,
     CoordinateTransform,
     Interpolation,
+    PanelTextGuide,
+    PanelTextGuideStyle,
+    PanelTextRole,
     PolarAxisGuide,
     StrokeDash,
     TickSpec,
     TickSpecKind,
+    TitleAlignment,
     View2D,
     VisualAttachment,
 )
@@ -187,3 +195,71 @@ def query_scene(
         canvas_size=CanvasSize.pixel_exact(480, 480),
         polar_axis_guides=(polar_guide,),
     )
+
+
+TITLE_TEXT = "A line plot on a polar axis"
+TITLE_RGBA = (1.0, 0.0, 1.0, 1.0)
+"""Magenta: no guide or theme colour, so the title ink separates from the guide ink."""
+
+
+def titled_view(kind: str) -> View2D:
+    """``full``: counter-clockwise from the right, radius 0..2 (90 degrees on top);
+    ``sector``: the 30..120 degree sector (its 90 degree label is above the plot box)."""
+    if kind == "full":
+        return full_view(projection=CoordinateTransform.polar(), y_range=(0.0, 2.0))
+    return sector_guide_view()
+
+
+def titled_scene(
+    kind: str,
+    *,
+    device_scale: float = 1.0,
+    alignment: TitleAlignment = TitleAlignment.CENTER,
+    text: str = TITLE_TEXT,
+) -> Scene:
+    """A guide without data under one panel title (magenta), at a requested device scale."""
+    view = titled_view(kind)
+    canvas = CanvasSize.host_logical_px(480, 480).with_requested_device_scale(device_scale)
+    scene = guide_scene(view, canvas_size=canvas, with_data=False)
+    title = PanelTextGuide(
+        "title:polar",
+        view.panel_id,
+        PanelTextRole.TITLE,
+        text,
+        style=PanelTextGuideStyle(title_rgba=TITLE_RGBA),
+        alignment=alignment,
+    )
+    return replace(scene, panel_text_guides=(title,))
+
+
+def title_ink_collisions(image: np.ndarray, *, margin_px: int = 1) -> dict[str, Any]:
+    """Guide ink inside the title ink box of an RGBA capture (rows top down).
+
+    Title ink is strongly magenta (red and blue high, green low). Guide ink is any dark,
+    unsaturated pixel (labels, spine) or grid grey. The title box is grown by ``margin_px`` on
+    every side. Returns the title box ``(x0, y0, x1, y1)`` (inclusive), the guide-ink pixel
+    count inside it, and the top row of the guide ink below the title's top in its columns.
+    """
+    rgb = image[..., :3].astype(np.int32)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    title = (r > 150) & (b > 150) & (g < 110)
+    if not title.any():
+        raise AssertionError("no title ink in the capture")
+    rows = np.flatnonzero(title.any(axis=1))
+    cols = np.flatnonzero(title.any(axis=0))
+    x0, x1 = int(cols[0]), int(cols[-1])
+    y0, y1 = int(rows[0]), int(rows[-1])
+    spread = rgb.max(axis=2) - rgb.min(axis=2)
+    guide = (rgb.max(axis=2) < 200) & (spread < 40)
+    h, w = title.shape
+    bx0, by0 = max(x0 - margin_px, 0), max(y0 - margin_px, 0)
+    bx1, by1 = min(x1 + margin_px, w - 1), min(y1 + margin_px, h - 1)
+    inside = int(guide[by0 : by1 + 1, bx0 : bx1 + 1].sum())
+    below = np.flatnonzero(guide[y0:, x0 : x1 + 1].any(axis=1))
+    guide_top = int(y0 + below[0]) if below.size else h
+    return {
+        "title_box": (x0, y0, x1, y1),
+        "guide_ink_inside": inside,
+        "guide_top_below_title": guide_top,
+        "gap_px": guide_top - y1 - 1,
+    }

@@ -51,6 +51,7 @@ These rules apply to both the reference solver and the native guide.
 - **Angle labels.** Outside the spine on the outward normal. The label box touches the point at the spine radius plus the padding and half the spine width.
 - **Radius labels.** On a full circle, the box's bottom-left corner sits at the label's DATA point on the radius-label ray (Matplotlib's alignment). On a sector, the labels sit outside the start edge (the minimum angle when counter-clockwise, the maximum when clockwise) on that edge's outward normal.
 - **Reserves.** The labels are measured with the drawing font and reserve bands on the four sides of the plot box. The plot box keeps equal aspect over the tight projected box (the native fit, not Matplotlib's square sector padding). The solver lays out at most six times. It stops when the bands agree within half a logical pixel, and keeps the larger band after three passes. `resolve_polar_guide_layout(view, guide, available, measure, metrics)` is the float64 reference.
+- **Panel title.** A panel title keeps its gap above the guide's top band (the labels and spine above the plot box), not above the plot box. Matplotlib's `PolarAxes` also keeps its title above the top angle label.
 
 Ticks, positions and labels stay in DATA units. Producer arrays and records are never modified.
 
@@ -82,6 +83,7 @@ The reference adapter advertises `guide.polar.v1` with `transform.polar.v1`. A s
 - **Layout.** The guide is drawn from the core layout reference, not from Matplotlib's `PolarAxes`.
   - The measured-label reserve is solved on the guide-fitted axes box, before the fixed-aspect fit. The box keeps the native tight sector fit, not Matplotlib's square sector padding.
   - Ticks, labels and lines are then laid out on the final plot box.
+  - The panel titles are then raised by the labels' top overflow, so the title pad starts at the top label.
 - **Drawing.** Rays and rings are DATA-interpolated lines through the projection in original `(theta, r)` units.
   - The grid is drawn below the data (z-order -10) and the spine above it (999).
   - Labels are centred where the native rules put them.

@@ -582,3 +582,31 @@ def test_native_query_reports_the_exact_theta_r():
     assert result.data_coordinate == pytest.approx((math.pi / 2.0, 6.0), rel=1e-9)
     assert result.extension_payload.inverse_status is InverseStatus.EXACT
     assert np.isfinite(result.extension_payload.plot_ndc).all()
+
+
+@pytest.mark.parametrize("scale", [1.0, 2.0])
+@pytest.mark.parametrize("kind", ["full", "sector"])
+def test_native_title_clears_the_top_angle_label(kind, scale):
+    # The native title sits its gap above the polar top band (angle labels and spine), so no
+    # guide ink is drawn inside the title ink at either device scale.
+    _qualified_runtime()
+    import io
+
+    from gsp.backends import SessionRequest
+    from gsp_datoviz.session import DatovizSession
+    from PIL import Image
+
+    scene = ps.titled_scene(kind, device_scale=scale)
+    with DatovizSession(request=SessionRequest()) as session:
+        session.render(scene)
+        png = bytes(session.capture())
+    image = np.asarray(Image.open(io.BytesIO(png)).convert("RGBA"))
+    ink = ps.title_ink_collisions(image)
+    assert ink["guide_ink_inside"] == 0
+    assert ink["gap_px"] >= 2.0 * scale
+    assert ink["title_box"][1] > 0
+    root = os.environ.get("GSP_POLAR_SHOTS_DIR")
+    if root:
+        os.makedirs(root, exist_ok=True)
+        with open(os.path.join(root, f"native_title_{kind}_x{scale:g}.png"), "wb") as handle:
+            handle.write(png)

@@ -24,7 +24,7 @@ import numpy as np
 import numpy.typing as npt
 
 from ._axes2 import install_axes2, render_extra_guides, to_primary_positions
-from ._polar_guides import draw_polar_guide, reserve_polar_guide
+from ._polar_guides import draw_polar_guide, lift_titles_above_polar_guide, reserve_polar_guide
 from ._xform import (
     apply_projected_clip,
     configure_projected_axes,
@@ -559,7 +559,9 @@ def _render_protocol_scene_with_layout(
             if view is not None and view.constrains_plot_box:
                 view = _apply_fixed_aspect(axes, view, axis_guide_tuple, colorbars, target)
             if view is not None and polar_guide is not None:
-                draw_polar_guide(axes, view, polar_guide, target)
+                polar_layout = draw_polar_guide(axes, view, polar_guide, target)
+                # The title keeps its pad above the guide labels, not above the plot box.
+                lift_titles_above_polar_guide(axes, polar_layout)
         snapshot = resolve_matplotlib_layout_snapshot(
             figure,
             axes,
