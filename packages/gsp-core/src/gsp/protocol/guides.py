@@ -362,10 +362,17 @@ class AxisGuide:
     # GSP-SCENE-036: grid lines at the minor tick positions, styled by the minor_grid_*
     # style fields; needs minor ticks in tick_spec (``minor`` or auto-log minors).
     minor_grid_visible: bool = False
+    # GSP-SCENE-037: place the grid lines in the panel's GSP-SCENE-031 painter order,
+    # after every attachment with z_order <= grid_z_order; None keeps them below all.
+    grid_z_order: int | None = None
 
     def __post_init__(self) -> None:
         validate_id(self.id)
         validate_id(self.view_id)
+        if self.grid_z_order is not None and (
+            isinstance(self.grid_z_order, bool) or not isinstance(self.grid_z_order, int)
+        ):
+            raise TypeError("AxisGuide grid_z_order must be an integer or None")
         if not isinstance(self.minor_grid_visible, bool):
             raise TypeError("AxisGuide minor_grid_visible must be a bool")
         if (

@@ -85,6 +85,14 @@ from .text import panel_clip_text_ready
 from .legends import LEGEND_ADAPTATION, add_legend_guide, validate_legend_guide
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
 from ._state import DatovizV04Unsupported
+from ._grid_order import (
+    apply_grid_paint,
+    attachment_z_orders,
+    grid_band,
+    panel_grid_cuts,
+    placed_guides,
+    require_grid_orders,
+)
 from ._text_batches import flush_native_text_batches
 from .guides import TICK_DIRECTION_ADAPTATION, tick_direction_ready
 from .native_api import plot_background_ready, set_plot_background
@@ -236,6 +244,7 @@ class DatovizSession:
             require_aligned_grid_api(self._dvz, scene.panel_layout)
         require_scene_background(self._dvz, scene)
         require_plot_backgrounds(self._dvz, scene.views2d)
+        require_grid_orders(self._dvz, scene)
         if scene.figure_layers and FIGURE_LAYERS_CAPABILITY not in self.capabilities.extensions:
             raise ValueError("Datoviz runtime does not support figure layers")
         if scene.panel_text_guides:
@@ -899,8 +908,12 @@ class DatovizSession:
                         raise ValueError("Datoviz supports one panel title per alignment")
                     for title in titles:
                         add_panel_title(renderer, title, panel_layout)
+                cuts = panel_grid_cuts(scene, panel.id)
+                z_orders = attachment_z_orders(scene, panel.id) if cuts else {}
                 for visual in _canonical_visual_emission_order(scene.visuals_for_panel(panel.id)):
+                    renderer.grid_band = grid_band(cuts, z_orders.get(visual.id, 0))
                     _add_visual(renderer, visual)
+                renderer.grid_band = 0
                 for guide in scene.colorbar_guides:
                     if guide.panel_id == panel.id:
                         renderer.add_colorbar_guide(guide)
@@ -1009,6 +1022,13 @@ class DatovizSession:
             x_minor_grid=x_guide.minor_grid_visible,
             y_minor_grid=y_guide.minor_grid_visible,
         )
+        cuts = tuple(sorted({g.grid_z_order for g in placed_guides((x_guide, y_guide))}))
+        for guide, dim in ((x_guide, "DVZ_DIM_X"), (y_guide, "DVZ_DIM_Y")):
+            if placed_guides((guide,)):
+                axis = renderer.dvz.dvz_panel_axis(
+                    renderer.panel, getattr(renderer.dvz, dim, 0 if dim == "DVZ_DIM_X" else 1)
+                )
+                apply_grid_paint(renderer.dvz, axis, guide, cuts)
         if renderer.consumed_layout_snapshot is not None:
             configure_consumed_axes(renderer, guides)
             renderer._store_active_panel_state()

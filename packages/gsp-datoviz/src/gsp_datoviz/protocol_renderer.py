@@ -915,6 +915,8 @@ class DatovizV04ProtocolRenderer:
     figure_layers: tuple[FigureImageLayer, ...] = field(default=(), kw_only=True)
     figure_layer_handles: dict[str, tuple[Any, Any]] = field(default_factory=dict, init=False)
     figure_layers_held: bool = field(default=False, init=False)
+    # GSP-SCENE-037: native z-layer of the 2D visuals being attached (see _grid_order).
+    grid_band: int = field(default=0, init=False)
     frame_draw_allowed: Callable[[], bool] | None = field(default=None, init=False)
     frame_navigation: Callable[[View2D], bool] | None = field(default=None, init=False)
     frame_resize: Callable[[Any], None] | None = field(default=None, init=False)

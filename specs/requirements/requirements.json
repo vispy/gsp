@@ -1076,6 +1076,19 @@
       ]
     },
     {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-037",
+      "notes": "Approved direction GRID-ORDER-1 (PLAN-GRID-ORDER-1, SPEC 4.1). Matplotlib axisbelow and axis zorders; Datoviz dvz_axis_set_grid_paint ORDERED with banded z-layers.",
+      "source": "docs/specification/scene.md",
+      "statement": "AxisGuide.grid_z_order (integer or null) places the guide's grid lines after every attachment with z_order <= it and before every greater one in the GSP-SCENE-031 painter order; null keeps the grid below every visual; 2D panels only; adapters advertise supports_grid_z_order or refuse.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_grid_z_order_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_grid_z_order.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",

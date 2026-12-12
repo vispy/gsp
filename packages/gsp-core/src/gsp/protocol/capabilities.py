@@ -242,6 +242,8 @@ class AxisProviderCapability:
     # GSP-SCENE-036: tick-label and axis-label colours, and the minor grid realized.
     supports_label_colors: bool = False
     supports_minor_grid: bool = False
+    # GSP-SCENE-037: AxisGuide.grid_z_order realized.
+    supports_grid_z_order: bool = False
 
     def __post_init__(self) -> None:
         if not self.provider_id:

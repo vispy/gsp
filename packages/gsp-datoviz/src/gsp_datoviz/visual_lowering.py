@@ -178,7 +178,7 @@ def add_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -> A
         _visual_attach_desc(
             self.dvz,
             coord_space=self._visual_coord_space(visual.coordinate_space),
-            z_layer=0,
+            z_layer=self.grid_band,
         ),
     )
     self.visuals[visual.id] = dvz_visual
@@ -245,7 +245,7 @@ def add_pixel_visual(self: DatovizV04ProtocolRenderer, visual: PixelVisual) -> A
         _visual_attach_desc(
             self.dvz,
             coord_space=self._visual_coord_space(visual.coordinate_space),
-            z_layer=0,
+            z_layer=self.grid_band,
         ),
     )
     self.visuals[visual.id] = dvz_visual
@@ -303,7 +303,7 @@ def add_sphere_visual(self: DatovizV04ProtocolRenderer, visual: SphereVisual) ->
         _visual_attach_desc(
             self.dvz,
             coord_space=self._visual_coord_space(CoordinateSpace.DATA),
-            z_layer=0,
+            z_layer=self.grid_band,
         ),
     )
     self.visuals[visual.id] = dvz_visual
@@ -383,7 +383,7 @@ def add_vector_visual(self: DatovizV04ProtocolRenderer, visual: VectorVisual) ->
         _visual_attach_desc(
             self.dvz,
             coord_space=self._visual_coord_space(visual.coordinate_space),
-            z_layer=0,
+            z_layer=self.grid_band,
         ),
     )
     self.visuals[visual.id] = dvz_visual
@@ -445,7 +445,7 @@ def add_primitive_visual(self: DatovizV04ProtocolRenderer, visual: PrimitiveVisu
         _visual_attach_desc(
             self.dvz,
             coord_space=self._visual_coord_space(visual.coordinate_space),
-            z_layer=0,
+            z_layer=self.grid_band,
         ),
     )
     self.visuals[visual.id] = dvz_visual
@@ -575,7 +575,7 @@ def add_marker_visual(self: DatovizV04ProtocolRenderer, visual: MarkerVisual) ->
         _visual_attach_desc(
             self.dvz,
             coord_space=self._visual_coord_space(visual.coordinate_space),
-            z_layer=0,
+            z_layer=self.grid_band,
         ),
     )
     self.visuals[visual.id] = dvz_visual
@@ -658,7 +658,7 @@ def add_segment_visual(self: DatovizV04ProtocolRenderer, visual: SegmentVisual) 
         _visual_attach_desc(
             self.dvz,
             coord_space=self._visual_coord_space(visual.coordinate_space),
-            z_layer=0,
+            z_layer=self.grid_band,
         ),
     )
     self.visuals[visual.id] = dvz_visual
@@ -745,7 +745,7 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
         _visual_attach_desc(
             self.dvz,
             coord_space=self._visual_coord_space(visual.coordinate_space),
-            z_layer=0,
+            z_layer=self.grid_band,
         ),
     )
     self.visuals[visual.id] = dvz_visual
@@ -797,7 +797,7 @@ def add_image_visual(self: DatovizV04ProtocolRenderer, visual: ImageVisual) -> A
         _visual_attach_desc(
             self.dvz,
             coord_space=self._visual_coord_space(visual.coordinate_space),
-            z_layer=0,
+            z_layer=self.grid_band,
         ),
     )
     self.visuals[visual.id] = dvz_visual

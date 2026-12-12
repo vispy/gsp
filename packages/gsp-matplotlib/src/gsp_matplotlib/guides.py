@@ -73,6 +73,15 @@ def render_axis_guides(
     if data_orders and any(guide.grid_visible for guide in guides):
         axes.xaxis.set_zorder(min(data_orders) - 1)
         axes.yaxis.set_zorder(min(data_orders) - 1)
+    # GSP-SCENE-037: a placed grid draws after every z_order <= grid_z_order. A
+    # Matplotlib axis draws as a unit, so its ticks and labels move with it; GSP leaves
+    # their placement outside the requirement. Equal values draw x before y.
+    for guide, axis, offset in (
+        (x_guides[0] if x_guides else None, axes.xaxis, 0.25),
+        (y_guides[0] if y_guides else None, axes.yaxis, 0.5),
+    ):
+        if guide is not None and guide.grid_visible and guide.grid_z_order is not None:
+            axis.set_zorder(guide.grid_z_order + offset)
 
 
 def render_panel_text_guides(

@@ -235,6 +235,13 @@ class Scene:
                 ) from exc
             if not isinstance(view, View2D):
                 raise ValueError("AxisGuide requires a View2D")
+            if axis_guide.grid_z_order is not None and any(
+                view3d.panel_id == view.panel_id for view3d in self.views3d
+            ):
+                raise ValueError(
+                    "GSP_VIEW2D_GRID_ORDER_UNSUPPORTED: grid_z_order applies to 2D panels "
+                    "without a View3D"
+                )
             scale = view.x_scale if axis_guide.dimension.value == "x" else view.y_scale
             if (
                 not scale.is_linear

@@ -1289,6 +1289,7 @@ def datoviz_v04_axis_provider_capability(
         supports_grid_spine_style=_grid_spine_style_ready(dvz),
         supports_label_colors=_label_colors_ready(dvz),
         supports_minor_grid=_minor_grid_ready(dvz),
+        supports_grid_z_order=_grid_order_ready(dvz),
         supports_text_query=False,
         diagnostics=(
             "axis-provider-selected: datoviz.v04.panel_axis.wip",
@@ -1479,6 +1480,12 @@ def _label_colors_ready(dvz: Any) -> bool:
     from .guides import label_colors_ready  # Deferred: guides imports this module.
 
     return label_colors_ready(dvz)
+
+
+def _grid_order_ready(dvz: Any) -> bool:
+    from ._grid_order import grid_order_ready  # Deferred like the paint-order probe.
+
+    return grid_order_ready(dvz)
 
 
 def _minor_grid_ready(dvz: Any) -> bool:
