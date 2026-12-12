@@ -308,6 +308,11 @@ class DatovizSession:
             self._dvz,
             scene,
             getattr(getattr(self.capabilities, "font_layout_capability", None), "text_markups", ()),
+            canvas_size=(
+                _canvas_size_for_consumed_layout(layout_snapshot)
+                if layout_snapshot is not None
+                else scene.canvas_size
+            ),
         )
         refuse_unrealized_xform(
             scene,

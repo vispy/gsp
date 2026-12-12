@@ -296,12 +296,13 @@ def test_scene_items_cover_every_family_and_negotiate_by_capability_name() -> No
         axes3d_guides=(
             SimpleNamespace(
                 id="guide:3d",
+                style=SimpleNamespace(axis_label_font_size_px=19),
                 axes=(Axis3DSpec(label_text="$z$", label_markup=MATH), Axis3DSpec(), Axis3DSpec()),
             ),
         ),
     )
-    assert [(i.kind, i.owner_id) for i in scene_markup_items(stand_in)] == [  # type: ignore[arg-type]
-        ("axis3d_label", "guide:3d.x")
+    assert [(i.kind, i.owner_id, i.size_px) for i in scene_markup_items(stand_in)] == [  # type: ignore[arg-type]
+        ("axis3d_label", "guide:3d.x", 19)
     ]
 
 

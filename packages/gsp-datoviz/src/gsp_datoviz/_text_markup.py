@@ -6,6 +6,7 @@ Lowering (FORMULA_ENGINE_SPEC section 5):
   ``DvzTextStyle.markup = DVZ_TEXT_MARKUP_MATHTEXT``; PLAIN leaves the style untouched, so
   PLAIN lowering is byte-identical to earlier releases;
 - axis labels (primary, twin and secondary) call ``dvz_axis_set_label_markup``;
+- 3D axes set or reset each dimension with the optional ``dvz_axes3d_set_label_markup``;
 - the colour-bar title calls ``dvz_colorbar_set_title_markup``;
 - tick labels never take markup (U-05);
 - legend label widths of formulas come from ``dvz_text_measure`` (GPU-free).
@@ -63,11 +64,13 @@ Native ABI used (LP64; nothing else is required):
 from __future__ import annotations
 
 import ctypes
+from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from gsp.protocol import (
     TEXT_MARKUP_CAPABILITIES,
     AxisScaleKind,
+    Axes3DDiagnosticCode,
     CoordinateSpace,
     FormulaRefusal,
     MarkupItem,
@@ -87,7 +90,7 @@ from ._state import DatovizV04Unsupported
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from gsp.protocol import Axes3DGuide
+    from gsp.protocol import Axes3DGuide, CanvasSize
     from gsp.scene import Scene
 
 NATIVE_TEXT_MARKUP_SYMBOLS = (
@@ -464,12 +467,13 @@ def set_colorbar_title_markup(dvz: Any, colorbar: Any, markup: TextMarkup) -> No
 # ---------------------------------------------------------------------------------------------
 
 
-def refuse_unrealized_text_markup(dvz: Any, scene: Scene, advertised: tuple[str, ...]) -> None:
+def refuse_unrealized_text_markup(
+    dvz: Any, scene: Scene, advertised: tuple[str, ...], *, canvas_size: CanvasSize | None = None
+) -> None:
     """Refuse, by name, every MATHTEXT item this runtime cannot draw (no fallback)."""
+    preflight_axes3d_text(dvz, scene.axes3d_guides)
     if not scene_uses_text_markup(scene):
         return
-    # The site refusal comes first: granting the capability would not make it drawable.
-    refuse_axes3d_label_markup(scene.axes3d_guides)
     missing = negotiate_text_markup(scene, advertised)
     if missing:
         raise DatovizV04Unsupported("; ".join(missing))
@@ -480,32 +484,85 @@ def refuse_unrealized_text_markup(dvz: Any, scene: Scene, advertised: tuple[str,
         if refusal is not None:
             raise DatovizV04Unsupported(formula_refusal_message(item.kind, item.owner_id, refusal))
     if formulas:
+        if any(item.kind == "axis3d_label" for item in formulas):
+            # _native_style converts authored canvas pixels to logical pixels,
+            # while the default is already logical. text_formula.c then multiplies
+            # both by _scene_screen_scale (GSP leaves user_scale at one).
+            from .native_api import _resolve_datoviz_canvas_size
+
+            runtime = probe_runtime(dvz)
+            logical_scale = screen_scale = 1.0
+            if canvas_size is not None:
+                canvas = _resolve_datoviz_canvas_size(runtime, canvas_size)
+                logical_scale = 0.5 * (
+                    canvas.canvas_to_host_scale_x + canvas.canvas_to_host_scale_y
+                )
+                sx = ctypes.c_float(canvas.device_scale_x).value
+                sy = ctypes.c_float(canvas.device_scale_y).value
+                screen_scale = ctypes.c_float(0.5 * (sx + sy)).value
+            for i, item in enumerate(formulas):
+                if item.kind == "axis3d_label":
+                    size = (
+                        runtime.dvz_axes3d_style().axis_label_size_px
+                        if item.size_px is None
+                        else ctypes.c_float(item.size_px * logical_scale).value
+                    )
+                    formulas[i] = replace(item, size_px=ctypes.c_float(size * screen_scale).value)
         _refuse_unmeasurable_formulas(dvz, formulas)
 
 
-def refuse_axes3d_label_markup(guides: Iterable[Axes3DGuide]) -> None:
-    """Refuse MATHTEXT 3D axis labels by site: native 3D axes have no label markup setter.
-
-    The approved native M1 setters are 2D (``dvz_axis_set_label_markup``,
-    ``dvz_colorbar_set_title_markup``). ``dvz_axes3d_set_label`` takes a plain string, so a
-    MATHTEXT label would draw its literal dollars. Raised by the scene preflight and again
-    before ``configure_axes3d_panel`` creates the DATA box or the 3D axes.
-    """
-    unsupported = TextMarkupDiagnosticCode.UNSUPPORTED.value
-    sites = [
-        f"{guide.id}.{name}"
-        for guide in guides
-        for name, axis in zip("xyz", guide.axes, strict=True)
-        if axis.label_markup is TextMarkup.MATHTEXT and axis.label_text
-    ]
-    if sites:
-        raise DatovizV04Unsupported(
-            "; ".join(
-                f"{unsupported}: axis3d_label {site!r}: Datoviz 3D axis labels have no markup "
-                "setter (dvz_axes3d_set_label_markup is not in the native contract)"
-                for site in sites
-            )
+def axes3d_markup_diagnostic(dvz: Any) -> str | None:
+    """Check the additive binding without allocating axes or weakening plain support."""
+    setter = getattr(dvz, "dvz_axes3d_set_label_markup", None)
+    if not callable(setter):
+        return "missing markup setter dvz_axes3d_set_label_markup"
+    axes = getattr(dvz, "DvzAxes3D", None)
+    args = getattr(setter, "argtypes", None)
+    if (
+        not isinstance(axes, type)
+        or not issubclass(axes, ctypes.Structure)
+        or not isinstance(args, (list, tuple))
+        or tuple(args) != (ctypes.POINTER(axes), ctypes.c_int, ctypes.c_int)
+        or getattr(setter, "restype", None) is not ctypes.c_int32
+    ):
+        return (
+            "invalid markup setter signature dvz_axes3d_set_label_markup"
+            "(DvzAxes3D*, DvzDim, DvzTextMarkup) -> DvzResult"
         )
+    return None
+
+
+def _check_axes3d_string(text: str, site: str, code: str) -> None:
+    # DVZ_AXES3D_LABEL_SIZE includes the terminating NUL. Never parse a formula
+    # that the native label or explicit tick buffer would subsequently truncate.
+    try:
+        encoded = text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise DatovizV04Unsupported(f"{code}: {site} requires valid UTF-8") from None
+    if b"\0" in encoded or len(encoded) >= 128:
+        raise DatovizV04Unsupported(f"{code}: {site} requires at most 127 UTF-8 bytes without NUL")
+
+
+def preflight_axes3d_text(dvz: Any, guides: Iterable[Axes3DGuide]) -> None:
+    """Guard both scene negotiation and direct lowering before the DATA box."""
+    for guide in guides:
+        for name, axis in zip("xyz", guide.axes, strict=True):
+            owner = f"{guide.id}.{name}"
+            if axis.label_text:
+                site = f"axis3d_label {owner!r}"
+                code = Axes3DDiagnosticCode.AXES3D_NOT_SUPPORTED.value
+                if axis.label_markup is TextMarkup.MATHTEXT:
+                    code = TextMarkupDiagnosticCode.UNSUPPORTED.value
+                    reason = axes3d_markup_diagnostic(dvz)
+                    if reason:
+                        raise DatovizV04Unsupported(f"{code}: {site}: {reason}")
+                _check_axes3d_string(axis.label_text, site, code)
+            for i, label in enumerate(axis.tick_spec.explicit_labels or ()):
+                _check_axes3d_string(
+                    label,
+                    f"axis3d_tick {owner!r}[{i}]",
+                    Axes3DDiagnosticCode.AXES3D_TICK_SPEC_INVALID.value,
+                )
 
 
 def _refuse_unmeasurable_formulas(dvz: Any, formulas: list[MarkupItem]) -> None:
@@ -593,7 +650,7 @@ __all__ = [
     "native_formula_box_extent",
     "native_text_extent",
     "native_text_width_px",
-    "refuse_axes3d_label_markup",
+    "preflight_axes3d_text",
     "refuse_unrealized_text_markup",
     "set_axis_label_markup",
     "set_colorbar_title_markup",

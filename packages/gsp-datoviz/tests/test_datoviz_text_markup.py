@@ -111,7 +111,7 @@ def _measure_refusal(text: str, size_px: float) -> tuple[bytes, bytes, int, byte
     raw = text.encode("utf-8")
     if "你" in text:
         return (b"text.mathtext.missing_glyph", b"U+4F60", raw.index("你".encode()), b"no glyph")
-    if r"\genfrac{}{}{1000}" in text and (size_px or 12.0) < 20.0:
+    if r"\genfrac{}{}{1000}" in text and 1000.0 / (size_px or 12.0) > 64.0:
         message = b"genfrac rule thickness is limited to 64 em at the drawn size"
         return (b"text.mathtext.limit.space", b"genfrac", raw.index(b"\\genfrac"), message)
     return None

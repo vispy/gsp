@@ -238,7 +238,13 @@ def scene_markup_items(scene: Scene) -> Iterator[MarkupItem]:
     for guide in scene.axes3d_guides:
         for name, axis3d in zip("xyz", guide.axes, strict=True):
             if axis3d.label_markup is math and axis3d.label_text:
-                yield MarkupItem("axis3d_label", f"{guide.id}.{name}", axis3d.label_text, math)
+                yield MarkupItem(
+                    "axis3d_label",
+                    f"{guide.id}.{name}",
+                    axis3d.label_text,
+                    math,
+                    guide.style.axis_label_font_size_px,
+                )
 
 
 def scene_uses_text_markup(scene: Scene) -> bool:

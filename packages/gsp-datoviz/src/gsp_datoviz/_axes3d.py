@@ -38,6 +38,8 @@ from gsp.protocol import (
     DepthMode,
     MeshShading,
     MeshVisual,
+    TextMarkup,
+    TextMarkupDiagnosticCode,
     TickSpecKind,
     View3D,
     View3DDiagnosticCode,
@@ -347,10 +349,10 @@ def configure_axes3d_panel(
     assert view.data_box is not None
     guide = next((g for g in scene.axes3d_guides if g.view_id == view.id), None)
     if guide is not None:
-        from ._text_markup import refuse_axes3d_label_markup
+        from ._text_markup import preflight_axes3d_text
 
         # Before any native resource: dvz_axes3d_set_label would draw literal dollars.
-        refuse_axes3d_label_markup((guide,))
+        preflight_axes3d_text(renderer.dvz, (guide,))
     dvz = renderer.dvz
     box = view.data_box
     offset = data_box_offset(box)
@@ -384,6 +386,7 @@ def _configure_native_axes3d(
     renderer: DatovizV04ProtocolRenderer, state: Axes3DPanelState, guide: Axes3DGuide
 ) -> None:
     from ._paint_order import panel_uses_source_paint_order
+    from ._text_markup import axes3d_markup_diagnostic
 
     dvz = renderer.dvz
     if panel_uses_source_paint_order(dvz, renderer.panel):
@@ -400,6 +403,7 @@ def _configure_native_axes3d(
     state.axes = axes
     state.guide_id = guide.id
     dims = (dvz.DVZ_DIM_X, dvz.DVZ_DIM_Y, dvz.DVZ_DIM_Z)
+    markup_ready = axes3d_markup_diagnostic(dvz) is None
     frozen_target = None
     for index, (dim, axis) in enumerate(zip(dims, guide.axes)):
         _require_datoviz_success(
@@ -410,6 +414,21 @@ def _configure_native_axes3d(
         _require_datoviz_success(
             dvz.dvz_axes3d_set_label(axes, dim, label), "Datoviz 3D axis label setup failed"
         )
+        if markup_ready:
+            # dvz_panel_axes3d can return the same retained handle. Reset every
+            # plain or empty dimension so literal dollars remain literal. PART_AXIS
+            # controls visibility independently of the stored markup.
+            markup = (
+                dvz.DVZ_TEXT_MARKUP_MATHTEXT
+                if label and axis.label_markup is TextMarkup.MATHTEXT
+                else dvz.DVZ_TEXT_MARKUP_PLAIN
+            )
+            if dvz.dvz_axes3d_set_label_markup(axes, dim, int(markup)) != 0:
+                site = f"{guide.id}.{'xyz'[index]}"
+                raise DatovizV04Unsupported(
+                    f"{TextMarkupDiagnosticCode.UNSUPPORTED.value}: axis3d_label {site!r}: "
+                    "dvz_axes3d_set_label_markup failed"
+                )
         explicit = axis.tick_spec.kind is TickSpecKind.EXPLICIT
         if explicit or state.offset[index] != 0.0:
             if not explicit:

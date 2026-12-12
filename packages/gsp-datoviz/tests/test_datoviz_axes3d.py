@@ -173,6 +173,8 @@ def test_too_many_explicit_ticks_and_box_spheres_are_refused():
 class _NoNativeCalls:
     """A runtime stand-in that fails the test on any native call."""
 
+    dvz_axes3d_set_label_markup = None
+
     def __getattr__(self, name: str):
         raise AssertionError(f"native call {name} before the 3D label markup refusal")
 
@@ -186,14 +188,14 @@ def _math_label_scene(label: str | None = "$z_0$"):
 
 
 SITE = (
-    "GSP_TEXT_MARKUP_UNSUPPORTED: axis3d_label 'guide:axes3d.x': Datoviz 3D axis labels have "
-    "no markup setter (dvz_axes3d_set_label_markup is not in the native contract)"
+    "GSP_TEXT_MARKUP_UNSUPPORTED: axis3d_label 'guide:axes3d.x': missing markup setter "
+    "dvz_axes3d_set_label_markup"
 )
 
 
 @pytest.mark.parametrize("advertised", [(), TEXT_MARKUP_CAPABILITIES])
 def test_mathtext_axis3d_labels_are_refused_by_site_with_or_without_the_capability(advertised):
-    """D1: no 3D axis label markup setter exists; the refusal names the site, not the cap."""
+    """An older binding must fail by site even when it advertises general mathtext."""
     scene = _math_label_scene()
     with pytest.raises(DatovizV04Unsupported) as error:
         _text_markup.refuse_unrealized_text_markup(_NoNativeCalls(), scene, advertised)
@@ -211,10 +213,233 @@ def test_mathtext_axis3d_labels_are_refused_before_native_resources():
 
 
 def test_plain_and_empty_axis3d_labels_need_no_markup_setter():
-    _text_markup.refuse_axes3d_label_markup(_scene().axes3d_guides)
+    _text_markup.preflight_axes3d_text(_NoNativeCalls(), _scene().axes3d_guides)
     # MATHTEXT without a label string has nothing to draw.
-    _text_markup.refuse_axes3d_label_markup(_math_label_scene(None).axes3d_guides)
+    _text_markup.preflight_axes3d_text(_NoNativeCalls(), _math_label_scene(None).axes3d_guides)
     _text_markup.refuse_unrealized_text_markup(_NoNativeCalls(), _scene(), ())
+
+
+def _math_runtime():
+    from test_datoviz_text_markup import _fake_runtime
+
+    dvz = _fake_runtime(parse_only=True)
+    dvz.DvzAxes3D = _record(1)
+    dvz.dvz_axes3d_style = lambda: SimpleNamespace(axis_label_size_px=16.0)
+    dvz.calls = []
+    dvz.markup = {}
+    dvz.fail_dim = None
+
+    def setter(axes, dim, markup):
+        dvz.calls.append(("markup", dim, markup))
+        if dim == dvz.fail_dim:
+            return -1
+        dvz.markup[axes, dim] = markup
+        return 0
+
+    setter.argtypes = [ctypes.POINTER(dvz.DvzAxes3D), ctypes.c_int, ctypes.c_int]
+    setter.restype = ctypes.c_int32
+    dvz.dvz_axes3d_set_label_markup = setter
+    return dvz
+
+
+@pytest.mark.parametrize(
+    "field, bad",
+    [
+        ("argtypes", None),
+        ("argtypes", [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]),
+        ("restype", None),
+    ],
+)
+def test_wrong_axes3d_markup_signature_fails_before_parse_or_measure(field, bad):
+    dvz = _math_runtime()
+    setattr(dvz.dvz_axes3d_set_label_markup, field, bad)
+    with pytest.raises(DatovizV04Unsupported, match="axis3d_label 'guide:axes3d.x'.*signature"):
+        _text_markup.refuse_unrealized_text_markup(
+            dvz, _math_label_scene(), TEXT_MARKUP_CAPABILITIES
+        )
+    assert not dvz.check_sizes and not dvz.calls
+
+
+def test_axes3d_math_requires_capability_and_checks_parse_then_measure():
+    dvz = _math_runtime()
+    with pytest.raises(DatovizV04Unsupported, match="axis3d_label .*text.markup.mathtext.v1"):
+        _text_markup.refuse_unrealized_text_markup(dvz, _math_label_scene(), ())
+    assert not dvz.check_sizes
+    with pytest.raises(DatovizV04Unsupported, match="axis3d_label .*matrix"):
+        _text_markup.refuse_unrealized_text_markup(
+            dvz, _math_label_scene(r"$\begin{matrix}$"), TEXT_MARKUP_CAPABILITIES
+        )
+    assert not dvz.measured
+    with pytest.raises(DatovizV04Unsupported, match="axis3d_label .*missing_glyph.*16 px"):
+        _text_markup.refuse_unrealized_text_markup(
+            dvz, _math_label_scene("$你$"), TEXT_MARKUP_CAPABILITIES
+        )
+    scene = _math_label_scene()
+    guide = scene.axes3d_guides[0]
+    guide = replace(guide, style=replace(guide.style, axis_label_font_size_px=23.0))
+    _text_markup.refuse_unrealized_text_markup(
+        dvz, replace(scene, axes3d_guides=(guide,)), TEXT_MARKUP_CAPABILITIES
+    )
+    _text_markup.refuse_unrealized_text_markup(
+        dvz,
+        replace(scene, axes3d_guides=(guide,)),
+        TEXT_MARKUP_CAPABILITIES,
+        canvas_size=CanvasSize.pixel_exact(640, 480).with_requested_device_scale(2.0),
+    )
+    assert dvz.measured == [("$你$", 16.0), ("$z_0$", 23.0), ("$z_0$", 23.0)]
+    assert not dvz.calls
+
+
+@pytest.mark.parametrize(
+    "size, canvas, drawn_px",
+    [
+        (None, CanvasSize.pixel_exact(640, 480), 32.0),
+        (7.8125, CanvasSize.host_logical_px(640, 480), 15.625),
+        (7.75, CanvasSize.host_logical_px(640, 480), 15.5),
+        (15.625, CanvasSize.pixel_exact(640, 480), 15.625),
+        (15.5, CanvasSize.pixel_exact(640, 480), 15.5),
+    ],
+)
+def test_axes3d_hidpi_measurement_matches_formula_draw_size(size, canvas, drawn_px):
+    # A 1000 px rule reaches 64 em at 15.625 drawn pixels. Only an authored
+    # size is converted from canvas to host units before the native screen scale.
+    text = r"$\genfrac{}{}{1000}{}{a}{b}$"
+    dvz = _math_runtime()
+    scene = _math_label_scene(text)
+    guide = scene.axes3d_guides[0]
+    guide = replace(guide, style=replace(guide.style, axis_label_font_size_px=size))
+    scene = replace(scene, axes3d_guides=(guide,))
+
+    def preflight():
+        _text_markup.refuse_unrealized_text_markup(
+            dvz,
+            scene,
+            TEXT_MARKUP_CAPABILITIES,
+            canvas_size=canvas.with_requested_device_scale(2.0),
+        )
+
+    if drawn_px < 15.625:
+        with pytest.raises(DatovizV04Unsupported, match=r"axis3d_label .*limit.space.*15\.5 px"):
+            preflight()
+    else:
+        preflight()
+    assert dvz.measured == [(text, drawn_px)]
+
+
+def test_axes3d_text_buffers_count_utf8_bytes_and_reject_nul_before_parsing():
+    dvz = _math_runtime()
+    _text_markup.preflight_axes3d_text(dvz, _math_label_scene("$" + "é" * 62 + "a$").axes3d_guides)
+    for text in ("$" + "é" * 63 + "$", "$x\0y$"):
+        with pytest.raises(DatovizV04Unsupported, match="axis3d_label .*127 UTF-8 bytes"):
+            _text_markup.refuse_unrealized_text_markup(
+                dvz, _math_label_scene(text), TEXT_MARKUP_CAPABILITIES
+            )
+    tick = TickSpec(kind=TickSpecKind.EXPLICIT, explicit_values=(0.0,), explicit_labels=("é" * 64,))
+    guide = _scene().axes3d_guides[0]
+    with pytest.raises(DatovizV04Unsupported, match="axis3d_tick .*127 UTF-8 bytes"):
+        _text_markup.preflight_axes3d_text(
+            dvz, (replace(guide, axes=(Axis3DSpec(tick_spec=tick),) * 3),)
+        )
+    assert not dvz.check_sizes
+
+
+def _label_renderer():
+    class Ticks(ctypes.Structure):
+        _fields_ = [
+            ("struct_size", ctypes.c_uint32),
+            ("count", ctypes.c_uint32),
+            ("values", ctypes.POINTER(ctypes.c_double)),
+            ("labels", ctypes.POINTER(ctypes.c_char_p)),
+        ]
+
+    dvz = _math_runtime()
+    dvz.DvzAxisTicks = Ticks
+    dvz.DVZ_DIM_X, dvz.DVZ_DIM_Y, dvz.DVZ_DIM_Z = 0, 1, 2
+    dvz.DVZ_AXES3D_PART_AXIS, dvz.DVZ_AXES3D_PART_GRID, dvz.DVZ_AXES3D_PART_PANE = 1, 2, 4
+    axes = object()
+    dvz.dvz_panel_axes3d = lambda panel: axes
+    dvz.dvz_axes3d_set_parts = lambda axes, dim, parts: dvz.calls.append(("parts", dim, parts))
+    dvz.dvz_axes3d_set_label = lambda axes, dim, label: dvz.calls.append(("label", dim, label))
+    dvz.dvz_axes3d_set_ticks = lambda axes, dim, t: dvz.calls.append(
+        ("ticks", dim, t._obj.values[0], t._obj.labels[0])
+    )
+    dvz.dvz_axes3d_set_style = lambda *args: 0
+    dvz.dvz_axes3d_set_visible = lambda *args: 0
+    return SimpleNamespace(dvz=dvz, panel=object(), _scale_canvas_px=float)
+
+
+@pytest.mark.parametrize("visible", [True, False])
+def test_axes3d_label_markup_tracks_dimension_and_leaves_shifted_ticks_plain(visible):
+    renderer = _label_renderer()
+    dvz = renderer.dvz
+    tick = TickSpec(
+        kind=TickSpecKind.EXPLICIT, explicit_values=(5.0e7 + 1,), explicit_labels=("$plain$",)
+    )
+    guide = _scene(limits=OFFSET_LIMITS).axes3d_guides[0]
+    guide = replace(
+        guide,
+        axes=(
+            Axis3DSpec(label_text="$literal$"),
+            Axis3DSpec(label_markup=TextMarkup.MATHTEXT),
+            Axis3DSpec(
+                label_text="$z$",
+                label_markup=TextMarkup.MATHTEXT,
+                axis_visible=visible,
+                tick_spec=tick,
+            ),
+        ),
+    )
+    state = _axes3d.Axes3DPanelState(
+        guide.view_id, DataBox3D(OFFSET_LIMITS), (0.0, 0.0, 5.0e7), OFFSET_LIMITS
+    )
+    _axes3d._configure_native_axes3d(renderer, state, guide)
+    assert dvz.calls == [
+        ("parts", 0, 7),
+        ("label", 0, b"$literal$"),
+        ("markup", 0, 0),
+        ("parts", 1, 7),
+        ("label", 1, b""),
+        ("markup", 1, 0),
+        ("parts", 2, 7 if visible else 6),
+        ("label", 2, b"$z$"),
+        ("markup", 2, 1),
+        ("ticks", 2, 1.0, b"$plain$"),
+    ]
+    dvz.fail_dim = 2
+    with pytest.raises(DatovizV04Unsupported, match="axis3d_label 'guide:axes3d.z'.*failed"):
+        _axes3d._configure_native_axes3d(renderer, state, guide)
+
+
+def test_reused_axes_reset_math_markup_for_plain_dollars_and_empty_dimensions():
+    renderer = _label_renderer()
+    guide = _math_label_scene().axes3d_guides[0]
+    state = _axes3d.Axes3DPanelState(guide.view_id, DataBox3D(LIMITS), (0.0, 0.0, 0.0), LIMITS)
+    _axes3d._configure_native_axes3d(renderer, state, replace(guide, axes=(guide.axes[0],) * 3))
+    axes = state.axes
+    assert [renderer.dvz.markup[axes, dim] for dim in range(3)] == [1, 1, 1]
+    plain = (
+        Axis3DSpec(label_text="$literal$"),
+        Axis3DSpec(label_text="", label_markup=TextMarkup.MATHTEXT),
+        Axis3DSpec(),
+    )
+    _axes3d._configure_native_axes3d(renderer, state, replace(guide, axes=plain))
+    assert state.axes is axes
+    assert [renderer.dvz.markup[axes, dim] for dim in range(3)] == [0, 0, 0]
+    assert ("label", 0, b"$literal$") in renderer.dvz.calls
+
+
+@pytest.mark.parametrize("missing", [True, False])
+def test_old_axes_skip_plain_resets_when_setter_missing_or_incompatible(missing):
+    renderer = _label_renderer()
+    if missing:
+        del renderer.dvz.dvz_axes3d_set_label_markup
+    else:
+        renderer.dvz.dvz_axes3d_set_label_markup.restype = None
+    guide = _math_label_scene(None).axes3d_guides[0]
+    state = _axes3d.Axes3DPanelState(guide.view_id, DataBox3D(LIMITS), (0.0, 0.0, 0.0), LIMITS)
+    _axes3d._configure_native_axes3d(renderer, state, guide)
+    assert not renderer.dvz.markup
+    assert ("label", 0, b"") in renderer.dvz.calls
 
 
 # ---------------------------------------------------------------------------------------------
@@ -461,12 +686,15 @@ def test_native_float32_offset_positions_are_refused():
 
 @native
 def test_native_product_session_refuses_mathtext_axis3d_labels_before_rendering():
-    """D1 on a 3D-capable runtime: the product session refuses by site and draws nothing."""
+    """Older 3D-capable runtimes still refuse before creating renderers."""
     from gsp.backends import SessionRequest
     from gsp_datoviz.session import DatovizSession
 
     with DatovizSession(request=SessionRequest()) as session:
         assert set(BOTH) <= set(session.capabilities.view3d_capabilities)
+        if callable(getattr(session._dvz, "dvz_axes3d_set_label_markup", None)):
+            assert _text_markup.axes3d_markup_diagnostic(session._dvz) is None
+            pytest.skip("runtime has the optional 3D markup setter")
         with pytest.raises(DatovizV04Unsupported) as error:
             session.render(_math_label_scene())
         assert str(error.value) == SITE
