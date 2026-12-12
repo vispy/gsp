@@ -9,6 +9,7 @@ from typing import Any, Literal
 import numpy as np
 import numpy.typing as npt
 from gsp.protocol import (
+    GuideLabelPosition,
     TextMarkup,
     ColorMapId,
     ColorScale,
@@ -554,6 +555,8 @@ class _DatovizView2DAxisState:
     # GSP-SCENE-030 auto-log-v1 tick specs (None on other tick authorities).
     x_auto_log: Any = None
     y_auto_log: Any = None
+    x_label_position: GuideLabelPosition = GuideLabelPosition.CENTER
+    y_label_position: GuideLabelPosition = GuideLabelPosition.CENTER
 
 
 @dataclass

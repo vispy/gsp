@@ -80,6 +80,22 @@ Guides express semantic annotation intent:
 
 Guides are not pre-rendered decorations. Query geometry and exact layout require separate backend capabilities.
 
+### Axis and colorbar label position
+
+`AxisGuide.label_position` and `ColorbarGuide.label_position` use the shared
+`GuideLabelPosition` enum. The optional JSON field accepts `"start"`, `"center"` (default
+when omitted), or `"end"`. On a horizontal axis or ramp these mean left, center and right.
+On a vertical one they mean bottom, center and top. Reversing the scale leaves these
+physical positions unchanged. The field affects only the label, independently of guide
+side, tick labels and markup. Polar and 3D guides retain their own contracts.
+
+The `guide.label_position.v1` extension covers both guide families. Matplotlib uses stock
+label locations. Datoviz requires the matching setter for each endpoint request and
+advertises the extension only with both setters. Center needs neither setter. Browser
+scene-call export refuses endpoints before loading the runtime. Existing restrictions
+on colorbar export still apply. Retained view changes preserve the position. Changing
+guide intent in a retained 2D transaction still requires a new scene.
+
 ### Guide common fields
 
 | Field | Type | Required | Meaning

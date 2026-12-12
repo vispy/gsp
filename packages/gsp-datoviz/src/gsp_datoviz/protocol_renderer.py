@@ -15,6 +15,7 @@ from gsp.frames import FrameSubscription
 from gsp.path_rendering import PathRenderingOptions
 
 from gsp.protocol import (
+    GuideLabelPosition,
     TextMarkup,
     AxisGuideStyle,
     TickSpec,
@@ -82,6 +83,7 @@ from ._xform import (
     refuse_projected_navigation_target,
 )
 from ._axis_scales import refuse_minor_tick_overflow, shows_minor_ticks
+from ._label_position import AXIS_SETTER, COLORBAR_SETTER, apply_position, require_position
 from ._text_markup import set_axis_label_markup, set_colorbar_title_markup
 from ._state import (
     _BUILTIN_COLORMAP_NAMES as _BUILTIN_COLORMAP_NAMES,
@@ -1355,6 +1357,7 @@ class DatovizV04ProtocolRenderer:
 
     def add_colorbar_guide(self, guide: ColorbarGuide) -> Any:
         """Create a native Datoviz colorbar bound to the guide's color scale."""
+        require_position(self.dvz, COLORBAR_SETTER, guide.label_position)
         scale = resolve_color_scale(self.color_scales, guide.color_scale_id)
         diagnostics = _datoviz_colorbar_diagnostics(self.dvz)
         if diagnostics:
@@ -1399,6 +1402,7 @@ class DatovizV04ProtocolRenderer:
         if guide.label:
             self.dvz.dvz_colorbar_set_title(colorbar, guide.label.encode("utf-8"))
             set_colorbar_title_markup(self.dvz, colorbar, guide.label_markup)  # PLAN-MATH-1 M4
+        apply_position(self.dvz, COLORBAR_SETTER, colorbar, guide.label_position)
         self.colorbars[guide.id] = colorbar
         return colorbar
 
@@ -1696,6 +1700,8 @@ class DatovizV04ProtocolRenderer:
         y_label: str | None = None,
         x_label_markup: TextMarkup = TextMarkup.PLAIN,
         y_label_markup: TextMarkup = TextMarkup.PLAIN,
+        x_label_position: GuideLabelPosition = GuideLabelPosition.CENTER,
+        y_label_position: GuideLabelPosition = GuideLabelPosition.CENTER,
         grid: bool = False,
         backend_auto_ticks: bool = True,
         x_tick_values: tuple[float, ...] = (),
@@ -1732,6 +1738,9 @@ class DatovizV04ProtocolRenderer:
         This is a capability-gated proof. It uses only the local v0.4-dev C ABI names
         verified in ``include/datoviz/scene.h`` and exposed by the supplied Python facade.
         """
+        require_position(self.dvz, AXIS_SETTER, x_label_position)
+        require_position(self.dvz, AXIS_SETTER, y_label_position)
+        previous = self.view2d_axis_state
         provider = datoviz_v04_axis_provider_capability(self.dvz)
         if provider.provider_status == "unsupported":
             diagnostic = (
@@ -1782,6 +1791,15 @@ class DatovizV04ProtocolRenderer:
         _configure_axis_review_plot_margins(self.dvz, x_axis)
         _configure_axis_review_plot_margins(self.dvz, y_axis)
 
+        # Panel axes survive reconfiguration. Clear an earlier endpoint only on reset.
+        if previous is not None:
+            for axis, old, new in (
+                (x_axis, previous.x_label_position, x_label_position),
+                (y_axis, previous.y_label_position, y_label_position),
+            ):
+                if old is not new and new is GuideLabelPosition.CENTER:
+                    apply_position(self.dvz, AXIS_SETTER, axis, new, reset=True)
+
         self.view2d_axis_state = _DatovizView2DAxisState(
             x_axis=x_axis,
             y_axis=y_axis,
@@ -1789,6 +1807,8 @@ class DatovizV04ProtocolRenderer:
             y_label=y_label,
             x_label_markup=x_label_markup,
             y_label_markup=y_label_markup,
+            x_label_position=x_label_position,
+            y_label_position=y_label_position,
             grid=grid,
             backend_auto_ticks=backend_auto_ticks,
             x_tick_values=x_tick_values,
@@ -2031,6 +2051,8 @@ class DatovizV04ProtocolRenderer:
         state = self.view2d_axis_state
         if state is None:
             return
+        require_position(self.dvz, AXIS_SETTER, state.x_label_position)
+        require_position(self.dvz, AXIS_SETTER, state.y_label_position)
         from ._axis_scales import apply_log_tick_policy, apply_minor_ticks
         from .guides import NATIVE_THEME_MIN_TICK_SPACING_PT, native_theme_px
 
@@ -2078,3 +2100,5 @@ class DatovizV04ProtocolRenderer:
         if state.y_label is not None:
             self.dvz.dvz_axis_set_label(state.y_axis, state.y_label.encode("utf-8"))
             set_axis_label_markup(self.dvz, state.y_axis, state.y_label_markup)
+        apply_position(self.dvz, AXIS_SETTER, state.x_axis, state.x_label_position)
+        apply_position(self.dvz, AXIS_SETTER, state.y_axis, state.y_label_position)

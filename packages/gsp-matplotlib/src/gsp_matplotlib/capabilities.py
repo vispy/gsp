@@ -8,6 +8,7 @@ from gsp.protocol import (
     AXES3D_GUIDE_CAPABILITY,
     DATA_BOX3D_CAPABILITY,
     SCENE_PAINT_ORDER_2D_CAPABILITY,
+    GUIDE_LABEL_POSITION_CAPABILITY,
     GUIDE_POLAR_CAPABILITY,
     TRANSFORM_POLAR_CAPABILITY,
     VIEW2D_SCALE_LOG_CAPABILITY,
@@ -197,6 +198,7 @@ def capability_snapshot() -> CapabilitySnapshot:
         ),
         output_formats=("png", "svg", "pdf"),
         extensions=(
+            GUIDE_LABEL_POSITION_CAPABILITY,
             TILED_IMAGE_EXTENSION_CAPABILITY,
             "scene.update.points.v1",
             "scene.figure_image_layers.v1",

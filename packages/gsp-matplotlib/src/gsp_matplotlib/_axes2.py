@@ -234,7 +234,7 @@ def _create_secondary_axes(
     # Matplotlib cannot hold a secondary transform across the converter's singularity.
     functions = None if identity else _functions(plan, guide)
     location = guide.side.value
-    label_kwargs = _axis_label_kwargs(axes, guide.style)
+    label_kwargs = _axis_label_kwargs(axes, guide)
     if guide.dimension is AxisDimension.X:
         sec = axes.secondary_xaxis(location, functions=functions)
         axis_name = "x"

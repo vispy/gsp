@@ -44,6 +44,7 @@ from gsp.protocol import (
     CanvasSize,
     ColorScale,
     ColorbarGuide,
+    ColorbarOrientation,
     ExplicitPanelLayoutV1,
     LogicalPixelRect,
     NormalizedRenderTargetRect,
@@ -68,6 +69,7 @@ from gsp.protocol import (
     validate_mesh_visual_flat_lambert,
 )
 from gsp_matplotlib.guides import (
+    label_loc,
     matplotlib_dashes,
     render_axis_guides,
     render_panel_text_guides,
@@ -2107,7 +2109,12 @@ def render_colorbar_guide(
         cax=cax,
         orientation=guide.orientation.value,
     )
-    colorbar.set_label(guide.label, **text_kwargs(guide.label_markup))
+    horizontal = guide.orientation is ColorbarOrientation.HORIZONTAL
+    colorbar.set_label(
+        guide.label,
+        loc=label_loc(guide.label_position, horizontal=horizontal),
+        **text_kwargs(guide.label_markup),
+    )
     if guide.ticks:
         colorbar.set_ticks(guide.ticks)
     if guide.tick_labels is not None:

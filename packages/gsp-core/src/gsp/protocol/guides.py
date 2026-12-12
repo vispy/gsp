@@ -12,6 +12,17 @@ from .ids import validate_id
 from .text_markup import TextMarkup, markup_field
 
 
+GUIDE_LABEL_POSITION_CAPABILITY = "guide.label_position.v1"
+
+
+class GuideLabelPosition(str, Enum):
+    """Physical position along a 2D axis or colorbar, independent of scale direction."""
+
+    START = "start"
+    CENTER = "center"
+    END = "end"
+
+
 class AxisDimension(str, Enum):
     """Supported 2D axis dimensions."""
 
@@ -378,6 +389,7 @@ class AxisGuide:
     converter: AxisConverter | None = None
     # PLAN-MATH-1 M4 (GSP-SCENE-056): markup of ``label_text``; tick labels stay plain.
     label_markup: TextMarkup = TextMarkup.PLAIN
+    label_position: GuideLabelPosition = GuideLabelPosition.CENTER
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -394,6 +406,7 @@ class AxisGuide:
             and not self.tick_spec.minor_visible
         ):
             raise ValueError("AxisGuide minor_grid_visible needs minor ticks in tick_spec")
+        object.__setattr__(self, "label_position", GuideLabelPosition(self.label_position))
         object.__setattr__(
             self,
             "label_markup",

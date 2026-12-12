@@ -382,6 +382,7 @@ def scene_calls_capability_extensions(dvz: Any | None) -> tuple[str, ...]:
 def _preflight(scene: Scene) -> None:
     from gsp.protocol import (
         CanvasSizePolicy,
+        GuideLabelPosition,
         MarkerVisual,
         PathVisual,
         PointVisual,
@@ -397,6 +398,13 @@ def _preflight(scene: Scene) -> None:
             SceneCallsCode.UNSUPPORTED_VIEW3D,
             f"View3D {[v.id for v in scene.views3d]!r}: stage 1 covers 2D panels only",
         )
+    for guide in (*scene.axis_guides, *scene.colorbar_guides):
+        if guide.label_position is not GuideLabelPosition.CENTER:
+            raise unsupported(
+                SceneCallsCode.UNSUPPORTED_SCENE_FEATURE,
+                f"guide.label_position.v1: {guide.id!r} label_position="
+                f"{guide.label_position.value!r} is outside the stage-1 subset",
+            )
     formula = next(scene_markup_items(scene), None)
     if formula is not None:
         raise unsupported(

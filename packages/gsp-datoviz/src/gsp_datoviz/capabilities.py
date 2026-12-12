@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ._label_position import label_position_ready
 from ._fixed_aspect import fixed_aspect_api_ready
 from .figure_layers import figure_layers_ready, frame_updates_ready
 from gsp.retained import RETAINED_2D_CAPABILITY
@@ -22,6 +23,7 @@ from typing import Any, Literal, cast
 
 from gsp.protocol import (
     LAYOUT_ALIGNED_RESERVES_CAPABILITY,
+    GUIDE_LABEL_POSITION_CAPABILITY,
     PANEL_MSAA_CAPABILITY,
     SCENE_PAINT_ORDER_2D_CAPABILITY,
     MESH3D_DATA_VIEW3D_CAPABILITY,
@@ -937,6 +939,7 @@ def gsp_capability_snapshot_from_datoviz(
         view3d_capabilities=view3d_capabilities,
         output_formats=output_formats,
         extensions=(
+            *((GUIDE_LABEL_POSITION_CAPABILITY,) if label_position_ready(dvz) else ()),
             "scene.update.points.v1",
             *(
                 (RETAINED_2D_CAPABILITY,)

@@ -8,6 +8,7 @@ from enum import Enum
 import numpy as np
 import numpy.typing as npt
 
+from .guides import GuideLabelPosition
 from .ids import validate_id
 from .ownership import freeze_array_fields
 from .text_markup import TextMarkup, markup_field
@@ -198,6 +199,7 @@ class ColorbarGuide:
     # PLAN-MATH-1 M4 (GSP-SCENE-056): markup of ``label`` (the colour-bar title); tick labels
     # stay plain.
     label_markup: TextMarkup = TextMarkup.PLAIN
+    label_position: GuideLabelPosition = GuideLabelPosition.CENTER
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -214,6 +216,7 @@ class ColorbarGuide:
         object.__setattr__(self, "placement", placement)
         if not isinstance(self.label, str):
             raise TypeError("label must be a string")
+        object.__setattr__(self, "label_position", GuideLabelPosition(self.label_position))
         object.__setattr__(
             self,
             "label_markup",

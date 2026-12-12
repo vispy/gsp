@@ -19,6 +19,7 @@ from gsp.protocol import (
     AxisGuideStyle,
     AxisScale,
     AxisSide,
+    GuideLabelPosition,
     PanelTextGuide,
     PanelTextRole,
     ResolvedCanvas,
@@ -118,7 +119,7 @@ def _render_x_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
     axes.set_xlim(view.x_range)
     axes.xaxis.set_visible(guide.visible)
     axes.spines[side].set_visible(guide.visible and guide.spine_visible)
-    label_kwargs = _axis_label_kwargs(axes, guide.style)
+    label_kwargs = _axis_label_kwargs(axes, guide)
     axes.set_xlabel(guide.label_text or "", **label_kwargs, **text_kwargs(guide.label_markup))
     _apply_tick_style(axes, "x", guide.style)
     # GSP-SCENE-020: hidden tick labels/marks keep the axis, spine and label.
@@ -162,7 +163,7 @@ def _render_y_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
     axes.set_ylim(view.y_range)
     axes.yaxis.set_visible(guide.visible)
     axes.spines[side].set_visible(guide.visible and guide.spine_visible)
-    label_kwargs = _axis_label_kwargs(axes, guide.style)
+    label_kwargs = _axis_label_kwargs(axes, guide)
     axes.set_ylabel(guide.label_text or "", **label_kwargs, **text_kwargs(guide.label_markup))
     _apply_tick_style(axes, "y", guide.style)
     if guide.side is AxisSide.RIGHT:
@@ -198,8 +199,20 @@ def _resolve_guide_ticks(
     return resolve_ticks(guide.tick_spec, data_range, scale=scale, tick_space=axis.get_tick_space())
 
 
-def _axis_label_kwargs(axes: matplotlib.axes.Axes, style: AxisGuideStyle) -> dict[str, Any]:
-    kwargs: dict[str, Any] = {}
+def label_loc(position: GuideLabelPosition, *, horizontal: bool) -> str:
+    """Map physical endpoints to Matplotlib's stock along-axis label locations."""
+    if position is GuideLabelPosition.CENTER:
+        return "center"
+    if position is GuideLabelPosition.START:
+        return "left" if horizontal else "bottom"
+    return "right" if horizontal else "top"
+
+
+def _axis_label_kwargs(axes: matplotlib.axes.Axes, guide: AxisGuide) -> dict[str, Any]:
+    style = guide.style
+    kwargs: dict[str, Any] = {
+        "loc": label_loc(guide.label_position, horizontal=guide.dimension is AxisDimension.X)
+    }
     if style.axis_label_font_size_px is not None:
         kwargs["fontsize"] = _px_to_points(axes, style.axis_label_font_size_px)
     if style.axis_label_padding_px is not None:

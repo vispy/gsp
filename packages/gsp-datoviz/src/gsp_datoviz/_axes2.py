@@ -53,6 +53,7 @@ from gsp.protocol import (
 )
 
 from ._grid_order import apply_grid_paint, native_grid_cuts
+from ._label_position import AXIS_SETTER, apply_position, require_position
 from ._text_markup import set_axis_label_markup
 from ._probe_runtime import probe_runtime
 from ._state import DatovizV04Unsupported
@@ -442,6 +443,8 @@ def configure_axes2_panel(
         return []
     domains = tuple(d for d in scene.axis_domains if d.view_id == view.id)
     guides = tuple(g for g in scene.axis_guides if g.view_id == view.id)
+    for guide in guides:
+        require_position(renderer.dvz, AXIS_SETTER, guide.label_position)
     if not domains and not any(guide_uses_axes2(g) for g in guides):
         return []
     dvz, panel = renderer.dvz, renderer.panel
@@ -635,6 +638,7 @@ def _update_extra_axis(renderer: DatovizV04ProtocolRenderer, extra: _ExtraAxis) 
     if guide.label_text is not None:
         dvz.dvz_axis_set_label(axis, guide.label_text.encode("utf-8"))
         set_axis_label_markup(dvz, axis, guide.label_markup)  # PLAN-MATH-1 M4
+    apply_position(dvz, AXIS_SETTER, axis, guide.label_position)
 
 
 def attach_domains_for(

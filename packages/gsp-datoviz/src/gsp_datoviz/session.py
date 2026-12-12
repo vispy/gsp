@@ -32,6 +32,7 @@ from ._axes3d import (
     refuse_unrealized_translucent_view3d,
     translucent_view3d_meshes,
 )
+from ._label_position import AXIS_SETTER, COLORBAR_SETTER, require_position
 from ._text_markup import refuse_unrealized_text_markup
 from .figure_layers import frame_updates_ready
 from gsp.backends import SessionRequest
@@ -254,6 +255,10 @@ class DatovizSession:
         self._require_open()
         if not isinstance(scene, Scene):
             raise TypeError("render() requires a gsp.Scene")
+        for axis in scene.axis_guides:
+            require_position(self._dvz, AXIS_SETTER, axis.label_position)
+        for colorbar in scene.colorbar_guides:
+            require_position(self._dvz, COLORBAR_SETTER, colorbar.label_position)
         unsupported_clip_scopes = {
             attachment.clip_scope
             for attachment in scene.attachments
@@ -1143,6 +1148,8 @@ class DatovizSession:
             y_label=y_guide.label_text,
             x_label_markup=x_guide.label_markup,
             y_label_markup=y_guide.label_markup,
+            x_label_position=x_guide.label_position,
+            y_label_position=y_guide.label_position,
             grid=x_guide.grid_visible or y_guide.grid_visible,
             backend_auto_ticks=not explicit,
             x_tick_values=x_guide.tick_spec.explicit_values,

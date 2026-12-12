@@ -44,13 +44,13 @@ Acceptance:
 
 ## Gallery follow-up: axis visibility and empty ticks (R3, R4)
 
-GSP now realizes `AxisGuide.visible`, `spine_visible`, per-dimension `grid_visible` and `TickSpecKind.NONE` on native axes, using `dvz_axis_set_visible`, `show_spine`, per-axis `dvz_axis_set_grid` and an empty explicit tick record. The gated test `packages/gsp-datoviz/tests/test_native_axis_guide_fields.py` verifies spines, single-axis grids and both-hidden axes. Two native gaps remain.
+GSP now realizes `AxisGuide.visible`, `spine_visible`, per-dimension `grid_visible` and `TickSpecKind.NONE` on native axes, using `dvz_axis_set_visible`, `show_spine`, per-axis `dvz_axis_set_grid` and an empty explicit tick record. The gated test `packages/gsp-datoviz/tests/test_native_axis_guide_fields.py` verifies spines, single-axis grids and both-hidden axes. The paired native test also checks the axis label when ticks are empty.
 
-**R3:** an empty explicit tick record also hides the axis label. The `scene.h` contract only promises no ticks, tick labels or grid lines, and Matplotlib keeps the label after `set_xticks([])`.
+**R3** requires an empty explicit tick record to keep the axis label, as Matplotlib does after `set_xticks([])`. The paired engine now measures and draws the label independently of tick count.
 
 **R4:** hiding one axis removes its whole reserve, so the other axis's end tick label is clipped at the panel edge. Hiding Y also collapses the top margin.
 
-VisPy2 accepts `axis("off")` and unlabelled no-tick axes, and keeps independently hidden axes and labelled no-tick axes refused.
+VisPy2 accepts `axis("off")` and labelled or unlabelled axes without ticks. Independently hidden axes still require R4.
 
 Acceptance:
 - a labelled no-tick axis keeps its label;
