@@ -598,6 +598,148 @@ def test_native_queries_keep_data_units_and_refuse_mesh_picks():
         session.close()
 
 
+def _native_frame_rects(renderer):
+    """Native (panel, plot) rects: figure logical px, top-left origin (dvz_panel_frame_info)."""
+    dvz = renderer.dvz
+    snapshot = dvz.dvz_panel_resolve_frame(renderer.panel)
+    try:
+        info = dvz.DvzPanelFrameInfo()
+        assert dvz.dvz_panel_frame_info(snapshot, ctypes.byref(info))
+    finally:
+        dvz.dvz_panel_frame_unref(snapshot)
+    rect = lambda r: (float(r.x), float(r.y), float(r.width), float(r.height))  # noqa: E731
+    return rect(info.panel_rect_px), rect(info.plot_rect_px)
+
+
+@native
+@pytest.mark.parametrize(
+    "perspective,device_scale", [(True, 1.0), (False, 2.0)], ids=["persp-dpr1", "ortho-dpr2"]
+)
+def test_native_titled_view3d_rays_hit_the_drawn_data_points(
+    perspective, device_scale, axes3d_shots
+):
+    """GSP-VIEW-010: without a consumed layout, rays use the native plot rect below a title."""
+    from gsp.protocol import (
+        VIEW3D_QUERY_PAYLOAD_KIND,
+        ExplicitPanelLayoutV1,
+        NormalizedRenderTargetRect,
+        PanelPlacement,
+        PanelTextGuide,
+        PanelTextGuideStyle,
+        PanelTextRole,
+        QueryCoordinateSpace,
+        QueryRequest,
+        QueryStatus,
+        unproject_view3d_plot_ndc_point,
+    )
+
+    size = (640, 480)
+    view = orbit_fixture(
+        azimuth_deg=-60, elevation_deg=28, limits=LIMITS, distance=3.4, perspective=perspective
+    )
+    span = np.array([hi - lo for lo, hi in LIMITS])
+    low = np.array([lo for lo, _ in LIMITS])
+    fractions = np.array(
+        [[x, y, z] for x in (0.25, 0.75) for y in (0.25, 0.75) for z in (0.25, 0.75)]
+    )
+    positions = low + fractions * span
+    title = PanelTextGuide(
+        id="guide:title",
+        panel_id=view.panel_id,
+        role=PanelTextRole.TITLE,
+        text="View3D title\nsecond line",
+        style=PanelTextGuideStyle(title_font_size_px=18.0, guide_margin_px=6.0),
+    )
+    layout = ExplicitPanelLayoutV1(
+        placements=(
+            PanelPlacement(
+                panel_id=view.panel_id,
+                allocation_rect=NormalizedRenderTargetRect(0.1, 0.08, 0.7, 0.86),
+            ),
+        )
+    )
+    canvas = CanvasSize.host_logical_px(*size).with_requested_device_scale(device_scale)
+    scene = axes3d_scene(
+        view,
+        positions=positions,
+        canvas_size=canvas,
+        panel_text_guides=(title,),
+        panel_layout=layout,
+    )
+    session, renderer, png, *_ = _render(scene, keep_open=True)
+    try:
+        axes3d_shots(f"titled_rays_{'persp' if perspective else 'ortho'}_dpr{device_scale:g}", png)
+        panel, plot = _native_frame_rects(renderer)
+        band = plot[1] - panel[1]
+        assert band > 40.0  # two 18 px lines plus margins: the title reserve is real
+        left, top = plot[0] - panel[0], band
+
+        def ray(coordinate):
+            return session.query(
+                QueryRequest(
+                    id="query:titled-ray",
+                    panel_id=view.panel_id,
+                    coordinate=coordinate,
+                    coordinate_space=QueryCoordinateSpace.PANEL,
+                    requested_extension_payload_kinds=(VIEW3D_QUERY_PAYLOAD_KIND,),
+                )
+            )
+
+        def distance(near, far, point):
+            # Normalized DATA units: each axis divided by its limit span.
+            a, b, p = (np.asarray(v, dtype=np.float64) / span for v in (near, far, point))
+            d = b - a
+            return float(np.linalg.norm(np.cross(d, p - a)) / np.linalg.norm(d))
+
+        drawn, old = [], []
+        for point in positions:
+            ndc = project_view3d_data_point(view, tuple(point), aspect_ratio=plot[2] / plot[3])
+            coordinate = (
+                left + (ndc[0] + 1.0) * 0.5 * plot[2],
+                top + (1.0 - ndc[1]) * 0.5 * plot[3],
+            )
+            drawn.append((panel[0] + coordinate[0], panel[1] + coordinate[1]))
+            result = ray(coordinate)
+            assert result.status is QueryStatus.HIT, result.diagnostic
+            payload = result.extension_payload
+            assert distance(payload.near_data_point, payload.far_data_point, point) < 1e-5
+            # Negative control: the whole outer panel and its aspect (the old readback).
+            whole = (-1.0 + 2.0 * coordinate[0] / panel[2], 1.0 - 2.0 * coordinate[1] / panel[3])
+            aspect = panel[2] / panel[3]
+            near, far = (
+                unproject_view3d_plot_ndc_point(view, (*whole, z), aspect_ratio=aspect)
+                for z in (-1.0, 1.0)
+            )
+            old.append(distance(near, far, point))
+        assert max(old) > 1e-2, old
+        # The title band and the outside of the panel are not plot coordinates.
+        for coordinate in ((left + 0.5 * plot[2], 0.5 * band), (-2.0, top + 10.0)):
+            refused = ray(coordinate)
+            assert refused.status is QueryStatus.MISS and not refused.hit
+            assert refused.diagnostic == "query coordinate is outside the renderer plot viewport"
+        # The rays were read at the drawn marker positions. Runtimes before Datoviz 53b5c11
+        # size the perspective camera from the whole panel, so their markers are drawn off
+        # the GSP projection under a title: a native defect the query cannot correct.
+        if perspective:
+            state = renderer.dvz.DvzPanelView3DState()
+            state.struct_size = ctypes.sizeof(state)
+            assert renderer.dvz.dvz_panel_view3d_state(renderer.panel, ctypes.byref(state))
+            m = state.projection_matrix
+            if abs(abs(m[1][1] / m[0][0]) - plot[2] / plot[3]) > 1e-4:
+                pytest.skip("native perspective camera ignores the plot rect (pre-53b5c11)")
+        expected = [(x * device_scale, y * device_scale) for x, y in drawn]
+        side = round(9 * device_scale)
+        found = _red_centroids(_image(png), expected, radius=side, full_pixels=side * side)
+        pairs = [(f, e) for f, e in zip(found, expected) if f]
+        assert len(pairs) >= 4, len(pairs)
+        # Half a pixel of marker snapping, plus the fractional title band (55.2 px) the
+        # native viewport rounds to the device grid: within one device pixel.
+        errors = [max(abs(f[0] - e[0]), abs(f[1] - e[1])) for f, e in pairs]
+        assert max(errors) <= 1.0, errors
+    finally:
+        session.close()
+
+
 @native
 def test_native_style_parts_and_translucent_pane_report(axes3d_shots):
     size = (640, 480)

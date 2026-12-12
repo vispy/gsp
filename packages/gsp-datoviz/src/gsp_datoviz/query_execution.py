@@ -42,13 +42,15 @@ from ._state import (
     DVZ_QUERY_PROFILE_UNSUPPORTED,
     DVZ_SCENE_TARGET_FACE,
     DVZ_SCENE_TARGET_ITEM,
+    DatovizV04Unavailable,
+    DatovizV04Unsupported,
     _ScalarVisualData,
 )
 from .colors import (
     _scalar_payload_for_query_result,
 )
 from .layout import (
-    _datoviz_query_panel_bounds,
+    _datoviz_query_plot_bounds,
     _query_datoviz_panel_frame_guides,
 )
 from .native_api import (
@@ -315,6 +317,18 @@ def query_view3d_ray_context(
             layout_snapshot_id=request.layout_snapshot_id,
             view_snapshot_id=request.view_snapshot_id,
         )
+    try:
+        left, right, top, bottom = self._query_plot_bounds()
+    except DatovizV04Unsupported as exc:
+        return QueryResult(
+            request_id=request.id,
+            status=QueryStatus.UNSUPPORTED,
+            hit=False,
+            panel_coordinate=request.coordinate,
+            diagnostic=f"{View3DDiagnosticCode.VIEW3D_NOT_SUPPORTED.value}: {exc}",
+            layout_snapshot_id=request.layout_snapshot_id,
+            view_snapshot_id=request.view_snapshot_id,
+        )
     snapshot = resolve_view3d_projection_snapshot(
         self.view3d,
         layout_snapshot=self.consumed_layout_snapshot,
@@ -324,20 +338,35 @@ def query_view3d_ray_context(
         request,
         self.view3d,
         snapshot,
-        panel_bounds=self._query_plot_bounds(),
+        # Query y grows downwards; the ray helper takes (left, right, bottom, top).
+        panel_bounds=(left, right, bottom, top),
         layout_snapshot=self.consumed_layout_snapshot,
     )
 
 
 def _query_plot_bounds(self: DatovizV04ProtocolRenderer) -> tuple[float, float, float, float]:
+    """Return the plot rectangle as ``(left, right, top, bottom)`` with a top-left origin.
+
+    Consumed layouts use their plot rectangle in render-target logical pixels. Otherwise the
+    bounds come from the current native frame, relative to the outer panel, in the logical
+    pixels ``dvz_panel_query_px()`` takes (GSP-VIEW-010).
+    """
     if self.consumed_layout_snapshot is not None:
         plot = self.consumed_layout_snapshot.only_panel().plot_rect_px
         return (plot.x, plot.x + plot.width, plot.y, plot.y + plot.height)
-    return _datoviz_query_panel_bounds(
-        self.resolved_canvas.framebuffer_width,
-        self.resolved_canvas.framebuffer_height,
-        self.panel_bounds,
-    )
+    if (
+        self.offscreen_view is None
+        and self.live_view is None
+        and _query_frame_resolution_ready(self.dvz)
+    ):
+        # Until a view is attached, the native frame is laid out at device scale 1 in
+        # framebuffer-sized pixels. Attach the offscreen view that native queries and
+        # capture use, so the bounds match the frame that is drawn.
+        try:
+            self._ensure_offscreen_view()
+        except DatovizV04Unavailable as exc:
+            raise DatovizV04Unsupported(str(exc)) from exc
+    return _datoviz_query_plot_bounds(self.dvz, self.panel)
 
 
 def query_view3d_mesh_triangle_pick(
@@ -474,7 +503,15 @@ def query_view3d_mesh_triangle_pick(
             )
         plot_ndc = plot_logical_px_to_plot_ndc(self.consumed_layout_snapshot, request.panel_xy)
     else:
-        x0, x1, y0, y1 = self._query_plot_bounds()
+        try:
+            x0, x1, y0, y1 = self._query_plot_bounds()
+        except DatovizV04Unsupported as exc:
+            return finish(
+                QueryStatus.UNSUPPORTED,
+                code=View3DMeshPickDiagnosticCode.UNSUPPORTED_BACKEND,
+                message=str(exc),
+                **common,
+            )
         x, y = request.panel_xy
         if not (x0 <= x <= x1 and y0 <= y <= y1):
             return finish(

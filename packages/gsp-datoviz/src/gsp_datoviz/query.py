@@ -256,6 +256,16 @@ def datoviz_query_view3d_ray_context(
             layout_snapshot_id=snapshot.layout_snapshot_id,
             view_snapshot_id=snapshot.view_projection_snapshot_id,
         )
+    if layout_snapshot is None and not _panel_bounds_contain(request.coordinate, panel_bounds):
+        return QueryResult(
+            request_id=request.id,
+            status=QueryStatus.MISS,
+            hit=False,
+            panel_coordinate=request.coordinate,
+            diagnostic="query coordinate is outside the renderer plot viewport",
+            layout_snapshot_id=snapshot.layout_snapshot_id,
+            view_snapshot_id=snapshot.view_projection_snapshot_id,
+        )
 
     plot_ndc = (
         plot_logical_px_to_plot_ndc(layout_snapshot, request.coordinate)
@@ -328,6 +338,14 @@ def _panel_coordinate_to_ndc(
         -1.0 + 2.0 * (x - left) / (right - left),
         -1.0 + 2.0 * (y - bottom) / (top - bottom),
     )
+
+
+def _panel_bounds_contain(
+    coordinate: tuple[float, float], bounds: tuple[float, float, float, float]
+) -> bool:
+    left, right, bottom, top = bounds
+    x, y = coordinate
+    return min(left, right) <= x <= max(left, right) and min(bottom, top) <= y <= max(bottom, top)
 
 
 def _panel_bounds_aspect_ratio(bounds: tuple[float, float, float, float]) -> float:

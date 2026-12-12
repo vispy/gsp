@@ -57,13 +57,41 @@ def _panel_pixel_size(
     return panel_width, panel_height
 
 
-def _datoviz_query_panel_bounds(
-    width: int,
-    height: int,
-    panel_bounds: tuple[float, float, float, float] | None,
-) -> tuple[float, float, float, float]:
-    panel_width, panel_height = _panel_pixel_size(width, height, panel_bounds)
-    return (0.0, panel_width, 0.0, panel_height)
+def _datoviz_query_plot_bounds(dvz: Any, panel: Any) -> tuple[float, float, float, float]:
+    """Return the current native plot rectangle in panel query coordinates.
+
+    The result is ``(left, right, top, bottom)`` in logical pixels relative to the outer panel
+    rectangle, top-left origin: the frame ``dvz_panel_query_px()`` uses. The rectangle is read
+    from a fresh native frame on every call, so titles, guide reserves and resizes made after
+    the render are included (GSP-VIEW-010).
+    """
+    if any(
+        getattr(dvz, name, None) is None
+        for name in ("DvzPanelFrameInfo", "dvz_panel_resolve_frame", "dvz_panel_frame_info")
+    ):
+        raise DatovizV04Unsupported(
+            "Datoviz query plot bounds need the native panel frame readback API"
+        )
+    snapshot = dvz.dvz_panel_resolve_frame(panel)
+    if _is_null_handle(snapshot):
+        raise DatovizV04Unsupported("Datoviz panel frame resolution failed for query bounds")
+    try:
+        info = dvz.DvzPanelFrameInfo()
+        if not dvz.dvz_panel_frame_info(snapshot, _ctypes_pointer_arg(info)):
+            raise DatovizV04Unsupported("Datoviz panel frame info copy failed for query bounds")
+        outer, plot = info.panel_rect_px, info.plot_rect_px
+        left = float(plot.x) - float(outer.x)
+        top = float(plot.y) - float(outer.y)
+        width, height = float(plot.width), float(plot.height)
+    finally:
+        frame_unref = getattr(dvz, "dvz_panel_frame_unref", None)
+        if frame_unref is not None:
+            frame_unref(snapshot)
+    if not all(math.isfinite(v) for v in (left, top, width, height)) or not (
+        width > 0.0 and height > 0.0
+    ):
+        raise DatovizV04Unsupported("Datoviz query plot bounds need a non-empty plot rectangle")
+    return (left, left + width, top, top + height)
 
 
 def _resolve_datoviz_partial_layout_snapshot(

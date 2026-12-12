@@ -24,7 +24,7 @@ from gsp_datoviz.session import DatovizSession
 from test_datoviz_v04_protocol_renderer import (
     DVZ_QUERY_STATUS_HIT,
     DVZ_QUERY_STATUS_MISS,
-    FakeDatovizV04WithRetainedView3D,
+    FakeDatovizV04WithRetainedView3DFrame,
     FakeDvzQueryResult,
     _canonical_view3d_for_datoviz_query,
 )
@@ -35,7 +35,7 @@ class FaceResult(FakeDvzQueryResult):
         super().__init__(face_id=0, freshness_serial=0, **kwargs)
 
 
-class FaceDatoviz(FakeDatovizV04WithRetainedView3D):
+class FaceDatoviz(FakeDatovizV04WithRetainedView3DFrame):
     DvzQueryResult = FaceResult
     DVZ_SCENE_TARGET_FACE = 4
     DVZ_QUERY_CAPABILITY_FACE = 0x08

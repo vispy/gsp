@@ -232,6 +232,9 @@ freshness on HIT and MISS. Ambiguous scenes, stale snapshots, and unsupported ge
 explicitly. This bounded extension does not advertise the strict
 `query.view3d.mesh_triangle_pick.v1` contract. Image pixel/sample targets, billboard text, and
 per-glyph picking remain unsupported. View3D ray construction is separate from item picking.
+Without a consumed layout, Datoviz ray and mesh-pick coordinates are panel-local logical pixels
+with a top-left origin, as for native item queries. Both map them through the panel's current
+native plot rectangle and refuse coordinates in a title band or other guide reserve.
 
 ## Backend limitations
 

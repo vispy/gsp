@@ -1485,6 +1485,52 @@ class FakeDatovizV04WithRetainedView3D(FakeDatovizV04WithMesh):
         return True
 
 
+class FakePanelFrameRects:
+    """Native frame readback for the last created panel: outer and plot rectangles.
+
+    Rectangles are figure logical pixels with a top-left origin, like ``DvzPanelFrameInfo``.
+    ``plot_reserve_px`` (left, top, right, bottom) models title or guide reserves.
+    """
+
+    DvzPanelFrameInfo = FakeDvzPanelFrameInfo
+    plot_reserve_px = (0.0, 0.0, 0.0, 0.0)
+
+    def dvz_panel_resolve_frame(self, panel):
+        self.calls.append(("panel_resolve_frame", panel))
+        return "frame-snapshot"
+
+    def dvz_panel_frame_info(self, snapshot, out):
+        self.calls.append(("panel_frame_info", snapshot))
+        _, _, width, height, _ = next(c for c in reversed(self.calls) if c[0] == "figure")
+        panel = next(c for c in reversed(self.calls) if c[0] in ("panel", "panel_full"))
+        x, y, w, h = panel[2:] if panel[0] == "panel" else (0.0, 0.0, 1.0, 1.0)
+        outer = (x * width, y * height, w * width, h * height)
+        left, top, right, bottom = self.plot_reserve_px
+        out.panel_rect_px = FakeDvzRect(*outer)
+        out.plot_rect_px = FakeDvzRect(
+            outer[0] + left,
+            outer[1] + top,
+            outer[2] - left - right,
+            outer[3] - top - bottom,
+        )
+        return True
+
+    def dvz_panel_frame_unref(self, snapshot):
+        self.calls.append(("panel_frame_unref", snapshot))
+
+
+class FakeDatovizV04WithRetainedView3DFrame(FakePanelFrameRects, FakeDatovizV04WithRetainedView3D):
+    pass
+
+
+def _attach_panel_frame_rects(fake) -> None:
+    """Give one fake instance the FakePanelFrameRects readback."""
+    fake.DvzPanelFrameInfo = FakeDvzPanelFrameInfo
+    fake.plot_reserve_px = FakePanelFrameRects.plot_reserve_px
+    for name in ("dvz_panel_resolve_frame", "dvz_panel_frame_info", "dvz_panel_frame_unref"):
+        setattr(fake, name, getattr(FakePanelFrameRects, name).__get__(fake))
+
+
 class FakeDatovizV04WithInteractiveRetainedView3D(
     FakeDatovizV04WithRetainedView3D, FakeDatovizV04WithInteractive
 ):
@@ -2924,7 +2970,7 @@ def test_datoviz_and_matplotlib_view3d_rays_share_snapshot_geometry(
 def test_datoviz_renderer_view3d_ray_context_uses_current_view_and_bounds():
     view = _canonical_view3d_for_datoviz_query()
     renderer = DatovizV04ProtocolRenderer(
-        dvz=FakeDatovizV04WithRetainedView3D(),
+        dvz=FakeDatovizV04WithRetainedView3DFrame(),
         width=200,
         height=100,
         panel_bounds=(0.0, 0.0, 0.5, 1.0),
@@ -2963,7 +3009,7 @@ def test_datoviz_renderer_view3d_ray_context_rejects_missing_or_stale_view():
     )
 
     view = _canonical_view3d_for_datoviz_query()
-    renderer = DatovizV04ProtocolRenderer(dvz=FakeDatovizV04WithRetainedView3D(), view3d=view)
+    renderer = DatovizV04ProtocolRenderer(dvz=FakeDatovizV04WithRetainedView3DFrame(), view3d=view)
     stale = renderer.query_view3d_ray_context(
         QueryRequest(
             id="query:stale",
@@ -2979,6 +3025,287 @@ def test_datoviz_renderer_view3d_ray_context_rejects_missing_or_stale_view():
     assert View3DDiagnosticCode.VIEW3D_NOT_SUPPORTED.value in str(unsupported.diagnostic)
     assert stale.status == QueryStatus.STALE
     assert stale.diagnostic == View3DDiagnosticCode.QUERY_3D_SNAPSHOT_MISMATCH.value
+
+
+def _oblique_view3d(projection) -> View3D:
+    return View3D(
+        id="view:main",
+        panel_id="panel:main",
+        camera=Camera3D(eye=(2.0, -1.5, 1.2), target=(0.0, 0.0, 0.0), up=(0.0, 0.0, 1.0)),
+        projection=projection,
+    )
+
+
+_OBLIQUE_PROJECTIONS = [
+    PerspectiveProjection3D(fov_y_degrees=40.0, near_far=(0.1, 10.0)),
+    OrthographicProjection3D(xlim=(-1.2, 1.2), ylim=(-0.9, 0.9), near_far=(0.1, 10.0)),
+]
+_RAY_POINTS = [(0.3, -0.2, 0.1), (-0.4, 0.35, -0.25), (0.05, 0.45, 0.4)]
+
+
+def _ray_distance(result, point) -> float:
+    payload = result.extension_payload
+    near = np.asarray(payload.near_data_point)
+    direction = np.asarray(payload.far_data_point) - near
+    offset = np.asarray(point) - near
+    return float(np.linalg.norm(np.cross(direction, offset)) / np.linalg.norm(direction))
+
+
+def _panel_query_xy(view: View3D, point, plot: tuple[float, float, float, float]):
+    """Project a DATA point into panel query coordinates (logical px, top-left origin)."""
+    left, top, width, height = plot
+    ndc = project_view3d_data_point(view, point, aspect_ratio=width / height)
+    return (left + (ndc[0] + 1.0) * 0.5 * width, top + (1.0 - ndc[1]) * 0.5 * height)
+
+
+def _ray_request(coordinate, **kwargs) -> QueryRequest:
+    return QueryRequest(
+        id="query:ray",
+        panel_id="panel:main",
+        coordinate=coordinate,
+        coordinate_space=QueryCoordinateSpace.PANEL,
+        **kwargs,
+    )
+
+
+@pytest.mark.parametrize("projection", _OBLIQUE_PROJECTIONS, ids=["perspective", "orthographic"])
+def test_datoviz_view3d_ray_uses_native_plot_rect_without_consumed_layout(projection):
+    # GSP-VIEW-010: an offset panel whose native plot rect loses a 40 px title band and a
+    # 12 px right reserve. Query coordinates are panel-local logical px, top-left origin.
+    fake = FakeDatovizV04WithRetainedView3DFrame()
+    fake.plot_reserve_px = (0.0, 40.0, 12.0, 0.0)
+    view = _oblique_view3d(projection)
+    renderer = DatovizV04ProtocolRenderer(
+        dvz=fake, width=640, height=480, panel_bounds=(0.1, 0.2, 0.5, 0.6), view3d=view
+    )
+    assert renderer._query_plot_bounds() == (0.0, 308.0, 40.0, 288.0)
+    plot = (0.0, 40.0, 308.0, 248.0)
+
+    for point in _RAY_POINTS:
+        coordinate = _panel_query_xy(view, point, plot)
+        result = renderer.query_view3d_ray_context(
+            _ray_request(coordinate), layout_snapshot_id="layout:datoviz"
+        )
+        assert result.status is QueryStatus.HIT
+        assert result.extension_payload.panel_xy == coordinate
+        assert _ray_distance(result, point) < 1e-9
+        # Negative control: the old whole-panel rectangle and aspect miss the drawn point.
+        snapshot = resolve_view3d_projection_snapshot(view, layout_snapshot_id="layout:datoviz")
+        old = datoviz_query_view3d_ray_context(
+            _ray_request(coordinate), view, snapshot, panel_bounds=(0.0, 320.0, 288.0, 0.0)
+        )
+        assert _ray_distance(old, point) > 1e-3
+
+    # Fresh native geometry: a taller title band moves the plot rect on the next query.
+    fake.plot_reserve_px = (0.0, 64.0, 12.0, 0.0)
+    point = _RAY_POINTS[0]
+    coordinate = _panel_query_xy(view, point, (0.0, 64.0, 308.0, 224.0))
+    result = renderer.query_view3d_ray_context(
+        _ray_request(coordinate), layout_snapshot_id="layout:datoviz"
+    )
+    assert _ray_distance(result, point) < 1e-9
+
+
+def test_datoviz_view3d_ray_refuses_title_band_and_outside_plot_without_consumed_layout():
+    fake = FakeDatovizV04WithRetainedView3DFrame()
+    fake.plot_reserve_px = (0.0, 40.0, 0.0, 0.0)
+    renderer = DatovizV04ProtocolRenderer(
+        dvz=fake,
+        width=640,
+        height=480,
+        panel_bounds=(0.1, 0.2, 0.5, 0.6),
+        view3d=_oblique_view3d(_OBLIQUE_PROJECTIONS[0]),
+    )
+
+    for coordinate in ((160.0, 20.0), (-1.0, 100.0), (321.0, 100.0), (160.0, 289.0)):
+        result = renderer.query_view3d_ray_context(
+            _ray_request(coordinate), layout_snapshot_id="layout:datoviz"
+        )
+        assert result.status is QueryStatus.MISS
+        assert not result.hit and result.extension_payload is None
+        assert result.diagnostic == "query coordinate is outside the renderer plot viewport"
+    edge = renderer.query_view3d_ray_context(
+        _ray_request((0.0, 40.0)), layout_snapshot_id="layout:datoviz"
+    )
+    assert edge.status is QueryStatus.HIT
+    assert edge.visual_coordinate == pytest.approx((-1.0, 1.0))
+    stale = renderer.query_view3d_ray_context(
+        _ray_request((160.0, 20.0), layout_snapshot_id="layout:old"),
+        layout_snapshot_id="layout:datoviz",
+    )
+    assert stale.status is QueryStatus.STALE
+
+
+def test_datoviz_view3d_ray_attaches_the_offscreen_view_before_reading_bounds(monkeypatch):
+    # Before any view, Datoviz lays the frame out at device scale 1; the bounds must come
+    # from the frame the offscreen view draws, as for native queries and capture.
+    fake = FakeDatovizV04WithRetainedView3DFrame()
+    renderer = DatovizV04ProtocolRenderer(
+        dvz=fake,
+        width=640,
+        height=480,
+        panel_bounds=(0.1, 0.2, 0.5, 0.6),
+        view3d=_oblique_view3d(_OBLIQUE_PROJECTIONS[0]),
+    )
+    attached: list[int] = []
+
+    def ensure_offscreen_view():
+        attached.append(len(_calls(fake, "panel_frame_info")))
+        renderer.offscreen_view = "offscreen-view"
+        return renderer.offscreen_view
+
+    monkeypatch.setattr(
+        "gsp_datoviz.query_execution._query_frame_resolution_ready", lambda dvz: True
+    )
+    monkeypatch.setattr(renderer, "_ensure_offscreen_view", ensure_offscreen_view)
+    frame_reads = len(_calls(fake, "panel_frame_info"))
+
+    for _ in range(2):
+        result = renderer.query_view3d_ray_context(
+            _ray_request((160.0, 150.0)), layout_snapshot_id="layout:datoviz"
+        )
+        assert result.status is QueryStatus.HIT
+
+    assert attached == [frame_reads]
+    assert len(_calls(fake, "panel_frame_info")) == frame_reads + 2
+
+
+class FakeDatovizFacePickFrame(FakeDatovizV04WithRetainedView3DFrame):
+    DvzQueryResult = FakeDvzQueryResult
+    DVZ_SCENE_TARGET_FACE = 4
+    DVZ_QUERY_CAPABILITY_FACE = 0x08
+
+    def dvz_query_request(self):
+        return type("FakeDvzQueryRequest", (), {})()
+
+    def dvz_panel_query_px(self, panel, x, y, request):
+        self.calls.append(("panel_query_px", panel, x, y, request))
+        return 0
+
+    def dvz_scene_poll_query(self, scene, out_result):
+        result = FakeDvzQueryResult(
+            status=DVZ_QUERY_STATUS_HIT,
+            hit=True,
+            visual_id=789,
+            visual_family=8,
+            resolved_target=4,
+            face_id=0,
+            freshness_serial=17,
+        )
+        for name, value in vars(result).items():
+            setattr(out_result, name, value)
+        return True
+
+
+def _single_mesh_renderer(fake) -> DatovizV04ProtocolRenderer:
+    renderer = DatovizV04ProtocolRenderer(
+        dvz=fake,
+        width=640,
+        height=480,
+        panel_bounds=(0.1, 0.2, 0.5, 0.6),
+        view3d=_oblique_view3d(_OBLIQUE_PROJECTIONS[0]),
+    )
+    renderer.add_mesh_visual(
+        MeshVisual(
+            id="visual:face-pick",
+            positions=np.asarray(
+                [[-1.0, -1.0, 0.0], [1.0, -1.0, 0.0], [0.0, 1.0, 0.0]], dtype=np.float32
+            ),
+            faces=np.asarray([[0, 1, 2]], dtype=np.uint32),
+            coordinate_space=CoordinateSpace.DATA,
+            color=np.asarray([255, 255, 255, 255], dtype=np.uint8),
+        )
+    )
+    return renderer
+
+
+def test_datoviz_mesh_pick_and_ray_share_the_native_plot_rect():
+    fake = FakeDatovizFacePickFrame()
+    fake.plot_reserve_px = (0.0, 40.0, 12.0, 0.0)
+    renderer = _single_mesh_renderer(fake)
+    view = renderer.view3d
+    coordinate = _panel_query_xy(view, _RAY_POINTS[0], (0.0, 40.0, 308.0, 248.0))
+
+    pick = renderer.query_view3d_mesh_triangle_pick(
+        View3DMeshTrianglePickRequest(view_id=view.id, panel_xy=coordinate),
+        layout_snapshot_id="layout:datoviz",
+    )
+    ray = renderer.query_view3d_ray_context(
+        _ray_request(coordinate), layout_snapshot_id="layout:datoviz"
+    )
+
+    assert pick.status is QueryStatus.HIT
+    assert ray.status is QueryStatus.HIT
+    assert pick.extension_payload.plot_ndc_xy == pytest.approx(ray.extension_payload.plot_ndc)
+    # The native FACE query receives the same panel coordinate, unchanged.
+    assert [call[2:4] for call in _calls(fake, "panel_query_px")] == [coordinate]
+
+    band = renderer.query_view3d_mesh_triangle_pick(
+        View3DMeshTrianglePickRequest(view_id=view.id, panel_xy=(160.0, 20.0)),
+        layout_snapshot_id="layout:datoviz",
+    )
+    assert band.status is QueryStatus.INVALID
+    assert band.diagnostic == View3DMeshPickDiagnosticCode.INVALID_OUTSIDE_PANEL.value
+    assert len(_calls(fake, "panel_query_px")) == 1
+
+
+def test_datoviz_view3d_queries_refuse_without_native_frame_readback():
+    fake = FakeDatovizV04WithRetainedView3D()
+    renderer = _single_mesh_renderer(fake)
+
+    ray = renderer.query_view3d_ray_context(
+        _ray_request((50.0, 50.0)), layout_snapshot_id="layout:datoviz"
+    )
+    pick = renderer.query_view3d_mesh_triangle_pick(
+        View3DMeshTrianglePickRequest(view_id=renderer.view3d.id, panel_xy=(50.0, 50.0)),
+        layout_snapshot_id="layout:datoviz",
+    )
+
+    assert ray.status is QueryStatus.UNSUPPORTED
+    assert ray.diagnostic.startswith(View3DDiagnosticCode.VIEW3D_NOT_SUPPORTED.value)
+    assert "panel frame readback" in ray.diagnostic
+    assert pick.status is QueryStatus.UNSUPPORTED
+    assert pick.diagnostic == View3DMeshPickDiagnosticCode.UNSUPPORTED_BACKEND.value
+    assert not _calls(fake, "panel_query_px")
+
+
+def test_datoviz_view3d_queries_keep_refusing_a_stale_consumed_layout():
+    fake = FakeDatovizV04WithRetainedView3DFrame()
+    view = replace(_canonical_view3d_for_datoviz_query(), panel_id="panel:main")
+    layout = resolved_single_panel_fixture(
+        snapshot_id="layout:consumed",
+        render_target=RenderTarget(800, 600),
+        panel_rect_px=LogicalPixelRect(0, 0, 800, 600),
+        plot_rect_px=LogicalPixelRect(200, 150, 400, 400),
+        view_id=view.id,
+    )
+    renderer = DatovizV04ProtocolRenderer(dvz=fake, view3d=view, consumed_layout_snapshot=layout)
+    frame_reads = len(_calls(fake, "panel_frame_info"))
+
+    ray = renderer.query_view3d_ray_context(
+        _ray_request((400.0, 350.0)), layout_snapshot_id="layout:old"
+    )
+    pick = renderer.query_view3d_mesh_triangle_pick(
+        View3DMeshTrianglePickRequest(view_id=view.id, panel_xy=(400.0, 350.0)),
+        layout_snapshot_id="layout:old",
+    )
+    fresh = renderer.query_view3d_ray_context(
+        _ray_request((400.0, 350.0)), layout_snapshot_id="layout:consumed"
+    )
+    band = renderer.query_view3d_ray_context(
+        _ray_request((400.0, 100.0)), layout_snapshot_id="layout:consumed"
+    )
+
+    assert ray.status is QueryStatus.STALE
+    assert ray.diagnostic == "View3D ray query references a stale consumed layout snapshot"
+    assert pick.status is QueryStatus.STALE
+    assert pick.diagnostic == View3DMeshPickDiagnosticCode.STALE_LAYOUT_SNAPSHOT.value
+    # The consumed path keeps the consumed plot rectangle and never reads the native frame.
+    assert fresh.status is QueryStatus.HIT
+    assert fresh.visual_coordinate == pytest.approx((0.0, 0.0))
+    assert band.status is QueryStatus.MISS
+    assert band.diagnostic == "query coordinate is outside the consumed data viewport"
+    assert len(_calls(fake, "panel_frame_info")) == frame_reads
 
 
 def test_datoviz_renderer_mesh_triangle_pick_rejects_scene_without_one_mesh():
@@ -3000,7 +3327,7 @@ def test_datoviz_renderer_mesh_triangle_pick_rejects_scene_without_one_mesh():
 
 
 def test_datoviz_renderer_mesh_triangle_pick_uses_public_face_identity():
-    class FakeDatovizFacePick(FakeDatovizV04WithRetainedView3D):
+    class FakeDatovizFacePick(FakeDatovizV04WithRetainedView3DFrame):
         DvzQueryResult = FakeDvzQueryResult
         DVZ_SCENE_TARGET_FACE = 4
         DVZ_QUERY_CAPABILITY_FACE = 0x08
@@ -5410,7 +5737,7 @@ def test_retained_view3d_navigation_updates_perspective_camera_without_reupload(
 
 
 def test_retained_view3d_state_readback_reports_snapshot_identity():
-    fake = FakeDatovizV04WithRetainedView3D()
+    fake = FakeDatovizV04WithRetainedView3DFrame()
     view3d = _canonical_view3d_for_datoviz_query()
     renderer = DatovizV04ProtocolRenderer(dvz=fake, view3d=view3d)
 
@@ -5641,6 +5968,9 @@ def test_datoviz_live_view3d_navigation_replays_canonical_actions_without_reuplo
     assert renderer.retained_view3d_update_stats.visual_rebuilds == baseline_visual_rebuilds
     assert _calls(fake, "request_frame") == [("request_frame", "live-view")]
 
+    # The ray reads the native plot rectangle. Attach frame readback only now, so the
+    # navigation above still runs without it.
+    _attach_panel_frame_rects(fake)
     snapshot = renderer.resolve_retained_view3d_state_snapshot(
         layout_snapshot_id=session.layout_snapshot_id
     )

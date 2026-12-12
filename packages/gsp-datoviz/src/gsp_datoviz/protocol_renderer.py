@@ -546,7 +546,7 @@ from .layout import (
     _datoviz_protocol_id as _datoviz_protocol_id,
 )
 from .layout import (
-    _datoviz_query_panel_bounds as _datoviz_query_panel_bounds,
+    _datoviz_query_plot_bounds as _datoviz_query_plot_bounds,
 )
 from .layout import (
     _datoviz_vec3_tuple as _datoviz_vec3_tuple,
