@@ -76,7 +76,7 @@ from . import path_lines as _path_lines
 from . import query_execution as _query_execution
 from . import visual_lowering as _visual_lowering
 from ._aligned_grid import create_aligned_panel
-from ._xform import apply_projection
+from ._xform import apply_projection, refuse_projected_navigation
 from ._axis_scales import refuse_minor_tick_overflow, shows_minor_ticks
 from ._text_markup import set_axis_label_markup, set_colorbar_title_markup
 from ._state import (
@@ -1875,6 +1875,8 @@ class DatovizV04ProtocolRenderer:
         """Apply an accepted S035 navigation View2D as a retained panel update."""
         from ._axes2 import update_axes2_axes
 
+        # ARCH-XFORM-1 v1: refuse projected navigation before any renderer or native change.
+        refuse_projected_navigation(self, view)
         self.view = view
         panel_view = self.apply_datoviz_data_view2d(view)
         self.update_view2d_axes(view)

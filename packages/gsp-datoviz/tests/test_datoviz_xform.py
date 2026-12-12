@@ -30,12 +30,19 @@ from gsp.protocol import (
     ImageOrigin,
     ImageVisual,
     Interpolation,
+    LogicalPixelRect,
     MeshVisual,
     PathVisual,
     PrimitiveTopology,
     PrimitiveVisual,
+    QueryCoordinateSpace,
+    QueryPayload,
+    QueryRequest,
+    QueryStatus,
     SegmentVisual,
+    View2D,
     VisualAttachment,
+    pan_view2d,
     plane_to_plot_px,
     view_project,
 )
@@ -647,3 +654,157 @@ def test_native_every_family_draws_on_a_polar_panel_without_frame_failure(family
     png, _, diagnostics = _render(scene)
     assert _image(png).shape[:2] == (480, 480)
     assert not any(item.startswith("GSP_ATTACH_") for item in diagnostics), diagnostics
+
+
+# ---------------------------------------------------------------------------------------------
+# Raw projected navigation: refused by name before any mutation (ARCH-XFORM-1 v1)
+# ---------------------------------------------------------------------------------------------
+
+_NAV_REFUSED = CoordTransformDiagnosticCode.PROJECTED_FIELD_UNSUPPORTED.value
+_NAV_PLOT = LogicalPixelRect(0.0, 0.0, 400.0, 400.0)
+
+
+class _RecordingDvz:
+    """Records every native attribute access: a refused navigation reaches no Datoviz call."""
+
+    def __init__(self) -> None:
+        self.calls: list[str] = []
+
+    def __getattr__(self, name: str):
+        self.calls.append(name)
+        return lambda *args, **kwargs: 0
+
+
+def _cartesian_view(panel_id: str = "panel:cartesian") -> View2D:
+    return View2D(id=f"view:{panel_id}", panel_id=panel_id, x_range=(0.0, 10.0), y_range=(0.0, 5.0))
+
+
+def _raw_renderer(active: View2D, *others: View2D):
+    """A raw renderer whose ``active`` panel is selected; panel states keep every view."""
+    from gsp_datoviz.protocol_renderer import DatovizV04ProtocolRenderer
+
+    renderer = object.__new__(DatovizV04ProtocolRenderer)
+    renderer.dvz = _RecordingDvz()
+    renderer.panel = "native-panel"
+    renderer.panel_id = active.panel_id
+    renderer.view = active
+    renderer._panel_states = {
+        view.panel_id: SimpleNamespace(view=view, panel=f"native-{view.panel_id}")
+        for view in (active, *others)
+    }
+    return renderer
+
+
+def _navigation_cases():
+    polar = polar_view()
+    panned = pan_view2d(polar, _NAV_PLOT, 30.0, 0.0)
+    cartesian = _cartesian_view()
+    onto_polar_panel = _cartesian_view(polar.panel_id)
+    return {
+        # The F1 reproducer: a GSP pan of the shown polar view.
+        "pan-active-polar": ((polar,), panned, polar.id),
+        # A Cartesian view sent to the active polar panel.
+        "cartesian-onto-active-polar": ((polar,), onto_polar_panel, polar.id),
+        # A polar pan while another (Cartesian) panel is active.
+        "polar-while-cartesian-active": ((cartesian, polar), panned, polar.id),
+        # A Cartesian view for the inactive polar panel: only its stored view says projected.
+        "cartesian-onto-stored-polar": ((cartesian, polar), onto_polar_panel, polar.id),
+    }
+
+
+@pytest.mark.parametrize("case", sorted(_navigation_cases()))
+def test_raw_projected_navigation_is_refused_before_any_mutation(case):
+    views, incoming, named = _navigation_cases()[case]
+    renderer = _raw_renderer(*views)
+    before = dict(vars(renderer))
+    stored = {pid: state.view for pid, state in renderer._panel_states.items()}
+    assert incoming.x_range != views[-1].x_range or incoming.kind != views[-1].kind
+    with pytest.raises(DatovizV04Unsupported, match=_NAV_REFUSED) as refused:
+        renderer.apply_retained_view2d_navigation(incoming)
+    assert repr(named) in str(refused.value)
+    assert "refused in v1" in str(refused.value)
+    # Atomic: no renderer attribute rebound or added, no panel view replaced, no native call.
+    after = vars(renderer)
+    assert after.keys() == before.keys()
+    assert all(after[name] is value for name, value in before.items())
+    assert {pid: state.view for pid, state in renderer._panel_states.items()} == stored
+    assert all(renderer._panel_states[pid].view is view for pid, view in stored.items())
+    assert renderer.dvz.calls == []
+
+
+def test_cartesian_navigation_passes_the_projected_guard():
+    cartesian = _cartesian_view()
+    panned = pan_view2d(cartesian, _NAV_PLOT, 30.0, -12.0)
+    assert panned.x_range != cartesian.x_range
+    # Single Cartesian panel, and a Cartesian panel beside a projected one.
+    for renderer in (_raw_renderer(cartesian), _raw_renderer(cartesian, polar_view())):
+        assert _xform.refuse_projected_navigation(renderer, panned) is None
+        assert renderer.dvz.calls == []
+    twin = _cartesian_view("panel:twin")
+    renderer = _raw_renderer(twin, cartesian, polar_view())
+    assert _xform.refuse_projected_navigation(renderer, pan_view2d(twin, _NAV_PLOT, 5, 5)) is None
+
+
+@native
+def test_native_refused_projected_navigation_keeps_image_query_and_native_view(xform_shots):
+    from gsp_datoviz._fixed_aspect import native_plot_rect
+
+    from conformance import polar_support as ps
+
+    scene = ps.query_scene(image=False)
+    view = scene.views2d[0]
+    request = QueryRequest(
+        id="query:polar-navigation",
+        panel_id=view.panel_id,
+        coordinate=(float(MARKERS[1, 0]), float(MARKERS[1, 1])),
+        coordinate_space=QueryCoordinateSpace.DATA,
+        requested_payload=(QueryPayload.IDENTITY, QueryPayload.COORDINATE),
+    )
+    session = _lowering_session()
+    try:
+        renderer = session.render(scene)
+        dvz = renderer.dvz
+
+        def native_state():
+            desc = dvz.dvz_coord_transform_desc()
+            assert dvz.dvz_panel_coord_transform(renderer.panel, ctypes.byref(desc))
+            polar = dvz.DvzPolarAxesState()
+            polar.struct_size = ctypes.sizeof(polar)
+            axes = renderer._gsp_polar_axes[view.panel_id]
+            assert dvz.dvz_polar_axes_state(axes, ctypes.byref(polar))
+            view2d = dvz.DvzPanelView2DState()
+            view2d.struct_size = ctypes.sizeof(view2d)
+            assert dvz.dvz_panel_view2d_state(renderer.panel, ctypes.byref(view2d))
+            return {
+                "domains": (tuple(view2d.domain_x), tuple(view2d.domain_y)),
+                "view2d": bytes(view2d),
+                "transform": bytes(desc),
+                "polar_axes": bytes(polar),
+                "plot": native_plot_rect(dvz, renderer.panel),
+            }
+
+        before_png = bytes(session.capture())
+        before_query = session.query(request)
+        before_state = native_state()
+        shown = renderer.view
+        before_attrs = dict(vars(renderer))
+        panned = pan_view2d(shown, before_state["plot"], 30.0, 0.0)
+        assert panned.x_range != shown.x_range
+        with pytest.raises(DatovizV04Unsupported, match=_NAV_REFUSED):
+            renderer.apply_retained_view2d_navigation(panned)
+        assert renderer.view is shown
+        assert all(vars(renderer)[name] is value for name, value in before_attrs.items())
+        after_state = native_state()
+        after_png = bytes(session.capture())
+        after_query = session.query(request)
+    finally:
+        session.close()
+    xform_shots("polar_navigation_refused_before", before_png)
+    xform_shots("polar_navigation_refused_after", after_png)
+    # The native ranges are the authored (theta, r) ranges before and after the refusal.
+    assert before_state["domains"] == (view.x_range, view.y_range)
+    assert after_state == before_state
+    assert after_png == before_png
+    assert before_query.status is QueryStatus.HIT
+    assert before_query.data_coordinate == pytest.approx(tuple(MARKERS[1]), rel=1e-9)
+    assert repr(after_query) == repr(before_query)

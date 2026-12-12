@@ -318,6 +318,23 @@ def refuse_unrealized_xform(
                 )
 
 
+def refuse_projected_navigation(renderer: Any, view: View2D) -> None:
+    """Refuse, by name and before any mutation, a raw View2D navigation on a projected panel.
+
+    ARCH-XFORM-1 v1 has no projected navigation (no polar gestures). The session never enables
+    it; this guards the raw renderer entry point. The incoming view, the active view and the
+    stored view of the incoming view's panel must all be Cartesian.
+    """
+    states = getattr(renderer, "_panel_states", None) or {}
+    stored = states.get(getattr(view, "panel_id", None))
+    for candidate in (view, renderer.view, None if stored is None else stored.view):
+        if isinstance(candidate, View2D) and candidate.kind is ViewKind.VIEW2D_PROJECTED:
+            raise DatovizV04Unsupported(
+                f"{_FIELD}: live navigation of projected view {candidate.id!r} on panel "
+                f"{candidate.panel_id!r} is refused in v1"
+            )
+
+
 # ---------------------------------------------------------------------------------------------
 # Lowering
 # ---------------------------------------------------------------------------------------------
@@ -464,5 +481,6 @@ __all__ = [
     "datoviz_xform_capabilities",
     "datoviz_xform_diagnostics",
     "projected_attachment_diagnostics",
+    "refuse_projected_navigation",
     "refuse_unrealized_xform",
 ]

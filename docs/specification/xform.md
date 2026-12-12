@@ -157,4 +157,4 @@ The Datoviz adapter maps a projected view onto the native coordinate-transform A
   - a CPU-only qualification gate for the native polar audit, which requires an atomic refusal of `dvz_panel_set_view2d` (PA2).
 
   Older runtimes, and the audited `d0d136fdc` pin, advertise nothing. Projected scenes are then refused with `GSP_VIEW2D_TRANSFORM_UNSUPPORTED` and the reason.
-- **Refusals.** Live navigation on projected panels is refused in v1. Item queries and the polar guide follow [Polar axis guides](polar-guides.md).
+- **Refusals.** Live navigation on projected panels is refused in v1. The session enables no controller on a projected view, and the raw renderer entry `apply_retained_view2d_navigation` refuses a View2D with `GSP_VIEW2D_PROJECTED_FIELD_UNSUPPORTED` when the incoming view, the active view or the target panel's view is projected. It refuses before any renderer, guide or native change. Item queries and the polar guide follow [Polar axis guides](polar-guides.md).
