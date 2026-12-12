@@ -111,6 +111,31 @@ def test_formula_title_measurement_uses_the_drawing_style(monkeypatch, bold) -> 
     assert renderer.calls["layout"][1] == pytest.approx((48 - 38 - 1) / 2)
 
 
+@pytest.mark.parametrize("bold", [False, True])
+@pytest.mark.parametrize("text", ["Plain gyp", "Literal $x$"])
+def test_plain_title_gap_uses_measured_native_font_box(monkeypatch, bold, text) -> None:
+    from gsp.protocol import TextMarkup
+    from gsp_datoviz import _figure_title
+
+    renderer = _renderer()
+    renderer.scene = object()
+    calls = []
+
+    def box(dvz, scene, string, size, style, markup):
+        calls.append((scene, string, size, style.renderer, style.bold, markup))
+        return (24.0, 8.0)
+
+    monkeypatch.setattr(_figure_title, "native_text_box_extent", box)
+    guide = FigureTitleGuide(
+        "guide:ft", text, BAND, style=FigureTitleGuideStyle(font_size_px=24.0, bold=bold)
+    )
+    add_figure_title(renderer, guide)
+    style = renderer.calls["style"]
+    assert calls == [(renderer.scene, text, 24.0, style.renderer, bold, TextMarkup.PLAIN)]
+    line = max(1.2 * 24, 32)
+    assert renderer.calls["layout"][1] == pytest.approx(max(0, (48 - line - 1) / 2))
+
+
 def test_native_rejections_fail_explicitly() -> None:
     guide = FigureTitleGuide("guide:ft", "T", BAND)
     with pytest.raises(DatovizV04Unsupported, match="rejected the figure title"):

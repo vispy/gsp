@@ -7,9 +7,10 @@ from typing import TYPE_CHECKING
 from gsp_datoviz._text_markup import (
     native_formula_box_extent,
     native_text_extent,
+    native_text_box_extent,
     set_style_markup,
 )
-from gsp.protocol import FigureTitleGuide, is_formula
+from gsp.protocol import FigureTitleGuide, TextMarkup, is_formula
 
 if TYPE_CHECKING:
     from .protocol_renderer import DatovizV04ProtocolRenderer
@@ -17,7 +18,7 @@ if TYPE_CHECKING:
 FIGURE_TITLE_ADAPTATION = (
     "figure_title_native_panel_title_on_reserved_band: one viewless native panel covers the "
     "producer-reserved band and carries the native top-centred title; gaps centre the line "
-    "vertically using the native 1.2 em title line box, keeping the one-pixel plot the "
+    "vertically using the measured native font/formula box and 1.2 em line advance, keeping the one-pixel plot the "
     "native reserve requires"
 )
 LINE_BOX_EM = 1.2
@@ -70,6 +71,22 @@ def add_figure_title(renderer: DatovizV04ProtocolRenderer, guide: FigureTitleGui
                 dvz, renderer.scene, guide.text, size_px, measure_style
             )
             line_px = max(line_px, ascent + descent)
+    else:
+        # Plain native titles include the font descent too. A fixed 1.2 em estimate can
+        # over-allocate the gap and make a fitting title fail its native reserve check.
+        measure_style = dvz.dvz_text_style()
+        measure_style.renderer = _text_renderer_value(dvz)
+        measure_style.bold = guide.style.bold
+        box = native_text_box_extent(
+            dvz,
+            getattr(renderer, "scene", None),
+            guide.text,
+            size_px,
+            measure_style,
+            TextMarkup.PLAIN,
+        )
+        if box is not None:
+            line_px = max(line_px, box[0] + box[1])
     gap_px = max(0.0, (band_px - line_px - 1.0) / 2.0)
     desc = dvz.dvz_panel_title_desc()
     text = guide.text.encode("utf-8")

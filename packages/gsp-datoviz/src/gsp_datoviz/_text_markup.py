@@ -355,9 +355,16 @@ def native_measure_check(
     )
 
 
-def _measure_rc(dvz: Any, scene: Any, text: str, size_px: float, style: Any) -> tuple[int, Any]:
+def _measure_rc(
+    dvz: Any,
+    scene: Any,
+    text: str,
+    size_px: float,
+    style: Any,
+    markup: TextMarkup = TextMarkup.MATHTEXT,
+) -> tuple[int, Any]:
     style.size_px = float(size_px)
-    style.markup = int(dvz.DVZ_TEXT_MARKUP_MATHTEXT)
+    style.markup = int(dvz.DVZ_TEXT_MARKUP_MATHTEXT) if markup is TextMarkup.MATHTEXT else 0
     extent = dvz.DvzTextExtent()
     extent.struct_size = ctypes.sizeof(dvz.DvzTextExtent)
     rc = dvz.dvz_text_measure(
@@ -383,10 +390,10 @@ def native_text_extent(
     return float(extent.width_px), float(extent.ascent_px), float(extent.descent_px)
 
 
-def native_formula_box_extent(
-    dvz: Any, scene: Any, text: str, size_px: float, style: Any
+def native_text_box_extent(
+    dvz: Any, scene: Any, text: str, size_px: float, style: Any, markup: TextMarkup
 ) -> tuple[float, float] | None:
-    """Formula line-box (ascent, descent) in logical px, or None on a V0 ``DvzTextExtent``.
+    """Measured font/formula line box (ascent, descent) in logical px, or None on a V0 ``DvzTextExtent``.
 
     NM4-01: native reserves use the formula box, not the ink extent. Only a 28-byte record
     with ``box_ascent_px``/``box_descent_px`` at their pinned offsets carries it.
@@ -399,14 +406,24 @@ def native_formula_box_extent(
         for n, o in NATIVE_TEXT_EXTENT_BOX_FIELDS
     ):
         return None
-    rc, extent = _measure_rc(dvz, scene, text, size_px, style)
+    rc, extent = _measure_rc(dvz, scene, text, size_px, style, markup)
     if rc != 0:
-        raise DatovizV04Unsupported(
-            f"{TextMarkupDiagnosticCode.FORMULA_REFUSED.value}: dvz_text_measure refused {text!r}"
+        code = (
+            TextMarkupDiagnosticCode.FORMULA_REFUSED
+            if markup is TextMarkup.MATHTEXT
+            else TextMarkupDiagnosticCode.UNSUPPORTED
         )
+        raise DatovizV04Unsupported(f"{code.value}: dvz_text_measure refused {text!r}")
     if int(extent.struct_size) != 28:
         return None  # the runtime wrote only the V0 fields
     return float(extent.box_ascent_px), float(extent.box_descent_px)
+
+
+def native_formula_box_extent(
+    dvz: Any, scene: Any, text: str, size_px: float, style: Any
+) -> tuple[float, float] | None:
+    """Measure the native formula line box, or return None for the V0 extent record."""
+    return native_text_box_extent(dvz, scene, text, size_px, style, TextMarkup.MATHTEXT)
 
 
 # ---------------------------------------------------------------------------------------------

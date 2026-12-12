@@ -304,6 +304,37 @@ def test_formula_box_extent_is_read_only_from_the_28_byte_record() -> None:
     assert box == (14.0, 6.0)
 
 
+def test_plain_box_measurement_preserves_literal_markup_and_drawing_style() -> None:
+    runtime = _fake_runtime(extent_cls=_BoxExtent)
+    seen = []
+    measure = runtime.dvz_text_measure
+
+    def plain(scene, style, string, extent):
+        seen.append((style._obj.markup, style._obj.renderer, style._obj.bold, string))
+        return measure(scene, style, string, extent)
+
+    runtime.dvz_text_measure = plain
+    style = _Style(renderer=3, bold=True, markup=1)
+    result = _text_markup.native_text_box_extent(
+        runtime, object(), "Literal $x$", 12.0, style, TextMarkup.PLAIN
+    )
+    assert result == (14.0, 6.0)
+    assert seen == [(0, 3, True, b"Literal $x$")]
+    old = _fake_runtime()
+    assert (
+        _text_markup.native_text_box_extent(
+            old, object(), "Plain", 12.0, _Style(), TextMarkup.PLAIN
+        )
+        is None
+    )
+
+
+def test_shared_box_measurement_preserves_formula_refusal_code() -> None:
+    runtime = _fake_runtime(extent_cls=_BoxExtent)
+    with pytest.raises(DatovizV04Unsupported, match="^GSP_TEXT_MARKUP_FORMULA_REFUSED:"):
+        _text_markup.native_formula_box_extent(runtime, object(), "你", 12.0, _Style())
+
+
 # ---------------------------------------------------------------------------------------------
 # Preflight refusals
 # ---------------------------------------------------------------------------------------------
