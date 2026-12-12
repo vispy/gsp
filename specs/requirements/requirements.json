@@ -942,14 +942,15 @@
       "destination": "docs/specification/scene.md",
       "domain": "scene",
       "id": "GSP-SCENE-026",
-      "notes": "Matplotlib clips the text artist to the resolved panel box. Datoviz sets DVZ_TEXT_PLACEMENT_FLAGS_NO_PLOT_CLIP (local feature wheel v6), which projects DATA anchors to panel pixels on the CPU.",
+      "notes": "Matplotlib clips to the resolved panel box. Datoviz uses DVZ_TEXT_PLACEMENT_FLAGS_NO_PLOT_CLIP for DATA and the panel-clipped screen placement with DVZ_SCENE_ANCHOR_PLOT for AXES.",
       "source": "docs/specification/scene.md",
-      "statement": "PANEL clip scope on a 2D DATA TextVisual keeps its data anchor and clips its glyphs to the panel; adapters realize it or fail explicitly.",
+      "statement": "PANEL clip scope on a View2D TextVisual preserves its DATA or AXES anchor and clips glyphs to the panel. Adapters advertise each space independently and refuse unavailable support.",
       "status": "accepted",
       "tests": [
         "packages/gsp-core/tests/test_panel_clip_text_protocol.py",
         "packages/gsp-matplotlib/tests/test_matplotlib_panel_clip_text.py",
-        "packages/gsp-datoviz/tests/test_datoviz_panel_clip_text.py"
+        "packages/gsp-datoviz/tests/test_datoviz_panel_clip_text.py",
+        "packages/gsp-datoviz/tests/test_datoviz_text_batches.py"
       ]
     },
     {

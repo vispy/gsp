@@ -533,3 +533,33 @@ def test_renderer_entry_splits_on_any_intervening_registered_visual() -> None:
     renderer._closed = True
     assert flush_native_text_batches(renderer) == 0
     assert flush_native_text_batches(SimpleNamespace()) == 0
+
+
+@pytest.mark.parametrize("batched", [False, True])
+def test_axes_panel_clip_keeps_plot_anchor_without_data_flag(monkeypatch, batched) -> None:
+    from gsp.protocol import View2D
+    from gsp_datoviz import visual_lowering
+
+    dvz = FakeDvz()
+    monkeypatch.setattr(visual_lowering, "datoviz_v04_text_diagnostics", lambda dvz: ())
+    monkeypatch.setattr(visual_lowering, "native_text_batches_enabled", lambda dvz: batched)
+    monkeypatch.setattr(dvz, "dvz_text_set_string", lambda *args: None, raising=False)
+    renderer = _renderer(
+        dvz,
+        panel_clip_visual_ids=frozenset({"panel"}),
+        transform_adaptations=[],
+        transform_resources={},
+        _scale_canvas_px_array=lambda values: values,
+    )
+    for name, limits in (("panel", (0.0, 1.0)), ("plot", (20.0, 30.0))):
+        renderer.view = View2D("view", "p", limits, limits)
+        visual = TextVisual(name, ("label",), np.array([[0.75, 0.25]]), CoordinateSpace.AXES)
+        visual_lowering.add_text_visual(renderer, visual)
+    flush_native_text_batches(renderer)
+    assert len(dvz.texts) == 2
+    for text in dvz.texts:
+        assert text.placement.mode == dvz.DVZ_TEXT_PLACEMENT_SCREEN
+        assert text.placement.anchor == dvz.DVZ_SCENE_ANCHOR_PLOT
+        assert text.placement.flags == 0
+        pos = text.items[0]["position"] if batched else text.placement.position
+        assert pos == pytest.approx((0.75, 0.25, 0.0))

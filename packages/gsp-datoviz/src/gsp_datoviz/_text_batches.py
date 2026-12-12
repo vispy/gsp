@@ -116,6 +116,8 @@ class NativeTextObjectState:
     # with text on other domains.
     domain_x: int = 0
     domain_y: int = 0
+    # AXES scopes share native flags but retain distinct attachment semantics.
+    panel_clip: bool = False
 
 
 @dataclass(frozen=True)
@@ -517,7 +519,7 @@ def text_object_state(
 ) -> NativeTextObjectState:
     dvz = renderer.dvz
     flags = 0
-    if visual.id in renderer.panel_clip_visual_ids:
+    if placement_space is CoordinateSpace.DATA and visual.id in renderer.panel_clip_visual_ids:
         # GSP-SCENE-026: DATA anchor, glyphs clipped to the panel, not the plot.
         flags = int(dvz.DVZ_TEXT_PLACEMENT_FLAGS_NO_PLOT_CLIP)
     domain_x, domain_y = current_attach_domains()
@@ -528,6 +530,7 @@ def text_object_state(
     return NativeTextObjectState(
         domain_x=domain_x,
         domain_y=domain_y,
+        panel_clip=visual.id in renderer.panel_clip_visual_ids,
         panel_id=str(renderer.panel_id),
         panel_key=_native_handle_key(renderer.panel),
         mode=int(mode),

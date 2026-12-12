@@ -67,3 +67,55 @@ def test_other_visuals_refuse_panel_scope() -> None:
     with DatovizSession(request=SessionRequest()) as session:
         with pytest.raises(ValueError, match="clip scopes"):
             session.render(scene)
+
+
+def test_axes_panel_clip_capability_independent_of_data_flag() -> None:
+    from types import SimpleNamespace
+
+    plot = SimpleNamespace(DVZ_SCENE_ANCHOR_PLOT=42)
+    caps = gsp_capability_snapshot_from_datoviz(None, dvz=plot).layout_capability
+    assert caps.panel_clip_axes_text and not caps.panel_clip_text
+    data = SimpleNamespace(DVZ_TEXT_PLACEMENT_FLAGS_NO_PLOT_CLIP=1)
+    caps = gsp_capability_snapshot_from_datoviz(None, dvz=data).layout_capability
+    assert caps.panel_clip_text and not caps.panel_clip_axes_text
+
+
+@pytest.mark.parametrize("missing", ["capability", "anchor", "layout"])
+def test_axes_panel_clip_refused_before_rendering(missing) -> None:
+    from types import SimpleNamespace
+
+    from gsp.protocol import CoordinateSpace
+    from gsp_datoviz.session import DatovizSession
+
+    session = DatovizSession.__new__(DatovizSession)
+    session._closed = False
+    session._frame_coordinators = {}
+    session._dvz = SimpleNamespace(DVZ_TEXT_PLACEMENT_FLAGS_NO_PLOT_CLIP=1)
+    layout = SimpleNamespace(axes_text=True, panel_clip_text=True)
+    if missing != "capability":
+        layout.panel_clip_axes_text = True
+    if missing != "anchor":
+        session._dvz.DVZ_SCENE_ANCHOR_PLOT = 42
+    session.capabilities = SimpleNamespace(layout_capability=layout)
+    with pytest.raises(ValueError, match="panel_clip_axes_text"):
+        session.render(
+            edge_text_scene(space=CoordinateSpace.AXES),
+            layout_snapshot=object() if missing == "layout" else None,
+        )
+
+
+def test_axes_panel_clip_does_not_authorize_data_placement() -> None:
+    from types import SimpleNamespace
+
+    from gsp.protocol import LayoutCapability
+    from gsp_datoviz.session import DatovizSession
+
+    session = DatovizSession.__new__(DatovizSession)
+    session._closed = False
+    session._frame_coordinators = {}
+    session._dvz = SimpleNamespace(DVZ_SCENE_ANCHOR_PLOT=42)
+    session.capabilities = SimpleNamespace(
+        layout_capability=LayoutCapability(axes_text=True, panel_clip_axes_text=True)
+    )
+    with pytest.raises(ValueError, match="clip scopes"):
+        session.render(edge_text_scene())

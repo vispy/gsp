@@ -1008,6 +1008,7 @@ def gsp_capability_snapshot_from_datoviz(
             view2d_links="native",
             view2d_box_aspect="adapted" if fixed_aspect_api_ready(dvz) else "unsupported",
             axes_text=_axes_text_ready(dvz),
+            panel_clip_axes_text=_axes_text_ready(dvz),
             view2d_scales=_advertised_view2d_scales(dvz),
             view2d_plot_background="opaque" if _plot_background_ready(dvz) else "unsupported",
             view2d_axes=_advertised_view2d_axes(dvz),

@@ -1,4 +1,4 @@
-"""One 2D panel with DATA text near the right plot edge (GSP-SCENE-026 PANEL clip)."""
+"""One 2D panel with DATA or AXES text near the right plot edge (GSP-SCENE-026 PANEL clip)."""
 
 from __future__ import annotations
 
@@ -24,8 +24,10 @@ from gsp.protocol import (
 CANVAS = (480, 320)
 
 
-def edge_text_scene(clip_scope: ClipScope = ClipScope.PANEL) -> Scene:
-    """Long text anchored at x=9.5 of 0..10 runs past the plot's right edge."""
+def edge_text_scene(
+    clip_scope: ClipScope = ClipScope.PANEL, *, space: CoordinateSpace = CoordinateSpace.DATA
+) -> Scene:
+    """Long text anchored at 95% of the plot width runs past the plot's right edge."""
     view = View2D("view:main", "panel:main", x_range=(0.0, 10.0), y_range=(0.0, 1.0))
     x = np.linspace(0.0, 10.0, 16)
     line = PathVisual(
@@ -39,8 +41,8 @@ def edge_text_scene(clip_scope: ClipScope = ClipScope.PANEL) -> Scene:
     text = TextVisual(
         "visual:text",
         ("WWWWWWWW",),
-        np.asarray([[9.5, 0.8]], dtype=np.float64),
-        CoordinateSpace.DATA,
+        np.asarray([[9.5 if space is CoordinateSpace.DATA else 0.95, 0.8]], dtype=np.float64),
+        space,
         rgba=np.asarray([[200, 0, 0, 255]], dtype=np.uint8),
         font_size_px=24.0,
     )
@@ -54,7 +56,12 @@ def edge_text_scene(clip_scope: ClipScope = ClipScope.PANEL) -> Scene:
         views2d=(view,),
         attachments=(
             VisualAttachment("visual:line", "panel:main", "view:main"),
-            VisualAttachment("visual:text", "panel:main", "view:main", clip_scope=clip_scope),
+            VisualAttachment(
+                "visual:text",
+                "panel:main",
+                None if space is CoordinateSpace.NDC else "view:main",
+                clip_scope=clip_scope,
+            ),
         ),
         axis_guides=(
             AxisGuide("guide:x", "view:main", AxisDimension.X, AxisSide.BOTTOM),

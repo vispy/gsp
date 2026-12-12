@@ -40,6 +40,7 @@ from gsp.protocol import (
     QueryScope,
     ResolvedLayoutSnapshot,
     ClipScope,
+    CoordinateSpace,
     TextVisual,
     VIEW3D_QUERY_PAYLOAD_KIND,
     View2D,
@@ -174,6 +175,23 @@ class MatplotlibSession:
             raise TypeError("render() requires a gsp.Scene")
         if depth_order not in ("legacy", "approximate"):
             raise ValueError("depth_order must be 'legacy' or 'approximate'")
+        axes_ids = {
+            v.id
+            for v in scene.visuals
+            if getattr(v, "coordinate_space", None) is CoordinateSpace.AXES
+        }
+        layout = getattr(self.capabilities, "layout_capability", None)
+        if any(
+            a.clip_scope is ClipScope.PANEL and a.visual_id in axes_ids for a in scene.attachments
+        ) and not (
+            getattr(layout, "panel_clip_axes_text", False)
+            and getattr(layout, "axes_text", False)
+            and layout_snapshot is None
+        ):
+            raise ValueError(
+                "AXES text with PANEL clip scope requires panel_clip_axes_text "
+                "and adapter-resolved layout (GSP-SCENE-026)"
+            )
         unsupported_clip_scopes = {
             attachment.clip_scope
             for attachment in scene.attachments

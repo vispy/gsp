@@ -471,12 +471,13 @@ class Scene:
 def is_panel_clippable_text(scene: Scene, attachment: VisualAttachment) -> bool:
     """GSP-SCENE-026: whether an attachment may use ClipScope.PANEL.
 
-    Version 1 accepts 2D DATA ``TextVisual`` attachments on a ``View2D`` only.
+    Version 1 accepts 2D DATA and AXES ``TextVisual`` attachments on a ``View2D``.
+    The adapter must advertise the corresponding clipping capability.
     """
     visual = next((v for v in scene.visuals if v.id == attachment.visual_id), None)
     return (
         isinstance(visual, TextVisual)
-        and visual.coordinate_space is CoordinateSpace.DATA
+        and visual.coordinate_space in (CoordinateSpace.DATA, CoordinateSpace.AXES)
         and _visual_dimension(visual) == 2
         and any(view.id == attachment.view_id for view in scene.views2d)
     )

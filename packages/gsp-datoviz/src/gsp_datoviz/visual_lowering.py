@@ -1218,7 +1218,7 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
         placement.has_text_anchor = True
         placement.angle = float(rotations[index])
         placement.depth_test = False
-        if visual.id in self.panel_clip_visual_ids:
+        if placement_space is CoordinateSpace.DATA and visual.id in self.panel_clip_visual_ids:
             # GSP-SCENE-026: DATA anchor, glyphs clipped to the panel, not the plot.
             placement.flags |= int(self.dvz.DVZ_TEXT_PLACEMENT_FLAGS_NO_PLOT_CLIP)
         if not is_billboard3d:

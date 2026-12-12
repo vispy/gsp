@@ -33,3 +33,45 @@ def test_plot_scope_still_clips_to_the_axes() -> None:
         artist.get_clip_box() if path is None else path.get_fully_transformed_path().get_extents()
     )
     assert clip.x1 == pytest.approx(axes.bbox.x1)
+
+
+def test_axes_panel_clip_tracks_panel_and_preserves_anchor_under_navigation() -> None:
+    from gsp.protocol import CoordinateSpace
+    from gsp_matplotlib.capabilities import capability_snapshot
+
+    assert capability_snapshot().layout_capability.panel_clip_axes_text
+    artist, axes = _text_artist(edge_text_scene(space=CoordinateSpace.AXES))
+    assert artist.get_transform() is axes.transAxes
+    assert artist.get_clip_on() and artist.get_clip_path() is None
+    assert artist.get_clip_box().bounds == pytest.approx(axes.figure.bbox.bounds)
+    assert artist.get_clip_box().x1 > axes.bbox.x1
+    before = artist.get_window_extent().bounds
+    axes.set_xlim(100, 200)
+    axes.set_ylim(-5, 5)
+    assert artist.get_window_extent().bounds == pytest.approx(before)
+    axes.figure.set_size_inches(8, 6)
+    assert artist.get_clip_box().bounds == pytest.approx(axes.figure.bbox.bounds)
+    assert artist.get_position() == pytest.approx((0.95, 0.8))
+
+
+def test_axes_plot_clip_remains_plot_scoped() -> None:
+    from gsp.protocol import CoordinateSpace
+
+    artist, axes = _text_artist(edge_text_scene(ClipScope.PLOT, space=CoordinateSpace.AXES))
+    assert artist.get_clip_on()
+    assert artist.get_clip_box().bounds == pytest.approx(axes.bbox.bounds)
+
+
+def test_axes_panel_clip_refuses_legacy_capabilities() -> None:
+    from types import SimpleNamespace
+
+    from gsp.backends import SessionRequest
+    from gsp.protocol import CoordinateSpace
+    from gsp_matplotlib.session import MatplotlibSession
+
+    with MatplotlibSession(request=SessionRequest()) as session:
+        session.capabilities = SimpleNamespace(
+            layout_capability=SimpleNamespace(axes_text=True, panel_clip_text=True)
+        )
+        with pytest.raises(ValueError, match="panel_clip_axes_text"):
+            session.render(edge_text_scene(space=CoordinateSpace.AXES))

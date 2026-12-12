@@ -109,7 +109,7 @@ from ._titles import (
     title_api_ready,
 )
 from gsp.scene import DEFAULT_SCENE_BACKGROUND_RGBA, is_panel_clippable_text
-from .text import panel_clip_text_ready
+from .text import axes_text_ready, panel_clip_text_ready
 from .legends import LEGEND_ADAPTATION, add_legend_guide, validate_legend_guide
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
 from ._state import DatovizV04Unsupported
@@ -259,13 +259,31 @@ class DatovizSession:
             require_position(self._dvz, AXIS_SETTER, axis.label_position)
         for colorbar in scene.colorbar_guides:
             require_position(self._dvz, COLORBAR_SETTER, colorbar.label_position)
+        axes_ids = {
+            v.id
+            for v in scene.visuals
+            if getattr(v, "coordinate_space", None) is CoordinateSpace.AXES
+        }
+        layout = getattr(self.capabilities, "layout_capability", None)
+        if any(
+            a.clip_scope is ClipScope.PANEL and a.visual_id in axes_ids for a in scene.attachments
+        ) and not (
+            getattr(layout, "panel_clip_axes_text", False)
+            and getattr(layout, "axes_text", False)
+            and layout_snapshot is None
+            and axes_text_ready(self._dvz)
+        ):
+            raise ValueError(
+                "AXES text with PANEL clip scope requires panel_clip_axes_text "
+                "and adapter-resolved layout (GSP-SCENE-026)"
+            )
         unsupported_clip_scopes = {
             attachment.clip_scope
             for attachment in scene.attachments
             if attachment.clip_scope is not ClipScope.PLOT
             and not (
                 attachment.clip_scope is ClipScope.PANEL
-                and panel_clip_text_ready(self._dvz)
+                and (attachment.visual_id in axes_ids or panel_clip_text_ready(self._dvz))
                 and is_panel_clippable_text(scene, attachment)
             )
         }
@@ -342,10 +360,7 @@ class DatovizSession:
             and TICK_DIRECTION_ADAPTATION not in self._diagnostics
         ):
             self._diagnostics.append(TICK_DIRECTION_ADAPTATION)
-        if layout_snapshot is not None and any(
-            getattr(visual, "coordinate_space", None) is CoordinateSpace.AXES
-            for visual in scene.visuals
-        ):
+        if layout_snapshot is not None and axes_ids:
             raise ValueError(
                 "Datoviz AXES text (GSP-SCENE-023) requires adapter-resolved layout, "
                 "not a consumed layout snapshot"

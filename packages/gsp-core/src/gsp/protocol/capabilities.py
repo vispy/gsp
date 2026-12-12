@@ -327,8 +327,12 @@ class LayoutCapability:
     # ARCH-POLAR-1 P6 (GSP-SCENE-059) guides of projected views realized, as capability ids
     # (guide.polar.v1); a scene with a PolarAxisGuide needs it besides transform.polar.v1.
     view2d_projected_guides: tuple[str, ...] = ()
+    # GSP-SCENE-026: panel clipping for plot-fraction text is independent of DATA.
+    panel_clip_axes_text: bool = False
 
     def __post_init__(self) -> None:
+        if not isinstance(self.panel_clip_axes_text, bool):
+            raise TypeError("panel_clip_axes_text must be a bool")
         if self.view2d_plot_background not in ("rgba", "opaque", "unsupported"):
             raise ValueError("view2d_plot_background must be rgba, opaque or unsupported")
         object.__setattr__(self, "view2d_scales", tuple(self.view2d_scales))
