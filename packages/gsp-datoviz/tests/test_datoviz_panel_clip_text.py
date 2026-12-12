@@ -8,7 +8,7 @@ import os
 import numpy as np
 import pytest
 from conformance.panel_clip_text_support import edge_text_scene
-from gsp.protocol import ClipScope
+from gsp.protocol import ClipScope, CoordinateSpace
 from gsp_datoviz.capabilities import gsp_capability_snapshot_from_datoviz
 from gsp_datoviz.text import panel_clip_text_ready
 
@@ -25,14 +25,16 @@ def test_capability_follows_the_placement_flag() -> None:
     assert caps.layout_capability.panel_clip_text == panel_clip_text_ready(datoviz)
 
 
-def _red_pixels_right_of_plot(scope: ClipScope) -> int:
+def _red_pixels_right_of_plot(
+    scope: ClipScope, space: CoordinateSpace = CoordinateSpace.DATA
+) -> int:
     from PIL import Image
     from gsp.backends import SessionRequest
     from gsp_datoviz._fixed_aspect import native_plot_rect
     from gsp_datoviz.session import DatovizSession
 
     with DatovizSession(request=SessionRequest()) as session:
-        renderer = session.render(edge_text_scene(scope))
+        renderer = session.render(edge_text_scene(scope, space=space))
         png = renderer.capture_png_bytes()
         renderer.activate_panel("panel:main")
         plot = native_plot_rect(renderer.dvz, renderer.panel)
@@ -51,6 +53,11 @@ def test_panel_scope_draws_past_the_plot_edge() -> None:
         pytest.skip("Datoviz wheel lacks DVZ_TEXT_PLACEMENT_FLAGS_NO_PLOT_CLIP")
     assert _red_pixels_right_of_plot(ClipScope.PLOT) == 0
     assert _red_pixels_right_of_plot(ClipScope.PANEL) > 50
+
+
+@native
+def test_plot_fraction_label_ink_extends_into_panel_margin() -> None:
+    assert _red_pixels_right_of_plot(ClipScope.PANEL, CoordinateSpace.AXES) > 50
 
 
 def test_other_visuals_refuse_panel_scope() -> None:
