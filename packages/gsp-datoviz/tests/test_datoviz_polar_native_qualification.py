@@ -520,12 +520,6 @@ def _border_ink(image) -> int:
     return int((border.min(axis=1) < 200).sum())
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="unresolved native finding: the native reserve packs polar labels against the panel "
-    "edge with zero outer padding (as Cartesian native guides, DATOVIZ_REVIEW_PLOT_MARGINS), so "
-    "label glyph ink reaches the outermost canvas pixel column",
-)
 @pytest.mark.parametrize("view_name", ["full", "sector"])
 def test_native_guide_labels_leave_the_canvas_border_clear(view_name):
     view = ps.full_view() if view_name == "full" else ps.sector_guide_view()
