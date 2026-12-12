@@ -7,8 +7,9 @@ z-layer then insertion, with no depth test. gsp-datoviz attaches 2D visuals in
 ``Scene.visuals_for_panel`` order with equal z-layers, so insertion order is the GSP
 attachment order. Background and grid stay below, generated axis guides above.
 
-The panel MSAA setting does not reach SOURCE participants (single-sample paint pass),
-so nothing here claims multisampled edges. Runtimes without the API keep the phased
+This module sets no MSAA. The paint pass is single-sample unless the GSP panel asks for
+4 samples (GSP-SCENE-058), the runtime reports ``DVZ_MSAA_SCOPE_SOURCE_PAINT`` and the
+rendering view's device allows 4 colour samples; ``_panel_msaa.py`` lowers that hint. Runtimes without the paint-order API keep the phased
 order (opaque first) and do not advertise the extension; producers that depend on the
 order refuse with ``GSP_VIEW2D_PAINT_ORDER_UNSUPPORTED``.
 """

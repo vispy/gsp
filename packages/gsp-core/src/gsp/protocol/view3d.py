@@ -8,6 +8,7 @@ import hashlib
 import math
 from typing import Any, TypeVar
 
+from .data_box3d import DataBox3D
 from .ids import validate_id
 from .layout import ResolvedLayoutSnapshot, ResolvedPanelLayout
 from .transforms import ViewKind
@@ -487,10 +488,15 @@ class View3D:
     directional_light: DirectionalLight3D | None = None
     kind: ViewKind = ViewKind.VIEW3D_CAMERA
     revision: int = 0
+    # ARCH-3D-1 (GSP-VIEW-020): with a data box, camera and projection are in box-world
+    # units and DATA positions map into the box; without one, DATA is world as before.
+    data_box: DataBox3D | None = None
 
     def __post_init__(self) -> None:
         validate_id(self.id)
         validate_id(self.panel_id)
+        if self.data_box is not None and not isinstance(self.data_box, DataBox3D):
+            raise TypeError("data_box must be a DataBox3D")
         if not isinstance(self.camera, Camera3D):
             raise TypeError("camera must be a Camera3D")
         _validate_projection3d_instance(self.projection)
@@ -514,10 +520,12 @@ class View3D:
 def project_view3d_data_point(
     view: View3D, point: Float3, *, aspect_ratio: float | None = None
 ) -> Float3:
-    """Project one DATA-space point into GSP plot NDC3."""
+    """Project one DATA-space point into GSP plot NDC3 (through the data box, if any)."""
     if not isinstance(view, View3D):
         raise TypeError("view must be a View3D")
     _validate_float3("point", point)
+    if view.data_box is not None:
+        point = view.data_box.data_to_world(point)
     basis = view.camera.basis()
     relative = _sub3(point, view.camera.eye)
     camera_x = _dot3(relative, basis.right)
@@ -550,7 +558,7 @@ def project_view3d_data_point(
 def unproject_view3d_plot_ndc_point(
     view: View3D, point: Float3, *, aspect_ratio: float | None = None
 ) -> Float3:
-    """Unproject one plot NDC3 point into DATA space."""
+    """Unproject one plot NDC3 point into DATA space (through the data box, if any)."""
     if not isinstance(view, View3D):
         raise TypeError("view must be a View3D")
     _validate_float3("point", point)
@@ -568,13 +576,14 @@ def unproject_view3d_plot_ndc_point(
         y0, y1 = view.projection.ylim
         camera_x = x0 + (point[0] + 1.0) * 0.5 * (x1 - x0)
         camera_y = y0 + (point[1] + 1.0) * 0.5 * (y1 - y0)
-    return _add3(
+    world = _add3(
         view.camera.eye,
         _add3(
             _scale3(basis.right, camera_x),
             _add3(_scale3(basis.true_up, camera_y), _scale3(basis.forward, camera_z)),
         ),
     )
+    return world if view.data_box is None else view.data_box.world_to_data(world)
 
 
 def resolve_view3d_projection_snapshot(
@@ -942,6 +951,7 @@ def _replace_view3d(
         directional_light=view.directional_light,
         kind=view.kind,
         revision=view.revision + 1,
+        data_box=view.data_box,
     )
 
 
@@ -1104,7 +1114,7 @@ def _projection_snapshot_id(
     aspect_ratio_source: PerspectiveAspectRatioSource | None,
     plot_rect_state: str,
 ) -> str:
-    parts = (
+    parts: tuple[str, ...] = (
         view.id,
         view.panel_id,
         str(view.revision),
@@ -1123,6 +1133,14 @@ def _projection_snapshot_id(
         _format_float2(view.projection.near_far),
         view.depth_mode.value,
     )
+    if view.data_box is not None:
+        # Only data-box views extend the identity, so existing snapshot ids are unchanged.
+        parts = (
+            *parts,
+            "data_box",
+            *(_format_float2(pair) for pair in view.data_box.limits),
+            _format_float3(view.data_box.box_aspect),
+        )
     digest = hashlib.sha256("|".join(parts).encode("ascii")).hexdigest()[:16]
     return f"view3d-projection:{digest}"
 

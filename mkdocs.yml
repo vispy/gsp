@@ -63,6 +63,9 @@ nav:
     - Resources and data: specification/resources.md
     - Visual semantics: specification/visuals.md
     - Views, transforms, and layout: specification/views-layout.md
+    - 3D data box and axes guide: specification/axes3d.md
+    - Twin domains, axis sides and secondary axes: specification/axes2.md
+    - Text markup (MathText): specification/text-markup.md
     - Capabilities and diagnostics: specification/capabilities.md
     - Queries and readback: specification/queries.md
     - Transports and extensions: specification/transports-extensions.md

@@ -18,6 +18,7 @@ from gsp.protocol import (
 )
 from gsp.protocol.view3d import trackball_camera3d
 
+from ._axes3d import render_axes3d_guide
 from ._panel_state import _replace_resolved_panel, _set_panel_view_snapshot_id, _snapshot_for_panel
 from .layout import resolve_matplotlib_layout_snapshot
 from .protocol_renderer import MatplotlibProtocolRenderResult, _render_protocol_panel_visuals
@@ -162,6 +163,11 @@ class _MatplotlibLiveView3DBinding:
             visual_z_orders={item.visual_id: item.z_order for item in self.scene.attachments},
             depth_order=self.depth_order,
         )
+        for guide in self.scene.axes3d_guides:
+            if guide.view_id == view.id:
+                render_axes3d_guide(
+                    self.axes, view, guide, background_rgba=self.scene.background_rgba
+                )
         if not self.result.layout_was_consumed:
             panel = resolve_matplotlib_layout_snapshot(
                 self.result.figure,

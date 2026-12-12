@@ -21,7 +21,8 @@ from gsp.protocol import (
 
 
 def test_panel_is_identity_only() -> None:
-    assert tuple(field.name for field in fields(Panel)) == ("id",)
+    # Identity plus the one optional C-ALPHA render hint (GSP-SCENE-058); still closed.
+    assert tuple(field.name for field in fields(Panel)) == ("id", "msaa_samples")
     assert Panel(id="panel:main").id == "panel:main"
     with pytest.raises(TypeError):
         Panel(id="panel:main", figure_id="figure:main")  # type: ignore[call-arg]

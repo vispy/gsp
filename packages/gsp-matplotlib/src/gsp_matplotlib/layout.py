@@ -13,6 +13,7 @@ import matplotlib.figure
 import matplotlib.transforms
 import numpy as np
 
+from ._axes2 import guide_axes
 from gsp.protocol import (
     AxisDimension,
     AxisGuide,
@@ -126,7 +127,8 @@ def _axis_label_boxes(
 ) -> tuple[ResolvedGuideBox, ...]:
     boxes: list[ResolvedGuideBox] = []
     for guide in guides:
-        artist = axes.xaxis.label if guide.dimension == AxisDimension.X else axes.yaxis.label
+        owner = guide_axes(axes, guide)  # ARCH-AXES-2: an extra guide's secondary axes
+        artist = owner.xaxis.label if guide.dimension == AxisDimension.X else owner.yaxis.label
         if not artist.get_visible() or not artist.get_text():
             continue
         boxes.append(
@@ -149,8 +151,11 @@ def _tick_label_boxes(
 ) -> tuple[ResolvedGuideBox, ...]:
     boxes: list[ResolvedGuideBox] = []
     for guide in guides:
+        owner = guide_axes(axes, guide)
         artists = (
-            axes.get_xticklabels() if guide.dimension == AxisDimension.X else axes.get_yticklabels()
+            owner.get_xticklabels()
+            if guide.dimension == AxisDimension.X
+            else owner.get_yticklabels()
         )
         for artist in artists:
             if not artist.get_visible() or not artist.get_text():

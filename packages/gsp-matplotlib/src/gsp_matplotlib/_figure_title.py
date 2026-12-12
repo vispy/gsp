@@ -6,6 +6,7 @@ from typing import Any
 
 from matplotlib import rcParams
 
+from gsp_matplotlib._text_markup import text_kwargs
 from gsp.protocol import FigureTitleGuide, ResolvedCanvas, logical_px_to_points
 
 FIGURE_TITLE_GID_PREFIX = "gsp-figure-title:"
@@ -31,6 +32,7 @@ def render_figure_title_guides(figure: Any, guides: tuple[FigureTitleGuide, ...]
             1.0 - (rect.top + rect.height / 2),
             guide.text,
             **kwargs,
+            **text_kwargs(guide.markup),
         )
         text.set_gid(f"{FIGURE_TITLE_GID_PREFIX}{guide.id}")
 

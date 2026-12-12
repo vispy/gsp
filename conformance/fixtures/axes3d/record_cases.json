@@ -1,0 +1,1591 @@
+{
+ "schema": "gsp.conformance.axes3d_record_cases.v1",
+ "source": "ARCH-3D-1 stage 3D-5; ADR-XXXX-axes3d-guide-v1",
+ "cases": [
+  {
+   "name": "minimal",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "ok"
+  },
+  {
+   "name": "full_f64_offset_explicit_ticks",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      1000000.0,
+      1000001.25
+     ],
+     [
+      -0.1,
+      0.30000000000000004
+     ],
+     [
+      -1e-09,
+      2.5e-09
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": "time (s)",
+      "tick_spec": {
+       "kind": "explicit",
+       "explicit_values": [
+        1000000.0,
+        1000000.5,
+        1000001.0
+       ],
+       "explicit_labels": [
+        "1e6",
+        "+0.5",
+        "+1"
+       ],
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": "y",
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": false,
+      "pane_visible": true,
+      "pane_color": [
+       0.9,
+       0.9,
+       0.92,
+       1.0
+      ]
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": false,
+      "grid_visible": true,
+      "pane_visible": false,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": 6.0,
+     "tick_width_px": 1.2,
+     "tick_label_font_size_px": 13.0,
+     "tick_label_padding_px": 4.0,
+     "axis_label_font_size_px": 16.0,
+     "axis_label_padding_px": 8.0,
+     "grid_width_px": 1.0,
+     "grid_color": [
+      0.75,
+      0.75,
+      0.78,
+      1.0
+     ],
+     "axis_line_color": [
+      0.16,
+      0.16,
+      0.19,
+      1.0
+     ]
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "ok"
+  },
+  {
+   "name": "reversed_limits",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      3.0,
+      -3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "axes3d_limits_invalid"
+  },
+  {
+   "name": "equal_limits",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      1.0,
+      1.0
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "axes3d_limits_invalid"
+  },
+  {
+   "name": "two_limit_pairs",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      1
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "axes3d_limits_invalid"
+  },
+  {
+   "name": "bool_limit",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      false,
+      1.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "axes3d_limits_invalid"
+  },
+  {
+   "name": "vertical_y",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "y",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "axes3d_vertical_axis_unsupported"
+  },
+  {
+   "name": "queryable",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "queryable"
+   },
+   "expect": "axes3d_query_unsupported"
+  },
+  {
+   "name": "log_ticks",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-log-v1",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "axes3d_tick_spec_invalid"
+  },
+  {
+   "name": "explicit_without_values",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "explicit",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "axes3d_tick_spec_invalid"
+  },
+  {
+   "name": "auto_with_values",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [
+        0.0
+       ],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "axes3d_tick_spec_invalid"
+  },
+  {
+   "name": "negative_tick_length",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": -1.0,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "axes3d_style_invalid"
+  },
+  {
+   "name": "grid_color_out_of_range",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": [
+      0.0,
+      0.0,
+      2.0,
+      1.0
+     ],
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "axes3d_style_invalid"
+  },
+  {
+   "name": "pane_color_three_values",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": [
+       0.1,
+       0.2,
+       0.3
+      ]
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "axes3d_record_invalid"
+  },
+  {
+   "name": "unknown_key",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable",
+    "axes3d_extra": 1
+   },
+   "expect": "axes3d_record_invalid"
+  },
+  {
+   "name": "wrong_schema",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v2",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "axes3d_record_invalid"
+  },
+  {
+   "name": "string_visible",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": "yes",
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "axes3d_record_invalid"
+  },
+  {
+   "name": "two_axes",
+   "record": "guide",
+   "payload": {
+    "schema": "gsp.axes3d_guide.v1",
+    "id": "guide:axes3d",
+    "view_id": "view:axes3d",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "vertical_axis": "z",
+    "axes": [
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     },
+     {
+      "label_text": null,
+      "tick_spec": {
+       "kind": "auto-linear-nice-v0",
+       "explicit_values": [],
+       "explicit_labels": null,
+       "target_count": 7
+      },
+      "axis_visible": true,
+      "grid_visible": true,
+      "pane_visible": true,
+      "pane_color": null
+     }
+    ],
+    "style": {
+     "tick_length_px": null,
+     "tick_width_px": null,
+     "tick_label_font_size_px": null,
+     "tick_label_padding_px": null,
+     "axis_label_font_size_px": null,
+     "axis_label_padding_px": null,
+     "grid_width_px": null,
+     "grid_color": null,
+     "axis_line_color": null
+    },
+    "query_policy": "non-queryable"
+   },
+   "expect": "axes3d_record_invalid"
+  },
+  {
+   "name": "box_minimal",
+   "record": "data_box",
+   "payload": {
+    "schema": "gsp.data_box3d.v1",
+    "limits": [
+     [
+      -3.0,
+      3.0
+     ],
+     [
+      -2.0,
+      2.0
+     ],
+     [
+      -1.0,
+      1.5
+     ]
+    ],
+    "box_aspect": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "expect": "ok"
+  },
+  {
+   "name": "box_offset_aspect",
+   "record": "data_box",
+   "payload": {
+    "schema": "gsp.data_box3d.v1",
+    "limits": [
+     [
+      1000000.0,
+      1000001.25
+     ],
+     [
+      -0.1,
+      0.3
+     ],
+     [
+      5e-10,
+      7.5e-10
+     ]
+    ],
+    "box_aspect": [
+     1.0,
+     0.8,
+     0.55
+    ]
+   },
+   "expect": "ok"
+  },
+  {
+   "name": "box_reversed",
+   "record": "data_box",
+   "payload": {
+    "schema": "gsp.data_box3d.v1",
+    "limits": [
+     [
+      1.0,
+      0.0
+     ],
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      1
+     ]
+    ],
+    "box_aspect": [
+     1,
+     1,
+     1
+    ]
+   },
+   "expect": "view3d_data_box_invalid"
+  },
+  {
+   "name": "box_zero_aspect",
+   "record": "data_box",
+   "payload": {
+    "schema": "gsp.data_box3d.v1",
+    "limits": [
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      1
+     ]
+    ],
+    "box_aspect": [
+     1,
+     0,
+     1
+    ]
+   },
+   "expect": "view3d_data_box_invalid"
+  },
+  {
+   "name": "box_overflow_span",
+   "record": "data_box",
+   "payload": {
+    "schema": "gsp.data_box3d.v1",
+    "limits": [
+     [
+      -1.7e+308,
+      1.7e+308
+     ],
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      1
+     ]
+    ],
+    "box_aspect": [
+     1,
+     1,
+     1
+    ]
+   },
+   "expect": "view3d_data_box_invalid"
+  },
+  {
+   "name": "box_unknown_key",
+   "record": "data_box",
+   "payload": {
+    "schema": "gsp.data_box3d.v1",
+    "limits": [
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      1
+     ],
+     [
+      0,
+      1
+     ]
+    ],
+    "box_aspect": [
+     1,
+     1,
+     1
+    ],
+    "flags": 0
+   },
+   "expect": "view3d_data_box_invalid"
+  }
+ ]
+}

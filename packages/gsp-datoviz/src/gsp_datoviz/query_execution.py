@@ -36,6 +36,7 @@ from gsp_datoviz.query import (
     decode_dvz_query_result,
 )
 
+from ._axes3d import refuse_data_box_mesh_pick, restore_query_offset
 from ._state import (
     DVZ_QUERY_HIT_FRONTMOST,
     DVZ_QUERY_PROFILE_UNSUPPORTED,
@@ -151,6 +152,7 @@ def query_panel(
             else request.layout_snapshot_id
         ),
     )
+    decoded = restore_query_offset(self, decoded)
     semantic_visual_id = self._semantic_visual_id(int(getattr(raw_result, "visual_id", 0)))
     if decoded.status is QueryStatus.HIT and semantic_visual_id is not None:
         decoded = replace(
@@ -415,6 +417,13 @@ def query_view3d_mesh_triangle_pick(
             QueryStatus.INVALID,
             code=View3DMeshPickDiagnosticCode.INVALID_PANEL_ID,
             message="mesh pick panel_id does not match the renderer View3D",
+        )
+    data_box_refusal = refuse_data_box_mesh_pick(self)
+    if data_box_refusal is not None:
+        return finish(
+            QueryStatus.UNSUPPORTED,
+            code=View3DMeshPickDiagnosticCode.UNSUPPORTED_BACKEND,
+            message=data_box_refusal,
         )
     projection = resolve_view3d_projection_snapshot(
         self.view3d,

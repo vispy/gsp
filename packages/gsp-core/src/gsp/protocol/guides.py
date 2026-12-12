@@ -6,8 +6,10 @@ from dataclasses import dataclass, field
 from enum import Enum
 import math
 
+from .axis_converters import AxisConverter
 from .dashes import StrokeDash, validate_optional_stroke_dash
 from .ids import validate_id
+from .text_markup import TextMarkup, markup_field
 
 
 class AxisDimension(str, Enum):
@@ -18,10 +20,15 @@ class AxisDimension(str, Enum):
 
 
 class AxisSide(str, Enum):
-    """Supported 2D axis sides for the first guide slice."""
+    """2D axis sides: X guides take the bottom or top, Y guides the left or right.
+
+    ``TOP`` and ``RIGHT`` are ARCH-AXES-2 sides (GSP-SCENE-053, ``guide.axis.sides.v1``).
+    """
 
     BOTTOM = "bottom"
     LEFT = "left"
+    TOP = "top"
+    RIGHT = "right"
 
 
 class TickSpecKind(str, Enum):
@@ -365,6 +372,12 @@ class AxisGuide:
     # GSP-SCENE-037: place the grid lines in the panel's GSP-SCENE-031 painter order,
     # after every attachment with z_order <= grid_z_order; None keeps them below all.
     grid_z_order: int | None = None
+    # ARCH-AXES-2 (GSP-VIEW-021, GSP-SCENE-054): the twin AxisDomain this guide shows, or
+    # with ``converter``, the parent domain of a secondary axis (None: the primary range).
+    domain_id: str | None = None
+    converter: AxisConverter | None = None
+    # PLAN-MATH-1 M4 (GSP-SCENE-056): markup of ``label_text``; tick labels stay plain.
+    label_markup: TextMarkup = TextMarkup.PLAIN
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -381,6 +394,15 @@ class AxisGuide:
             and not self.tick_spec.minor_visible
         ):
             raise ValueError("AxisGuide minor_grid_visible needs minor ticks in tick_spec")
+        object.__setattr__(
+            self,
+            "label_markup",
+            markup_field(self.label_markup, self.label_text, field_name="AxisGuide label_text"),
+        )
+        if self.domain_id is not None:
+            validate_id(self.domain_id)
+        if self.converter is not None and not isinstance(self.converter, AxisConverter):
+            raise TypeError("AxisGuide converter must be an AxisConverter or None")
         rotation = self.tick_label_rotation_rad
         if isinstance(rotation, bool) or not isinstance(rotation, (int, float)):
             raise TypeError("AxisGuide tick_label_rotation_rad must be a real number")
@@ -394,10 +416,16 @@ class AxisGuide:
         for name in ("tick_marks_visible", "tick_labels_visible"):
             if not isinstance(getattr(self, name), bool):
                 raise TypeError(f"AxisGuide {name} must be a bool")
-        if self.dimension == AxisDimension.X and self.side != AxisSide.BOTTOM:
-            raise ValueError("the first axis guide slice supports x guides on the bottom side only")
-        if self.dimension == AxisDimension.Y and self.side != AxisSide.LEFT:
-            raise ValueError("the first axis guide slice supports y guides on the left side only")
+        allowed = (
+            (AxisSide.BOTTOM, AxisSide.TOP)
+            if self.dimension == AxisDimension.X
+            else (AxisSide.LEFT, AxisSide.RIGHT)
+        )
+        if self.side not in allowed:
+            raise ValueError(
+                f"GSP_GUIDE_SIDE_INVALID: a {AxisDimension(self.dimension).value} axis guide "
+                f"sits on the {' or '.join(side.value for side in allowed)} side"
+            )
 
 
 @dataclass(frozen=True, slots=True)
@@ -411,6 +439,8 @@ class PanelTextGuide:
     query_policy: GuideQueryPolicy = GuideQueryPolicy.NON_QUERYABLE
     style: PanelTextGuideStyle = field(default_factory=PanelTextGuideStyle)
     alignment: TitleAlignment = TitleAlignment.CENTER
+    # PLAN-MATH-1 M4 (GSP-SCENE-056): how ``text`` is read; PLAIN draws it literally.
+    markup: TextMarkup = TextMarkup.PLAIN
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -421,6 +451,9 @@ class PanelTextGuide:
             raise TypeError("PanelTextGuide style must be a PanelTextGuideStyle")
         if not self.text:
             raise ValueError("panel text guide text must not be empty")
+        object.__setattr__(
+            self, "markup", markup_field(self.markup, self.text, field_name="PanelTextGuide text")
+        )
 
 
 def _validate_optional_nonnegative(field_name: str, value: float | None) -> None:

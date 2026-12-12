@@ -16,6 +16,7 @@ from gsp.protocol import (
     View2D,
 )
 
+from ._axes2 import update_extra_guides
 from ._figure_layers import update_figure_layers
 from . import _frame_data
 from ._panel_state import _snapshot_for_panel
@@ -95,6 +96,7 @@ def install(session: Any, scene: Scene, result: MatplotlibProtocolRenderResult) 
             if isinstance(view, View2D):
                 axes.set_xlim(view.x_range, emit=False)
                 axes.set_ylim(view.y_range, emit=False)
+                update_extra_guides(axes, view)  # ARCH-AXES-2: twins follow (F6)
         update_figure_layers(updated, result)
         coordinator.traffic["layer_uploads"] += len(updated.figure_layers)
         object.__setattr__(result, "resolved_canvas", resolved)

@@ -12,6 +12,7 @@ import matplotlib
 import matplotlib.axes
 from matplotlib.ticker import NullFormatter
 
+from gsp_matplotlib._text_markup import text_kwargs
 from gsp.protocol import (
     AxisDimension,
     AxisGuide,
@@ -60,6 +61,8 @@ def render_axis_guides(
                 "Matplotlib reference adapter cannot dash tick marks "
                 "(GSP-SCENE-028 AxisGuideStyle.tick_dash)"
             )
+    # ARCH-AXES-2 twin and secondary guides are drawn by ``render_extra_guides``.
+    guides = tuple(guide for guide in guides if guide.domain_id is None and guide.converter is None)
     x_guides = tuple(guide for guide in guides if guide.dimension == AxisDimension.X)
     y_guides = tuple(guide for guide in guides if guide.dimension == AxisDimension.Y)
     _render_x_guide(axes, view, x_guides[0] if x_guides else None)
@@ -97,23 +100,31 @@ def render_panel_text_guides(
                 kwargs["color"] = guide.style.title_rgba
             if guide.style.guide_margin_px is not None:
                 kwargs["pad"] = _px_to_points(axes, guide.style.guide_margin_px)
-            axes.set_title(guide.text, loc=guide.alignment.value, **kwargs)
+            axes.set_title(
+                guide.text, loc=guide.alignment.value, **kwargs, **text_kwargs(guide.markup)
+            )
 
 
 def _render_x_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide | None) -> None:
     if guide is None:
         return
-    if guide.side != AxisSide.BOTTOM:
-        raise ValueError("Matplotlib reference slice only supports bottom x guides")
+    if guide.side not in (AxisSide.BOTTOM, AxisSide.TOP):
+        raise ValueError("GSP_GUIDE_SIDE_INVALID: x guides take the bottom or top side")
+    side = guide.side.value
     axes.set_xlim(view.x_range)
     axes.xaxis.set_visible(guide.visible)
-    axes.spines["bottom"].set_visible(guide.visible and guide.spine_visible)
+    axes.spines[side].set_visible(guide.visible and guide.spine_visible)
     label_kwargs = _axis_label_kwargs(axes, guide.style)
-    axes.set_xlabel(guide.label_text or "", **label_kwargs)
+    axes.set_xlabel(guide.label_text or "", **label_kwargs, **text_kwargs(guide.label_markup))
     _apply_tick_style(axes, "x", guide.style)
     # GSP-SCENE-020: hidden tick labels/marks keep the axis, spine and label.
+    if guide.side is AxisSide.TOP:
+        # ARCH-AXES-2 GSP-SCENE-053: the primary x axis on the top side.
+        axes.xaxis.set_ticks_position("top")
+        axes.xaxis.set_label_position("top")
+        axes.tick_params(axis="x", bottom=False, labelbottom=False)
     axes.tick_params(
-        axis="x", bottom=guide.tick_marks_visible, labelbottom=guide.tick_labels_visible
+        axis="x", **{side: guide.tick_marks_visible, f"label{side}": guide.tick_labels_visible}
     )
     if guide.tick_label_rotation_rad:
         # GSP-SCENE-025: Matplotlib's own "xtick" rotation mode is the GSP contract.
@@ -134,22 +145,30 @@ def _render_x_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
         axes.set_xticks(())
         axes.set_xticklabels(())
     _render_grid(axes, "x", guide)
-    _dash_spine(axes, "bottom", guide.style.spine_dash)
-    _style_spine(axes, "bottom", guide.style)
+    _dash_spine(axes, side, guide.style.spine_dash)
+    _style_spine(axes, side, guide.style)
 
 
 def _render_y_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide | None) -> None:
     if guide is None:
         return
-    if guide.side != AxisSide.LEFT:
-        raise ValueError("Matplotlib reference slice only supports left y guides")
+    if guide.side not in (AxisSide.LEFT, AxisSide.RIGHT):
+        raise ValueError("GSP_GUIDE_SIDE_INVALID: y guides take the left or right side")
+    side = guide.side.value
     axes.set_ylim(view.y_range)
     axes.yaxis.set_visible(guide.visible)
-    axes.spines["left"].set_visible(guide.visible and guide.spine_visible)
+    axes.spines[side].set_visible(guide.visible and guide.spine_visible)
     label_kwargs = _axis_label_kwargs(axes, guide.style)
-    axes.set_ylabel(guide.label_text or "", **label_kwargs)
+    axes.set_ylabel(guide.label_text or "", **label_kwargs, **text_kwargs(guide.label_markup))
     _apply_tick_style(axes, "y", guide.style)
-    axes.tick_params(axis="y", left=guide.tick_marks_visible, labelleft=guide.tick_labels_visible)
+    if guide.side is AxisSide.RIGHT:
+        # ARCH-AXES-2 GSP-SCENE-053: the primary y axis on the right side.
+        axes.yaxis.set_ticks_position("right")
+        axes.yaxis.set_label_position("right")
+        axes.tick_params(axis="y", left=False, labelleft=False)
+    axes.tick_params(
+        axis="y", **{side: guide.tick_marks_visible, f"label{side}": guide.tick_labels_visible}
+    )
     if guide.visible:
         ticks = _resolve_guide_ticks(axes.yaxis, view.y_scale, guide, view.y_range)
         axes.set_yticks(ticks.values)
@@ -162,8 +181,8 @@ def _render_y_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
         axes.set_yticks(())
         axes.set_yticklabels(())
     _render_grid(axes, "y", guide)
-    _dash_spine(axes, "left", guide.style.spine_dash)
-    _style_spine(axes, "left", guide.style)
+    _dash_spine(axes, side, guide.style.spine_dash)
+    _style_spine(axes, side, guide.style)
 
 
 def _resolve_guide_ticks(

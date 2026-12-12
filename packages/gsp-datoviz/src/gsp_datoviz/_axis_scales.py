@@ -16,6 +16,7 @@ from typing import Any
 from gsp.protocol import (
     VIEW2D_SCALE_LOG_CAPABILITY,
     VIEW2D_SCALE_SYMLOG_CAPABILITY,
+    AxisScale,
     AxisScaleKind,
     MinorTickKind,
     CoordinateSpace,
@@ -131,24 +132,30 @@ def set_panel_scales(dvz: Any, panel: Any, view: View2D) -> None:
             raise DatovizV04Unsupported(
                 f"{_UNSUPPORTED}: the Datoviz runtime does not realize a {scale.kind.value} axis"
             )
-        desc = dvz.dvz_axis_scale_desc()
-        if scale.kind is AxisScaleKind.LOG:
-            desc.kind = int(dvz.DVZ_AXIS_SCALE_LOG)
-            desc.base = float(scale.base)
-            desc.nonpositive = int(
-                dvz.DVZ_AXIS_SCALE_NONPOSITIVE_MASK
-                if scale.nonpositive is LogNonpositive.MASK
-                else dvz.DVZ_AXIS_SCALE_NONPOSITIVE_CLIP
-            )
-        elif scale.kind is AxisScaleKind.SYMLOG:
-            desc.kind = int(dvz.DVZ_AXIS_SCALE_SYMLOG)
-            desc.base = float(scale.base)
-            desc.linthresh = float(scale.linthresh)
-            desc.linscale = float(scale.linscale)
+        desc = native_scale_desc(dvz, scale)
         _require_datoviz_success(
             dvz.dvz_panel_set_scale(panel, dim, desc),
             f"Datoviz rejected the {scale.kind.value} axis scale",
         )
+
+
+def native_scale_desc(dvz: Any, scale: AxisScale) -> Any:
+    """The native ``DvzAxisScaleDesc`` of one GSP axis scale (also used for twin domains)."""
+    desc = dvz.dvz_axis_scale_desc()
+    if scale.kind is AxisScaleKind.LOG:
+        desc.kind = int(dvz.DVZ_AXIS_SCALE_LOG)
+        desc.base = float(scale.base)
+        desc.nonpositive = int(
+            dvz.DVZ_AXIS_SCALE_NONPOSITIVE_MASK
+            if scale.nonpositive is LogNonpositive.MASK
+            else dvz.DVZ_AXIS_SCALE_NONPOSITIVE_CLIP
+        )
+    elif scale.kind is AxisScaleKind.SYMLOG:
+        desc.kind = int(dvz.DVZ_AXIS_SCALE_SYMLOG)
+        desc.base = float(scale.base)
+        desc.linthresh = float(scale.linthresh)
+        desc.linscale = float(scale.linscale)
+    return desc
 
 
 def auto_log_spec(spec: TickSpec) -> TickSpec | None:
@@ -275,10 +282,71 @@ def refuse_minor_tick_overflow(dvz: Any, axis: Any, guide_id: str) -> None:
 # panels are not advertised, image.sampling.inverse.v1). Datoviz skips them with a log
 # warning, so the adapter refuses them instead of dropping them silently.
 _UNSCALED_VISUAL_TYPES = (TextVisual, SphereVisual, VectorVisual, ImageVisual)
+# Native coordinate stage S1 (transform.anchor_families.v1, 058ec4aa8) draws TEXT anchors
+# (as glyph anchors, clipped or NO_PLOT_CLIP) and straight VECTOR endpoints through the
+# log/symlog chain. Spheres and images stay refused by that contract
+# (stay_refused_on_nonlinear_chains). The lift follows the GPU-free behaviour call
+# dvz_panel_visual_coord_supported, not the symbol alone.
+_ANCHOR_FAMILY_VISUAL_TYPES = (TextVisual, VectorVisual)
+_CONTRACT_UNSCALED_VISUAL_TYPES = (SphereVisual, ImageVisual)
+_ANCHOR_FAMILY_PROBES: dict[int, tuple[Any, bool]] = {}
 
 
-def refuse_unscaled_visuals(scene: Any) -> None:
+def anchor_families_ready(dvz: Any) -> bool:
+    """Whether log/symlog panels draw TEXT and VECTOR anchors (cached per runtime module)."""
+    if dvz is None or not hasattr(dvz, "dvz_panel_visual_coord_supported"):
+        return False
+    cached = _ANCHOR_FAMILY_PROBES.get(id(dvz))
+    if cached is not None and cached[0] is dvz:
+        return cached[1]
+    try:
+        ready = _anchor_family_probe(dvz)
+    except Exception:  # noqa: BLE001 - any binding failure means "not realized"
+        ready = False
+    _ANCHOR_FAMILY_PROBES[id(dvz)] = (dvz, ready)
+    return ready
+
+
+def _anchor_family_probe(dvz: Any) -> bool:
+    """S1 behaviour call: glyph (text) and vector anchors on log and symlog, sphere refused."""
+    import numpy as np
+
+    from .native_api import _visual_attach_desc
+
+    for scale in (AxisScale.log(), AxisScale.symlog()):
+        scene = dvz.dvz_scene()
+        try:
+            panel = dvz.dvz_panel_full(dvz.dvz_figure(scene, 64, 64, 0))
+            if dvz.dvz_panel_set_scale(panel, int(dvz.DVZ_DIM_Y), native_scale_desc(dvz, scale)):
+                return False
+            supported = {}
+            for name in ("glyph", "vector", "sphere"):
+                visual = getattr(dvz, f"dvz_{name}")(scene, 0)
+                position = np.array([[1.0, 10.0, 0.0]], dtype=np.float32)
+                if dvz.dvz_visual_set_data(visual, "position", position):
+                    return False
+                desc = _visual_attach_desc(dvz, coord_space="data", z_layer=0)
+                if dvz.dvz_panel_add_visual(panel, visual, desc):
+                    return False
+                supported[name] = bool(dvz.dvz_panel_visual_coord_supported(panel, visual))
+        finally:
+            dvz.dvz_scene_destroy(scene)
+        # The sphere control proves the call reports the chain, not a constant.
+        if not (supported["glyph"] and supported["vector"]) or supported["sphere"]:
+            return False
+    return True
+
+
+def unscaled_visual_types(
+    dvz: Any,
+) -> tuple[type[TextVisual | SphereVisual | VectorVisual | ImageVisual], ...]:
+    """DATA visual types this runtime cannot draw on a log/symlog View2D."""
+    return _CONTRACT_UNSCALED_VISUAL_TYPES if anchor_families_ready(dvz) else _UNSCALED_VISUAL_TYPES
+
+
+def refuse_unscaled_visuals(scene: Any, dvz: Any = None) -> None:
     """Refuse DATA visuals on a nonlinear View2D that the native scale stage skips."""
+    unscaled = unscaled_visual_types(dvz)
     nonlinear = {
         view.id: view
         for view in scene.views2d
@@ -297,7 +365,7 @@ def refuse_unscaled_visuals(scene: Any) -> None:
         elif attachment.panel_id not in panels:
             continue
         visual = visuals.get(attachment.visual_id)
-        if not isinstance(visual, _UNSCALED_VISUAL_TYPES):
+        if not isinstance(visual, unscaled):
             continue
         if getattr(visual, "coordinate_space", CoordinateSpace.DATA) is not CoordinateSpace.DATA:
             continue

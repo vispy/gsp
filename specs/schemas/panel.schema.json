@@ -6,6 +6,7 @@
   "additionalProperties": false,
   "required": ["id"],
   "properties": {
-    "id": {"type": "string", "minLength": 1}
+    "id": {"type": "string", "minLength": 1},
+    "msaa_samples": {"enum": [1, 4], "default": 1}
   }
 }

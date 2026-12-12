@@ -41,6 +41,8 @@ from .protocol import (
     VisualAttachment,
     VectorVisual,
 )
+from .protocol.axes2 import AxisDomain, is_extra_guide, validate_scene_axes2
+from .protocol.axes3d import Axes3DGuide, validate_scene_axes3d_guides
 from .protocol.figure_title import rects_intersect
 from .protocol.ids import validate_id
 
@@ -86,6 +88,10 @@ class Scene:
     view2d_links: tuple[View2DLink, ...] = ()
     # GSP-SCENE-033: opaque RGBA in [0, 1] painted behind every panel and guide.
     background_rgba: tuple[float, float, float, float] = DEFAULT_SCENE_BACKGROUND_RGBA
+    # ARCH-3D-1 (GSP-SCENE-050): at most one Axes3DGuide per View3D.
+    axes3d_guides: tuple[Axes3DGuide, ...] = ()
+    # ARCH-AXES-2 (GSP-VIEW-021): twin data domains, at most one per View2D dimension.
+    axis_domains: tuple[AxisDomain, ...] = ()
 
     def __post_init__(self) -> None:
         """Reject ambiguous panel, view, visual, attachment, and guide relationships."""
@@ -242,6 +248,8 @@ class Scene:
                     "GSP_VIEW2D_GRID_ORDER_UNSUPPORTED: grid_z_order applies to 2D panels "
                     "without a View3D"
                 )
+            if is_extra_guide(axis_guide):
+                continue  # ARCH-AXES-2: twin and secondary guides use their own scale rules
             scale = view.x_scale if axis_guide.dimension.value == "x" else view.y_scale
             if (
                 not scale.is_linear
@@ -317,6 +325,23 @@ class Scene:
 
         self._validate_figure_title_guides(panel_ids)
         self._validate_view2d_links()
+        object.__setattr__(
+            self,
+            "axes3d_guides",
+            validate_scene_axes3d_guides(
+                self.axes3d_guides,
+                views3d=self.views3d,
+                other_view_ids=(view.id for view in self.views2d),
+                entity_ids=(
+                    self.id,
+                    *panel_ids,
+                    *(visual.id for visual in self.visuals),
+                    *(guide.id for guide in self.axis_guides),
+                ),
+            ),
+        )
+        object.__setattr__(self, "axis_domains", tuple(self.axis_domains))
+        validate_scene_axes2(self)
 
     def _validate_view2d_links(self) -> None:
         """GSP-SCENE-021: links name distinct linear auto-aspect View2Ds sharing one range."""

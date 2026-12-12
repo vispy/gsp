@@ -23,10 +23,12 @@ import matplotlib.figure
 import numpy as np
 import numpy.typing as npt
 
+from ._axes2 import install_axes2, render_extra_guides, to_primary_positions
 from ._sphere_reference import SphereReferenceCollection
 
 from gsp.frames import FrameSubscription
 
+from gsp_matplotlib._text_markup import text_kwargs
 from gsp.protocol import (
     AffineTransform2DResource,
     AxisGuide,
@@ -52,6 +54,7 @@ from gsp.protocol import (
     View3DDiagnosticCode,
     View3DProjectionSnapshot,
     project_view3d_data_point,
+    quantize_logical_rect,
     resolve_view3d_projection_snapshot,
     resolve_panel_layout_intent,
     validate_mesh_visual_flat_lambert,
@@ -272,6 +275,7 @@ def render_protocol_scene_with_layout(
     depth_order: str = "legacy",
     decorations_owned_by_layers: bool = False,
     panel_clip_visual_ids: frozenset[str] = frozenset(),
+    axes2_plan: Any = None,
 ) -> MatplotlibProtocolRenderResult:
     """Render a scene, closing only internally allocated figures on failure."""
     _validate_depth_order(depth_order)
@@ -304,6 +308,7 @@ def render_protocol_scene_with_layout(
             depth_order=depth_order,
             decorations_owned_by_layers=decorations_owned_by_layers,
             panel_clip_visual_ids=panel_clip_visual_ids,
+            axes2_plan=axes2_plan,
         )
     except BaseException:
         if owns_figure:
@@ -335,6 +340,7 @@ def _render_protocol_scene_with_layout(
     depth_order: str = "legacy",
     decorations_owned_by_layers: bool = False,
     panel_clip_visual_ids: frozenset[str] = frozenset(),
+    axes2_plan: Any = None,
 ) -> MatplotlibProtocolRenderResult:
     """Render a protocol scene and report the resolved layout snapshot used."""
     _validate_depth_order(depth_order)
@@ -423,7 +429,10 @@ def _render_protocol_scene_with_layout(
         if len(matching_panels) != 1:
             raise ValueError("panel_layout must resolve the rendered panel exactly once")
         resolved_panel_rect = matching_panels[0].panel_rect_px
-        if decorations_owned_by_layers:
+        if decorations_owned_by_layers or view3d is not None:
+            # GSP-VIEW-010: a View3D draws DATA in its allocated panel, less any panel
+            # guide room, as native adapters do. Matplotlib's default 2D subplot margins
+            # are not part of the scene.
             axes.set_position(
                 (
                     resolved_panel_rect.x / target.logical_width_px,
@@ -442,6 +451,25 @@ def _render_protocol_scene_with_layout(
     panel_clipped = {v.id for v in visuals if v.id in panel_clip_visual_ids}
     if panel_clipped and (layout_snapshot is not None or decorations_owned_by_layers):
         raise ValueError("PANEL clip scope requires adapter-resolved layout (GSP-SCENE-026)")
+    # ARCH-AXES-2: twin-bound DATA positions lower through the installed plan.
+    install_axes2(axes, axes2_plan)
+    # A View3D projects DATA with the aspect of its final plot rectangle, so its panel
+    # guides (title, colorbar) take their room inside the panel before any projection.
+    view3d_guides_first = (
+        view3d is not None and layout_snapshot is None and not decorations_owned_by_layers
+    )
+    colorbars: list[tuple[ColorbarGuide, matplotlib.axes.Axes]] = []
+    if view3d_guides_first:
+        if not axis_guide_tuple:
+            axes.set_axis_off()
+        render_panel_text_guides(axes, panel_text_guide_tuple)
+        colorbars = [
+            (guide, render_colorbar_guide(axes, guide, color_scales=color_scale_map).ax)
+            for guide in colorbar_guide_tuple
+        ]
+        # No outer padding: only the sides a guide actually needs leave the allocation.
+        _fit_guides_inside_panel(axes, colorbars, resolved_panel_rect, target, pad_px=0.0)
+        _snap_axes_to_logical_pixels(axes, colorbars, target)
     rendered = _render_protocol_panel_visuals(
         axes,
         visuals,
@@ -486,17 +514,19 @@ def _render_protocol_scene_with_layout(
             axes.set_facecolor(view.plot_background_rgba)
             axes._gsp_plot_face = True
         render_axis_guides(axes, view, axis_guide_tuple)
+        render_extra_guides(axes, view)
     elif view3d is not None and not axis_guide_tuple:
         # View3D has no implicit semantic axes.  Keep panel text guides, but do
         # not leak Matplotlib's default 2D frame into the rendered scene.
         axes.set_axis_off()
-    render_panel_text_guides(axes, panel_text_guide_tuple)
-    if layout_snapshot is not None:
-        _place_consumed_title_artists(figure, axes, panel_text_guide_tuple, layout_snapshot)
-    colorbars = [
-        (guide, render_colorbar_guide(axes, guide, color_scales=color_scale_map).ax)
-        for guide in colorbar_guide_tuple
-    ]
+    if not view3d_guides_first:
+        render_panel_text_guides(axes, panel_text_guide_tuple)
+        if layout_snapshot is not None:
+            _place_consumed_title_artists(figure, axes, panel_text_guide_tuple, layout_snapshot)
+        colorbars = [
+            (guide, render_colorbar_guide(axes, guide, color_scales=color_scale_map).ax)
+            for guide in colorbar_guide_tuple
+        ]
 
     if decorations_owned_by_layers:
         if axis_guide_tuple or panel_text_guide_tuple or colorbar_guide_tuple or view3d is not None:
@@ -504,7 +534,7 @@ def _render_protocol_scene_with_layout(
         axes.set_axis_off()
         axes.patch.set_visible(False)
     if layout_snapshot is None:
-        if not decorations_owned_by_layers:
+        if not decorations_owned_by_layers and not view3d_guides_first:
             _fit_guides_inside_panel(axes, colorbars, resolved_panel_rect, target)
             if view is not None and view.constrains_plot_box:
                 view = _apply_fixed_aspect(axes, view, axis_guide_tuple, colorbars, target)
@@ -697,6 +727,39 @@ def _place_native_axes_inside_resolved_panel(
     )
 
 
+def _snap_axes_to_logical_pixels(
+    axes: matplotlib.axes.Axes,
+    colorbars: Sequence[tuple[ColorbarGuide, matplotlib.axes.Axes]],
+    target: RenderTarget,
+) -> None:
+    """Put the axes on the whole-pixel plot rectangle the layout snapshot reports.
+
+    Rendering and queries then share one View3D viewport and projection aspect.
+    """
+    width, height = target.logical_width_px, target.logical_height_px
+    box = axes.get_position(original=True)
+    plot = quantize_logical_rect(
+        LogicalPixelRect(
+            float(box.x0) * width,
+            (1.0 - float(box.y1)) * height,
+            float(box.width) * width,
+            float(box.height) * height,
+        ),
+        target,
+    )
+    axes.set_position(
+        (
+            plot.x / width,
+            1.0 - (plot.y + plot.height) / height,
+            plot.width / width,
+            plot.height / height,
+        ),
+        which="both",
+    )
+    for guide, cax in colorbars:
+        cax.set_position(_colorbar_bounds(axes, guide))
+
+
 def _place_consumed_title_artists(
     figure: matplotlib.figure.Figure,
     axes: matplotlib.axes.Axes,
@@ -835,18 +898,20 @@ def _create_protocol_visual(
             axes,
             visual,
             view=view,
+            view3d=view3d,
             color_scales=color_scales,
             transform_resources=transform_resources,
         )
     if isinstance(visual, SegmentVisual):
         return render_segment_visual(
-            axes, visual, view=view, transform_resources=transform_resources
+            axes, visual, view=view, view3d=view3d, transform_resources=transform_resources
         )
     if isinstance(visual, PathVisual):
         return render_path_visual(
             axes,
             visual,
             view=view,
+            view3d=view3d,
             color_scales=color_scales,
             transform_resources=transform_resources,
         )
@@ -863,6 +928,7 @@ def _create_protocol_visual(
             axes,
             visual,
             view=view,
+            view3d=view3d,
             color_scales=color_scales,
             transform_resources=transform_resources,
         )
@@ -971,11 +1037,12 @@ def render_point_visual(
     *,
     color_scales: Mapping[str, ColorScale] | None = None,
     view: View2D | None = None,
+    view3d: View3D | None = None,
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
 ) -> matplotlib.collections.PathCollection:
-    """Render a protocol point visual into a Matplotlib axes."""
-    offsets, transform = _render_positions(
-        axes, visual, visual.positions, view, transform_resources
+    """Render a protocol point visual; DATA positions3d project through the View3D."""
+    offsets, transform, depths = _render_line_point_positions(
+        axes, visual, visual.positions, view, view3d, transform_resources
     )
     areas = _marker_areas_from_pixel_diameters(axes, visual.sizes)
     colors = _point_colors(visual, color_scales=color_scales)
@@ -990,6 +1057,8 @@ def render_point_visual(
         transform=transform,
     )
     collection.set_gid(visual.id)
+    if depths is not None:
+        setattr(collection, "_gsp_depths", depths)
     return collection
 
 
@@ -1672,11 +1741,12 @@ def render_marker_visual(
     *,
     color_scales: Mapping[str, ColorScale] | None = None,
     view: View2D | None = None,
+    view3d: View3D | None = None,
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
 ) -> tuple[matplotlib.collections.PathCollection, ...]:
-    """Render a protocol marker visual into a Matplotlib axes."""
-    offsets, transform = _render_positions(
-        axes, visual, visual.positions, view, transform_resources
+    """Render a protocol marker visual; DATA positions3d project through the View3D."""
+    offsets, transform, _ = _render_line_point_positions(
+        axes, visual, visual.positions, view, view3d, transform_resources
     )
     shapes = visual.shape_values()
     areas = _marker_area_values(axes, _inset_marker_diameters(visual, shapes), offsets.shape[0])
@@ -1710,14 +1780,15 @@ def render_segment_visual(
     visual: SegmentVisual,
     *,
     view: View2D | None = None,
+    view3d: View3D | None = None,
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
 ) -> matplotlib.collections.LineCollection:
-    """Render a protocol segment visual into a Matplotlib axes."""
-    start_positions, transform = _render_positions(
-        axes, visual, visual.start_positions, view, transform_resources
+    """Render a protocol segment visual; DATA positions3d project through the View3D."""
+    start_positions, transform, _ = _render_line_point_positions(
+        axes, visual, visual.start_positions, view, view3d, transform_resources
     )
-    end_positions, _ = _render_positions(
-        axes, visual, visual.end_positions, view, transform_resources
+    end_positions, _, _ = _render_line_point_positions(
+        axes, visual, visual.end_positions, view, view3d, transform_resources
     )
     segments = np.stack([start_positions, end_positions], axis=1)
     segment_list = [np.ascontiguousarray(segment, dtype=np.float32) for segment in segments]
@@ -1738,12 +1809,13 @@ def render_path_visual(
     visual: PathVisual,
     *,
     view: View2D | None = None,
+    view3d: View3D | None = None,
     color_scales: Mapping[str, ColorScale] | None = None,
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
 ) -> tuple[matplotlib.patches.PathPatch, ...]:
-    """Render protocol open polyline subpaths into a Matplotlib axes."""
-    positions, transform = _render_positions(
-        axes, visual, visual.positions, view, transform_resources
+    """Render open polyline subpaths; DATA positions3d project through the View3D."""
+    positions, transform, _ = _render_line_point_positions(
+        axes, visual, visual.positions, view, view3d, transform_resources
     )
     subpaths = _path_subpath_arrays(visual, positions)
     if visual.color_encoding is not None:
@@ -1931,6 +2003,7 @@ def render_text_visual(
             rotation_mode="anchor",
             transform=item_transform,
             zorder=visual.z_order,
+            **text_kwargs(visual.markup),
         )
         artist.set_gid(visual.id)
         artist.set_url(f"{visual.id}#{index}")
@@ -1997,7 +2070,7 @@ def render_colorbar_guide(
         cax=cax,
         orientation=guide.orientation.value,
     )
-    colorbar.set_label(guide.label)
+    colorbar.set_label(guide.label, **text_kwargs(guide.label_markup))
     if guide.ticks:
         colorbar.set_ticks(guide.ticks)
     if guide.tick_labels is not None:
@@ -2178,12 +2251,49 @@ def _render_positions(
 ) -> tuple[npt.NDArray[np.float64], matplotlib.transforms.Transform]:
     transformed = transformed_positions(positions, visual.transform, transform_resources)
     if visual.coordinate_space == CoordinateSpace.DATA:
-        return transformed, axes.transData
+        # ARCH-AXES-2: a twin-bound visual is drawn in primary-domain values (new array).
+        return to_primary_positions(axes, visual, transformed), axes.transData
     if visual.coordinate_space == CoordinateSpace.NDC:
         return plot_ndc_to_axes_fraction(transformed), axes.transAxes
     if visual.coordinate_space == CoordinateSpace.AXES and isinstance(visual, TextVisual):
         return np.asarray(transformed, dtype=np.float64), axes.transAxes
     raise ValueError(f"unsupported coordinate_space: {visual.coordinate_space!r}")
+
+
+def _render_line_point_positions(
+    axes: matplotlib.axes.Axes,
+    visual: PointVisual | MarkerVisual | SegmentVisual | PathVisual,
+    positions: npt.NDArray[np.float32] | npt.NDArray[np.float64],
+    view: View2D | None,
+    view3d: View3D | None,
+    transform_resources: Mapping[str, AffineTransform2DResource] | None,
+) -> tuple[
+    npt.NDArray[np.float64], matplotlib.transforms.Transform, npt.NDArray[np.float64] | None
+]:
+    """Resolve line/point positions; DATA positions3d go through the View3D projection.
+
+    DATA ``(N, 3)`` positions are projected on the CPU in float64 with the view's camera,
+    projection and ``DataBox3D`` (as for PixelVisual and VectorVisual), never drawn as their
+    raw x/y in 2D data units. Returns plot-box fractions, ``transAxes`` and projected depths.
+    The producer array is read only.
+    """
+    if positions.shape[1] != 3 or visual.coordinate_space is not CoordinateSpace.DATA:
+        resolved, transform = _render_positions(axes, visual, positions, view, transform_resources)
+        return resolved, transform, None
+    family = type(visual).__name__
+    if visual.transform is not None:
+        raise NotImplementedError(f"Matplotlib projected {family} does not support a 2D transform")
+    if view3d is None:
+        raise NotImplementedError(f"Matplotlib {family} DATA positions3d require View3D")
+    aspect_ratio = _axes_pixel_aspect_ratio(axes)
+    projected = np.asarray(
+        [
+            project_view3d_data_point(view3d, tuple(point), aspect_ratio=aspect_ratio)
+            for point in np.asarray(positions, dtype=np.float64)
+        ],
+        dtype=np.float64,
+    ).reshape(-1, 3)
+    return plot_ndc_to_axes_fraction(projected[:, :2]), axes.transAxes, projected[:, 2]
 
 
 def _render_mesh3d_positions(

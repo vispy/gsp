@@ -318,6 +318,9 @@ class LayoutCapability:
     # GSP-VIEW-013 View2D.plot_background_rgba: "rgba" (any alpha), "opaque" (alpha 1
     # only) or "unsupported".
     view2d_plot_background: str = "unsupported"
+    # ARCH-AXES-2 (GSP-SCENE-055) realized, as capability ids: view2d.multi_axis.v1,
+    # view2d.secondary_axis.v1 and guide.axis.sides.v1.
+    view2d_axes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.view2d_plot_background not in ("rgba", "opaque", "unsupported"):
@@ -325,6 +328,9 @@ class LayoutCapability:
         object.__setattr__(self, "view2d_scales", tuple(self.view2d_scales))
         if any(not isinstance(item, str) or not item for item in self.view2d_scales):
             raise ValueError("view2d_scales must contain non-empty capability ids")
+        object.__setattr__(self, "view2d_axes", tuple(self.view2d_axes))
+        if any(not isinstance(item, str) or not item for item in self.view2d_axes):
+            raise ValueError("view2d_axes must contain non-empty capability ids")
         if self.view2d_fixed_aspect not in ("native", "resolved", "adapted", "unsupported"):
             raise ValueError(
                 "view2d_fixed_aspect must be native, resolved, adapted, or unsupported"
@@ -404,8 +410,14 @@ class FontLayoutCapability:
     font_metrics_profile: FontMetricsProfile = "none"
     rasterization_parity: bool = False
     diagnostics: tuple[str, ...] = ()
+    # PLAN-MATH-1 M4 (GSP-SCENE-056): text markups realized, as capability ids
+    # (text.markup.mathtext.v1); PLAIN needs none.
+    text_markups: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "text_markups", tuple(self.text_markups))
+        if any(not isinstance(item, str) or not item for item in self.text_markups):
+            raise ValueError("text_markups must contain non-empty capability ids")
         if self.text_measurement not in ("none", "backend", "reference"):
             raise ValueError("text_measurement must be none, backend, or reference")
         if self.font_metrics_profile not in ("none", "backend_defined", "gsp_reference"):

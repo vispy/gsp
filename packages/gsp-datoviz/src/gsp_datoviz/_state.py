@@ -9,6 +9,7 @@ from typing import Any, Literal
 import numpy as np
 import numpy.typing as npt
 from gsp.protocol import (
+    TextMarkup,
     ColorMapId,
     ColorScale,
     MarkerShape,
@@ -533,6 +534,9 @@ class _DatovizView2DAxisState:
     y_grid: bool | None = None
     x_visible: bool = True
     y_visible: bool = True
+    # PLAN-MATH-1 M4: markup of the axis labels (tick labels never take markup).
+    x_label_markup: TextMarkup = TextMarkup.PLAIN
+    y_label_markup: TextMarkup = TextMarkup.PLAIN
     x_ticks_none: bool = False
     y_ticks_none: bool = False
     # GSP-SCENE-030 auto-log-v1 tick specs (None on other tick authorities).

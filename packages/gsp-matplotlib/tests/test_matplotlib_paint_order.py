@@ -3,6 +3,8 @@
 import numpy as np
 from gsp.backends import SessionRequest
 from gsp.protocol import (
+    PANEL_MSAA_ADAPTATION,
+    PANEL_MSAA_CAPABILITY,
     SCENE_PAINT_ORDER_2D_CAPABILITY,
     CanvasSize,
     CoordinateSpace,
@@ -41,11 +43,13 @@ def _line() -> PathVisual:
     )
 
 
-def _render(visuals) -> np.ndarray:
+def _render(
+    visuals, panel: Panel | None = None, diagnostics: list[str] | None = None
+) -> np.ndarray:
     view = View2D("view:main", "panel:main", x_range=(0.0, 1.0), y_range=(0.0, 1.0))
     scene = Scene(
         "scene:paint-order",
-        (Panel("panel:main"),),
+        (panel or Panel("panel:main"),),
         ExplicitPanelLayoutV1(
             (PanelPlacement("panel:main", NormalizedRenderTargetRect(0.0, 0.0, 1.0, 1.0)),)
         ),
@@ -54,8 +58,11 @@ def _render(visuals) -> np.ndarray:
         attachments=tuple(VisualAttachment(v.id, "panel:main", view.id) for v in visuals),
         canvas_size=CanvasSize.pixel_exact(200, 100),
     )
-    result = MatplotlibSession(request=SessionRequest()).render(scene)
+    session = MatplotlibSession(request=SessionRequest())
+    result = session.render(scene)
     result.figure.canvas.draw()
+    if diagnostics is not None:
+        diagnostics.extend(session.diagnostics)
     return np.asarray(result.figure.canvas.buffer_rgba())[..., :3].astype(float)
 
 
@@ -72,3 +79,19 @@ def test_attachment_order_beats_artist_default_zorders() -> None:
     assert np.allclose(_render([_fill(), _line()])[row, column], BLUE[:3], atol=2)
     over = 0.5 * np.asarray(RED_HALF[:3], float) + 0.5 * np.asarray(BLUE[:3], float)
     assert np.allclose(_render([_line(), _fill()])[row, column], over, atol=3)
+
+
+def test_reference_declares_the_msaa_hint_instead_of_honouring_it() -> None:
+    """GSP-SCENE-058: Agg keeps its own antialiasing; the hint is a declared adaptation."""
+    assert not capability_snapshot().supports_extension(PANEL_MSAA_CAPABILITY)
+    plain: list[str] = []
+    hinted: list[str] = []
+    one = _render([_fill(), _line()], Panel("panel:main"), plain)
+    four = _render([_fill(), _line()], Panel("panel:main", msaa_samples=4), hinted)
+    assert np.array_equal(one, four)
+    assert not any(item.startswith(PANEL_MSAA_ADAPTATION) for item in plain)
+    assert [item for item in hinted if item.startswith(PANEL_MSAA_ADAPTATION)] == [
+        f"{PANEL_MSAA_ADAPTATION}: panel 'panel:main' requested 4 samples; the Matplotlib "
+        "reference keeps Agg's analytic antialiasing and draws triangle fills "
+        "without edge antialiasing (GSP-SCENE-058)"
+    ]

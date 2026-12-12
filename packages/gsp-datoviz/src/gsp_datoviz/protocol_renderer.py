@@ -15,6 +15,7 @@ from gsp.frames import FrameSubscription
 from gsp.path_rendering import PathRenderingOptions
 
 from gsp.protocol import (
+    TextMarkup,
     AxisGuideStyle,
     TickSpec,
     View2DLink,
@@ -76,6 +77,7 @@ from . import query_execution as _query_execution
 from . import visual_lowering as _visual_lowering
 from ._aligned_grid import create_aligned_panel
 from ._axis_scales import refuse_minor_tick_overflow, shows_minor_ticks
+from ._text_markup import set_axis_label_markup, set_colorbar_title_markup
 from ._state import (
     _BUILTIN_COLORMAP_NAMES as _BUILTIN_COLORMAP_NAMES,
 )
@@ -584,6 +586,7 @@ from .layout import (
 from .layout import (
     _validate_resolved_canvas_matches_layout as _validate_resolved_canvas_matches_layout,
 )
+from ._axes3d import panel_takes_ndc_view2d, require_same_data_box
 from .native_api import (
     _add_visual_to_panel as _add_visual_to_panel,
 )
@@ -981,7 +984,20 @@ class DatovizV04ProtocolRenderer:
     )
     view2d_axis_state: _DatovizView2DAxisState | None = field(default=None, init=False)
     native_view3d_camera: Any | None = field(default=None, init=False)
+    # ARCH-3D-1 stage 3D-5: native DATA box, CPU offset and 3D axes per retained panel.
+    axes3d_panels: dict[str, Any] = field(default_factory=dict, init=False)
+    axes2_panels: dict[str, Any] = field(default_factory=dict, init=False)
     transform_adaptations: dict[str, tuple[str, ...]] = field(default_factory=dict, init=False)
+    # GSP-SCENE-058: native panels whose 4-sample hint passed the runtime checks; the
+    # request waits for a view's device limits (``_panel_msaa.realize_panel_msaa``).
+    panel_msaa_planned: dict[str, Any] = field(default_factory=dict, init=False)
+    # Sample count actually requested with dvz_panel_set_msaa per panel id (absent: none).
+    panel_msaa_samples: dict[str, int] = field(default_factory=dict, init=False)
+    # Realized sample count per view label ("offscreen", "live") and panel id.
+    panel_msaa_effective: dict[str, dict[str, int]] = field(default_factory=dict, init=False)
+    # True once the first view's device refused 4 samples; no panel is asked afterwards.
+    panel_msaa_declined: bool = field(default=False, init=False)
+    panel_msaa_diagnostics: list[str] = field(default_factory=list, init=False)
     last_view2d_carrier_diagnostics: dict[str, object] = field(default_factory=dict, init=False)
     _panel_states: dict[str, _DatovizRetainedPanelState] = field(default_factory=dict, init=False)
     _authoritative_scene_layout_snapshot: ResolvedLayoutSnapshot | None = field(
@@ -1117,7 +1133,8 @@ class DatovizV04ProtocolRenderer:
                 )
             else:
                 _set_panel_background_color(self.dvz, self.panel, self.background_rgba8)
-            _configure_ndc_panel_view2d(self.dvz, self.panel)
+            if panel_takes_ndc_view2d(self.view3d):
+                _configure_ndc_panel_view2d(self.dvz, self.panel)
             if self.view is not None:
                 self.apply_datoviz_data_view2d(self.view)
             if self.view3d is not None:
@@ -1222,6 +1239,8 @@ class DatovizV04ProtocolRenderer:
             navigation3d.close()
         self.live_navigations.clear()
         self.live_view3d_navigations.clear()
+        self.axes3d_panels.clear()
+        self.axes2_panels.clear()
         self.live_navigation = None
         self.live_view3d_navigation = None
         self.live_layout_refresh = None
@@ -1369,6 +1388,7 @@ class DatovizV04ProtocolRenderer:
         _configure_colorbar_ticks(self.dvz, colorbar, guide)
         if guide.label:
             self.dvz.dvz_colorbar_set_title(colorbar, guide.label.encode("utf-8"))
+            set_colorbar_title_markup(self.dvz, colorbar, guide.label_markup)  # PLAN-MATH-1 M4
         self.colorbars[guide.id] = colorbar
         return colorbar
 
@@ -1662,6 +1682,8 @@ class DatovizV04ProtocolRenderer:
         *,
         x_label: str | None = None,
         y_label: str | None = None,
+        x_label_markup: TextMarkup = TextMarkup.PLAIN,
+        y_label_markup: TextMarkup = TextMarkup.PLAIN,
         grid: bool = False,
         backend_auto_ticks: bool = True,
         x_tick_values: tuple[float, ...] = (),
@@ -1753,6 +1775,8 @@ class DatovizV04ProtocolRenderer:
             y_axis=y_axis,
             x_label=x_label,
             y_label=y_label,
+            x_label_markup=x_label_markup,
+            y_label_markup=y_label_markup,
             grid=grid,
             backend_auto_ticks=backend_auto_ticks,
             x_tick_values=x_tick_values,
@@ -1846,9 +1870,12 @@ class DatovizV04ProtocolRenderer:
 
     def apply_retained_view2d_navigation(self, view: View2D) -> Any:
         """Apply an accepted S035 navigation View2D as a retained panel update."""
+        from ._axes2 import update_axes2_axes
+
         self.view = view
         panel_view = self.apply_datoviz_data_view2d(view)
         self.update_view2d_axes(view)
+        update_axes2_axes(self, view)  # ARCH-AXES-2: twins follow their view (F6)
         return panel_view
 
     def apply_retained_view3d_navigation(
@@ -1867,6 +1894,7 @@ class DatovizV04ProtocolRenderer:
                 "Datoviz retained View3D navigation state readback is unavailable: "
                 + "; ".join(readback_diagnostics)
             )
+        require_same_data_box(self, view3d)
         self.native_view3d_camera = _update_datoviz_view3d_camera(self.dvz, self.panel, view3d)
         self._update_billboard_text_placements(view3d)
         self.view3d = view3d
@@ -2030,5 +2058,7 @@ class DatovizV04ProtocolRenderer:
                 )
         if state.x_label is not None:
             self.dvz.dvz_axis_set_label(state.x_axis, state.x_label.encode("utf-8"))
+            set_axis_label_markup(self.dvz, state.x_axis, state.x_label_markup)
         if state.y_label is not None:
             self.dvz.dvz_axis_set_label(state.y_axis, state.y_label.encode("utf-8"))
+            set_axis_label_markup(self.dvz, state.y_axis, state.y_label_markup)

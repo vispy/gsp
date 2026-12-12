@@ -40,14 +40,52 @@ class ClipScope(str, Enum):
     RENDER_TARGET = "render_target"
 
 
+# GSP-SCENE-058: optional per-panel multisample render hint (contract C-ALPHA).
+PANEL_MSAA_CAPABILITY = "panel.msaa.v1"
+PANEL_MSAA_SAMPLE_COUNTS = (1, 4)
+# Diagnostic prefix of the declared quality adaptation for an unhonoured hint.
+PANEL_MSAA_ADAPTATION = "panel_msaa_single_sample"
+
+
 @dataclass(frozen=True, slots=True)
 class Panel:
-    """Scene-scoped semantic panel identity."""
+    """Scene-scoped semantic panel identity.
+
+    ``msaa_samples`` (GSP-SCENE-058) is an optional quality hint: 1 (the default, also
+    what an absent field means) or 4 samples per pixel for the panel's 2D painter-order
+    content. It never changes which visuals draw, their order or their colours.
+    """
 
     id: str
+    msaa_samples: int = 1
 
     def __post_init__(self) -> None:
         validate_id(self.id)
+        if isinstance(self.msaa_samples, bool) or not isinstance(self.msaa_samples, int):
+            raise TypeError("msaa_samples must be an integer")
+        if self.msaa_samples not in PANEL_MSAA_SAMPLE_COUNTS:
+            raise ValueError(
+                f"msaa_samples must be one of {PANEL_MSAA_SAMPLE_COUNTS}, got {self.msaa_samples}"
+            )
+
+    def to_dict(self) -> dict[str, object]:
+        """Serialize to ``panel.schema.json``; the default sample count is left out."""
+        data: dict[str, object] = {"id": self.id}
+        if self.msaa_samples != 1:
+            data["msaa_samples"] = self.msaa_samples
+        return data
+
+    @classmethod
+    def from_dict(cls, data: object) -> Panel:
+        """Deserialize a ``panel.schema.json`` object; an absent hint means 1 sample."""
+        if not isinstance(data, dict):
+            raise TypeError("Panel data must be a mapping")
+        unknown = set(data) - {"id", "msaa_samples"}
+        if unknown:
+            raise ValueError(f"unknown Panel fields: {sorted(unknown)}")
+        if "id" not in data:
+            raise ValueError("Panel data requires an id")
+        return cls(id=data["id"], msaa_samples=data.get("msaa_samples", 1))
 
 
 @dataclass(frozen=True, slots=True)
@@ -362,12 +400,19 @@ class VisualAttachment:
     z_order: int = 0
     visible: bool = True
     clip_scope: ClipScope = ClipScope.PLOT
+    # ARCH-AXES-2 (GSP-VIEW-021): twin AxisDomain ids this DATA visual binds to; None keeps
+    # the view's primary range for that dimension.
+    x_domain_id: str | None = None
+    y_domain_id: str | None = None
 
     def __post_init__(self) -> None:
         validate_id(self.visual_id)
         validate_id(self.panel_id)
         if self.view_id is not None:
             validate_id(self.view_id)
+        for domain_id in (self.x_domain_id, self.y_domain_id):
+            if domain_id is not None:
+                validate_id(domain_id)
         if isinstance(self.z_order, bool) or not isinstance(self.z_order, int):
             raise TypeError("z_order must be an integer")
         if not isinstance(self.visible, bool):

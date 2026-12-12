@@ -23,6 +23,7 @@ from gsp.frames import (
     FrameSubscription,
 )
 from gsp.protocol import (
+    PANEL_MSAA_ADAPTATION,
     AdaptationOutcome,
     DepthMode,
     GUIDE_QUERY_PAYLOAD_KIND,
@@ -45,6 +46,15 @@ from gsp.protocol import (
     resolve_view3d_projection_snapshot,
 )
 
+from ._axes2 import (
+    axes2_plan,
+    lower_query_visual,
+    plan_axes2,
+    query_result_in_domain_units,
+    refuse_unrealized_axes2,
+)
+from ._axes3d import refuse_unrealized_axes3d, render_axes3d_guide
+from ._text_markup import refuse_unrealized_text_markup
 from ._live_view2d import _MatplotlibLiveView2DBinding
 from ._live_view3d import _MatplotlibLiveView3DBinding
 from ._point_update import update_point_collection
@@ -84,6 +94,20 @@ _QUERYABLE_VISUAL_TYPES = (
     TextVisual,
     MeshVisual,
 )
+
+
+def reference_panel_msaa_adaptation(panel_id: str) -> str:
+    """GSP-SCENE-058: the reference keeps its antialiasing whatever the panel hint asks.
+
+    Agg already antialiases paths, markers, text and images analytically. Triangle
+    fills (PrimitiveVisual, MeshVisual) stay unantialiased so shared edges do not
+    seam, and the reference never supersamples, so ``panel.msaa.v1`` is not advertised.
+    """
+    return (
+        f"{PANEL_MSAA_ADAPTATION}: panel {panel_id!r} requested 4 samples; the Matplotlib "
+        "reference keeps Agg's analytic antialiasing and draws triangle fills "
+        "without edge antialiasing (GSP-SCENE-058)"
+    )
 
 
 class MatplotlibSession:
@@ -160,7 +184,15 @@ class MatplotlibSession:
                 "Matplotlib adapter does not support attachment clip scopes "
                 f"{sorted(scope.value for scope in unsupported_clip_scopes)!r}"
             )
+        refuse_unrealized_axes2(scene, consumed_layout=layout_snapshot is not None)
         _validate_consumed_layout_scene(scene, layout_snapshot)
+        refuse_unrealized_axes3d(scene)
+        refuse_unrealized_text_markup(scene)
+        for panel in scene.panels:
+            if panel.msaa_samples > 1:
+                diagnostic = reference_panel_msaa_adaptation(panel.id)
+                if diagnostic not in self._diagnostics:
+                    self._diagnostics.append(diagnostic)
         if (
             scene.figure_layers
             and output_dpi is None
@@ -221,8 +253,25 @@ class MatplotlibSession:
                         for item in scene.attachments
                         if item.clip_scope is ClipScope.PANEL
                     ),
+                    axes2_plan=plan_axes2(
+                        scene, active_view if isinstance(active_view, View2D) else None
+                    ),
                 )
                 figure = panel_result.figure
+                panel_axes2 = axes2_plan(panel_result.axes)
+                for item in panel_axes2.diagnostics if panel_axes2 is not None else ():
+                    if item not in self._diagnostics:
+                        self._diagnostics.append(item)
+                for guide3d in scene.axes3d_guides:
+                    if isinstance(active_view, View3D) and guide3d.view_id == active_view.id:
+                        for item in render_axes3d_guide(
+                            panel_result.axes,
+                            active_view,
+                            guide3d,
+                            background_rgba=scene.background_rgba,
+                        ):
+                            if item not in self._diagnostics:
+                                self._diagnostics.append(item)
                 legend_guides = tuple(
                     guide for guide in scene.legend_guides if guide.panel_id == panel.id
                 )
@@ -611,9 +660,11 @@ class MatplotlibSession:
                 decision.diagnostic or "Matplotlib query request is unsupported",
             )
 
+        query_axes = result.axes_for_panel(request.panel_id)
         entries = tuple(
             QueryVisualEntry(
-                visual,
+                # ARCH-AXES-2: twin-bound positions are evaluated in the primary domain.
+                lower_query_visual(query_axes, visual),
                 z_order=scene.attachment_for_visual(visual.id).z_order,
                 native_query=(
                     native_point_query(
@@ -630,7 +681,7 @@ class MatplotlibSession:
             if isinstance(visual, _QUERYABLE_VISUAL_TYPES)
         )
         if effective_request.scope is QueryScope.DATA:
-            return query_visuals(
+            data_result = query_visuals(
                 effective_request,
                 entries,
                 panel_bounds=(
@@ -642,9 +693,10 @@ class MatplotlibSession:
                 view=active_view if isinstance(active_view, View2D) else None,
                 transform_resources={item.id: item for item in scene.transforms},
             )
+            return query_result_in_domain_units(query_axes, data_result)
         if effective_request.scope is QueryScope.GUIDES:
             return query_resolved_layout_guides(effective_request, panel_layout)
-        return query_scoped_scene(
+        scoped_result = query_scoped_scene(
             effective_request,
             visual_entries=entries,
             view=active_view if isinstance(active_view, View2D) else None,
@@ -655,6 +707,7 @@ class MatplotlibSession:
                 else None
             ),
         )
+        return query_result_in_domain_units(query_axes, scoped_result)
 
     def _query_target(self, scene_id: str | None) -> tuple[Scene, MatplotlibProtocolRenderResult]:
         target = self._latest_scene_id if scene_id is None else scene_id

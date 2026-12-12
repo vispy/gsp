@@ -57,11 +57,17 @@ def _adapt_visual_positions(
     transform_resources: Mapping[str, AffineTransform2DResource] | None,
     *,
     cpu_map_data_to_view: bool = False,
+    data_offset: tuple[float, float, float] | None = None,
 ) -> npt.NDArray[np.float32] | npt.NDArray[np.float64]:
     transformed = _cpu_adapt_affine_positions(visual_id, positions, transform, transform_resources)
     if coordinate_space in (CoordinateSpace.NDC, CoordinateSpace.AXES):
         return transformed
     if coordinate_space is CoordinateSpace.DATA:
+        if data_offset is not None:
+            # ARCH-3D-1 C1: large-offset data-box axes are pre-normalised in float64.
+            from ._axes3d import shift_data_positions
+
+            return shift_data_positions(visual_id, transformed, data_offset)
         if cpu_map_data_to_view:
             if view is None:
                 raise DatovizV04Unsupported(

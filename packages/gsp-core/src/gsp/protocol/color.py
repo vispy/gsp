@@ -10,6 +10,7 @@ import numpy.typing as npt
 
 from .ids import validate_id
 from .ownership import freeze_array_fields
+from .text_markup import TextMarkup, markup_field
 
 
 ScalarArray = npt.NDArray[np.float32] | npt.NDArray[np.float64]
@@ -194,6 +195,9 @@ class ColorbarGuide:
     ticks: tuple[float, ...] = ()
     tick_labels: tuple[str, ...] | None = None
     style: ColorbarGuideStyle = field(default_factory=ColorbarGuideStyle)
+    # PLAN-MATH-1 M4 (GSP-SCENE-056): markup of ``label`` (the colour-bar title); tick labels
+    # stay plain.
+    label_markup: TextMarkup = TextMarkup.PLAIN
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -210,6 +214,11 @@ class ColorbarGuide:
         object.__setattr__(self, "placement", placement)
         if not isinstance(self.label, str):
             raise TypeError("label must be a string")
+        object.__setattr__(
+            self,
+            "label_markup",
+            markup_field(self.label_markup, self.label, field_name="ColorbarGuide label"),
+        )
         if not isinstance(self.style, ColorbarGuideStyle):
             raise TypeError("style must be a ColorbarGuideStyle")
         if any(not np.isfinite(tick) for tick in self.ticks):

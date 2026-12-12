@@ -19,6 +19,14 @@ from gsp.frames import (
     FrameReason,
     FrameSubscription,
 )
+from ._axes2 import (
+    attach_domains_for,
+    configure_axes2_panel,
+    primary_axis_guides,
+    refuse_unrealized_axes2,
+)
+from ._axes3d import configure_axes3d_panel, refuse_unrealized_axes3d
+from ._text_markup import refuse_unrealized_text_markup
 from .figure_layers import frame_updates_ready
 from gsp.backends import SessionRequest
 from gsp.path_rendering import PathRenderingOptions, PathRenderingReport
@@ -45,6 +53,7 @@ from gsp.protocol import (
     ImageVisual,
     MarkerVisual,
     MeshVisual,
+    Panel,
     PanelTextRole,
     PathVisual,
     PixelVisual,
@@ -73,6 +82,7 @@ from ._consumed_axes import (
 )
 from ._figure_title import FIGURE_TITLE_ADAPTATION, add_figure_title
 from ._fixed_aspect import FIXED_ASPECT_ADAPTATION, apply_fixed_aspect
+from ._panel_msaa import plan_panel_msaa
 from ._titles import (
     TITLE_ADAPTATION,
     TITLE_UNSUPPORTED,
@@ -184,6 +194,12 @@ class DatovizSession:
         diagnostics = list(self._diagnostics)
         for renderer in self._renderers:
             diagnostics.extend(getattr(renderer, "live_layout_diagnostics", ()))
+            # GSP-SCENE-058: fallbacks found when a view reported its device limits.
+            diagnostics.extend(
+                item
+                for item in getattr(renderer, "panel_msaa_diagnostics", ())
+                if item not in diagnostics
+            )
             # Aligned-grid flags are read from the latest solved frame.
             if not self._closed:
                 diagnostics.extend(
@@ -229,7 +245,19 @@ class DatovizSession:
                 f"{sorted(scope.value for scope in unsupported_clip_scopes)!r}"
             )
         self._refuse_unrealized_view2d_scales(scene.views2d)
-        refuse_unscaled_visuals(scene)
+        refuse_unrealized_axes3d(scene, getattr(self.capabilities, "view3d_capabilities", ()))
+        refuse_unrealized_axes2(
+            scene,
+            getattr(getattr(self.capabilities, "layout_capability", None), "view2d_axes", ()),
+            consumed_layout=layout_snapshot is not None,
+            dvz=self._dvz,
+        )
+        refuse_unscaled_visuals(scene, self._dvz)
+        refuse_unrealized_text_markup(
+            self._dvz,
+            scene,
+            getattr(getattr(self.capabilities, "font_layout_capability", None), "text_markups", ()),
+        )
         if not auto_log_ticks_ready(self._dvz) and any(
             guide.tick_spec.kind is TickSpecKind.AUTO_LOG_V1 for guide in scene.axis_guides
         ):
@@ -839,6 +867,30 @@ class DatovizSession:
                 )
         self._interactive_view3d_renderers.add(renderer_id)
 
+    def _apply_panel_msaa(
+        self, renderer: DatovizV04ProtocolRenderer, panel: Panel, view: object
+    ) -> None:
+        """GSP-SCENE-058: plan the panel MSAA hint or report the quality adaptation.
+
+        The runtime checks run here; the 4-sample request waits for a view, whose device
+        limits ``realize_panel_msaa`` reads first (capture or ``show()``).
+        """
+        if panel.msaa_samples == 1:
+            return  # The default touches nothing, so unhinted scenes lower as before.
+        raw_fields = self.capabilities.metadata.get("datoviz_raw_capabilities")
+        adaptation = plan_panel_msaa(
+            self._dvz,
+            renderer.panel,
+            panel_id=panel.id,
+            samples=panel.msaa_samples,
+            has_view3d=isinstance(view, View3D),
+            raw_fields=raw_fields if isinstance(raw_fields, dict) else None,
+        )
+        if adaptation is None:
+            renderer.panel_msaa_planned[panel.id] = renderer.panel
+        elif adaptation not in self._diagnostics:
+            self._diagnostics.append(adaptation)
+
     def _build_renderer(
         self,
         scene: Scene,
@@ -898,7 +950,15 @@ class DatovizSession:
                         consumed_layout_snapshot=panel_layout,
                         consumed_axes=panel_layout is not None and _panel_has_axes(scene, panel.id),
                     )
+                self._apply_panel_msaa(renderer, panel, view)
+                for item in configure_axes3d_panel(renderer, scene, panel.id):
+                    if item not in self._diagnostics:
+                        self._diagnostics.append(item)
                 self._configure_guides(renderer, scene, panel.id)
+                # ARCH-AXES-2: sides, twin domains and secondary axes, before attachments.
+                for item in configure_axes2_panel(renderer, scene, panel.id):
+                    if item not in self._diagnostics:
+                        self._diagnostics.append(item)
                 titles = [guide for guide in scene.panel_text_guides if guide.panel_id == panel.id]
                 if titles and title_api_ready(self._dvz):
                     if len(titles) != 1 and (
@@ -912,7 +972,8 @@ class DatovizSession:
                 z_orders = attachment_z_orders(scene, panel.id) if cuts else {}
                 for visual in _canonical_visual_emission_order(scene.visuals_for_panel(panel.id)):
                     renderer.grid_band = grid_band(cuts, z_orders.get(visual.id, 0))
-                    _add_visual(renderer, visual)
+                    with attach_domains_for(renderer, scene, panel.id, getattr(visual, "id", "")):
+                        _add_visual(renderer, visual)
                 renderer.grid_band = 0
                 for guide in scene.colorbar_guides:
                     if guide.panel_id == panel.id:
@@ -968,8 +1029,11 @@ class DatovizSession:
         view = scene.primary_view_for_panel(panel_id)
         if isinstance(view, View2D) and view.plot_background_rgba is not None:
             set_plot_background(renderer.dvz, renderer.panel, view.plot_background_rgba)
+        # Extra (twin/secondary) guides are lowered by ``configure_axes2_panel``.
         guides = (
-            tuple(guide for guide in scene.axis_guides if guide.view_id == view.id)
+            primary_axis_guides(
+                tuple(guide for guide in scene.axis_guides if guide.view_id == view.id)
+            )
             if isinstance(view, View2D)
             else ()
         )
@@ -996,6 +1060,8 @@ class DatovizSession:
             view2d,
             x_label=x_guide.label_text,
             y_label=y_guide.label_text,
+            x_label_markup=x_guide.label_markup,
+            y_label_markup=y_guide.label_markup,
             grid=x_guide.grid_visible or y_guide.grid_visible,
             backend_auto_ticks=not explicit,
             x_tick_values=x_guide.tick_spec.explicit_values,

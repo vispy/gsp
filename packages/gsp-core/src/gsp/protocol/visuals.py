@@ -19,6 +19,7 @@ from .color import (
 )
 from .ids import validate_id
 from .ownership import freeze_array_fields
+from .text_markup import TextMarkup, markup_field
 from .transforms import VisualTransformBinding
 
 
@@ -892,11 +893,16 @@ class TextVisual:
     z_order: int = 0
     transform: VisualTransformBinding | None = None
     offset_px: FloatArray | None = None
+    # PLAN-MATH-1 M4 (GSP-SCENE-056): how every item string is read; PLAIN draws it literally.
+    markup: TextMarkup = TextMarkup.PLAIN
 
     def __post_init__(self) -> None:
         validate_id(self.id)
         _validate_visual_transform(self.transform)
         text_count = _validate_texts(self.texts)
+        object.__setattr__(self, "markup", markup_field(self.markup, None, field_name="markup"))
+        for text in self.texts:
+            markup_field(self.markup, text, field_name="TextVisual text")
         if self.offset_px is not None:
             _validate_text_offsets(self.offset_px, text_count, self.positions)
         if _validate_positions(self.positions) != text_count:

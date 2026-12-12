@@ -1,0 +1,620 @@
+"""ARCH-3D-1 stage 3D-5: Datoviz lowering of DataBox3D and Axes3DGuide.
+
+GPU-free tests cover the probes, refusals and float64 offset handling. Native tests
+(``GSP_NATIVE_AXIS_QUALIFICATION=1``) render offscreen scenes on the matched runtime and compare
+the native selection, marker placement and queries with the GSP reference.
+"""
+
+from __future__ import annotations
+
+import ctypes
+from dataclasses import replace
+import io
+import os
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+from gsp.protocol import (
+    AXES3D_GUIDE_CAPABILITY,
+    DATA_BOX3D_CAPABILITY,
+    Axes3DGuide,
+    Axis3DSpec,
+    CanvasSize,
+    CoordinateSpace,
+    DataBox3D,
+    Orbit3DPayload,
+    SphereVisual,
+    TEXT_MARKUP_CAPABILITIES,
+    TextMarkup,
+    TickSpec,
+    TickSpecKind,
+    orbit_view3d,
+    project_view3d_data_point,
+    resolve_view3d_axes3d_selection,
+)
+from gsp_datoviz import _axes3d, _text_markup
+from gsp_datoviz._state import DatovizV04Unsupported
+
+from conformance.axes3d_support import axes3d_scene, orbit_view3d as orbit_fixture
+
+LIMITS = ((-3.0, 3.0), (-2.0, 2.0), (-1.0, 1.5))
+OFFSET_LIMITS = ((1.0e6, 1.0e6 + 6.0), (-2.0, 2.0), (5.0e7, 5.0e7 + 2.5))
+NATIVE = os.environ.get("GSP_NATIVE_AXIS_QUALIFICATION") == "1"
+native = pytest.mark.skipif(
+    not NATIVE, reason="native Datoviz capture runs in the GPU qualification lane"
+)
+
+
+@pytest.fixture
+def axes3d_shots():
+    """Save captures to ``GSP_AXES3D_SHOTS_DIR`` when set (qualification evidence)."""
+    root = os.environ.get("GSP_AXES3D_SHOTS_DIR")
+
+    def save(name: str, png: bytes) -> None:
+        if root:
+            os.makedirs(root, exist_ok=True)
+            with open(os.path.join(root, f"{name}.png"), "wb") as handle:
+                handle.write(png)
+
+    return save
+
+
+# ---------------------------------------------------------------------------------------------
+# GPU-free: probes and advertisement
+# ---------------------------------------------------------------------------------------------
+
+
+def _record(size: int) -> type:
+    return type("R", (ctypes.Structure,), {"_fields_": [("pad", ctypes.c_ubyte * size)]})
+
+
+def _fake_dvz(*, drop: str | None = None, sizes: dict[str, int] | None = None) -> SimpleNamespace:
+    names = {
+        name: (lambda *a: 0) for name in (*_axes3d.DATA_BOX3D_FUNCTIONS, *_axes3d.AXES3D_FUNCTIONS)
+    }
+    records = {**_axes3d.DATA_BOX3D_RECORDS, **_axes3d.AXES3D_RECORDS, **(sizes or {})}
+    names.update({name: _record(size) for name, size in records.items()})
+    names.update({name: index for index, name in enumerate(_axes3d.AXES3D_CONSTANTS)})
+    if drop:
+        names.pop(drop)
+    return SimpleNamespace(**names)
+
+
+def test_probes_advertise_both_capabilities_only_when_symbols_and_sizes_match():
+    assert _axes3d.datoviz_axes3d_capabilities(_fake_dvz()) == (
+        DATA_BOX3D_CAPABILITY,
+        AXES3D_GUIDE_CAPABILITY,
+    )
+    assert _axes3d.datoviz_axes3d_capabilities(_fake_dvz(drop="dvz_axes3d_selection")) == (
+        DATA_BOX3D_CAPABILITY,
+    )
+    assert _axes3d.datoviz_axes3d_capabilities(_fake_dvz(sizes={"DvzAxes3DStyle": 120})) == (
+        DATA_BOX3D_CAPABILITY,
+    )
+    assert _axes3d.datoviz_axes3d_capabilities(_fake_dvz(drop="dvz_panel_set_data_box3d")) == ()
+    assert _axes3d.datoviz_axes3d_capabilities(_fake_dvz(sizes={"DvzPanelDataBox3D": 72})) == ()
+    old = SimpleNamespace(dvz_panel_view3d_desc=lambda: None)  # an rc3-shaped module
+    assert _axes3d.datoviz_axes3d_capabilities(old) == ()
+    assert any("DvzAxes3DStyle" in d for d in _axes3d.datoviz_axes3d_diagnostics(old))
+
+
+def test_matched_wheel_bindings_pass_the_probes_without_a_device():
+    datoviz = pytest.importorskip("datoviz")
+    if not hasattr(datoviz, "dvz_panel_axes3d"):
+        pytest.skip("installed Datoviz predates the native 3D axes contract")
+    assert _axes3d.datoviz_axes3d_diagnostics(datoviz) == ()
+    assert _axes3d.datoviz_axes3d_capabilities(datoviz) == (
+        DATA_BOX3D_CAPABILITY,
+        AXES3D_GUIDE_CAPABILITY,
+    )
+
+
+# ---------------------------------------------------------------------------------------------
+# GPU-free: refusals
+# ---------------------------------------------------------------------------------------------
+
+
+def _scene(**kwargs):
+    view = orbit_fixture(azimuth_deg=-60, elevation_deg=28, limits=kwargs.pop("limits", LIMITS))
+    return axes3d_scene(view, **kwargs)
+
+
+BOTH = (DATA_BOX3D_CAPABILITY, AXES3D_GUIDE_CAPABILITY)
+
+
+def test_scene_is_refused_by_name_without_the_capabilities():
+    scene = _scene()
+    with pytest.raises(
+        DatovizV04Unsupported, match="view3d_data_box_not_supported.*axes3d_not_supported"
+    ):
+        _axes3d.refuse_unrealized_axes3d(scene, ())
+    with pytest.raises(DatovizV04Unsupported, match="^axes3d_not_supported"):
+        _axes3d.refuse_unrealized_axes3d(scene, (DATA_BOX3D_CAPABILITY,))
+    _axes3d.refuse_unrealized_axes3d(scene, BOTH)
+    # A data box without a guide needs only the data-box capability.
+    _axes3d.refuse_unrealized_axes3d(_scene(with_guide=False), (DATA_BOX3D_CAPABILITY,))
+
+
+def test_guide_without_data_box_is_refused_not_approximated():
+    scene = _scene()
+    view = replace(scene.views3d[0], data_box=None)
+    bare = replace(scene, views3d=(view,))
+    with pytest.raises(DatovizV04Unsupported, match="require View3D .* DataBox3D"):
+        _axes3d.refuse_unrealized_axes3d(bare, BOTH)
+
+
+def test_too_many_explicit_ticks_and_box_spheres_are_refused():
+    view = orbit_fixture(azimuth_deg=-60, elevation_deg=28, limits=LIMITS)
+    ticks = TickSpec(kind=TickSpecKind.EXPLICIT, explicit_values=tuple(np.linspace(-3, 3, 65)))
+    guide = Axes3DGuide(
+        id="guide:a", view_id=view.id, limits=LIMITS, axes=(Axis3DSpec(tick_spec=ticks),) * 3
+    )
+    with pytest.raises(DatovizV04Unsupported, match="axes3d_tick_spec_invalid"):
+        _axes3d.refuse_unrealized_axes3d(axes3d_scene(view, guide=guide), BOTH)
+    scene = _scene()
+    sphere = SphereVisual(
+        id="visual:sphere",
+        positions=np.zeros((1, 3)),
+        colors=np.array([[1.0, 0.0, 0.0, 1.0]], dtype=np.float32),
+        radii=0.1,
+        coordinate_space=CoordinateSpace.DATA,
+    )
+    attachment = replace(scene.attachments[0], visual_id=sphere.id)
+    with_sphere = replace(
+        scene, visuals=(*scene.visuals, sphere), attachments=(*scene.attachments, attachment)
+    )
+    with pytest.raises(DatovizV04Unsupported, match="view3d_data_box_visual_unsupported"):
+        _axes3d.refuse_unrealized_axes3d(with_sphere, BOTH)
+
+
+class _NoNativeCalls:
+    """A runtime stand-in that fails the test on any native call."""
+
+    def __getattr__(self, name: str):
+        raise AssertionError(f"native call {name} before the 3D label markup refusal")
+
+
+def _math_label_scene(label: str | None = "$z_0$"):
+    scene = _scene()
+    guide = scene.axes3d_guides[0]
+    axes = (replace(guide.axes[0], label_text=label, label_markup=TextMarkup.MATHTEXT),)
+    guide = replace(guide, axes=(*axes, *guide.axes[1:]))
+    return replace(scene, axes3d_guides=(guide,))
+
+
+SITE = (
+    "GSP_TEXT_MARKUP_UNSUPPORTED: axis3d_label 'guide:axes3d.x': Datoviz 3D axis labels have "
+    "no markup setter (dvz_axes3d_set_label_markup is not in the native contract)"
+)
+
+
+@pytest.mark.parametrize("advertised", [(), TEXT_MARKUP_CAPABILITIES])
+def test_mathtext_axis3d_labels_are_refused_by_site_with_or_without_the_capability(advertised):
+    """D1: no 3D axis label markup setter exists; the refusal names the site, not the cap."""
+    scene = _math_label_scene()
+    with pytest.raises(DatovizV04Unsupported) as error:
+        _text_markup.refuse_unrealized_text_markup(_NoNativeCalls(), scene, advertised)
+    assert str(error.value) == SITE
+
+
+def test_mathtext_axis3d_labels_are_refused_before_native_resources():
+    """The lowering guard runs before the DATA box and the 3D axes are created."""
+    scene = _math_label_scene()
+    renderer = SimpleNamespace(view3d=scene.views3d[0], dvz=_NoNativeCalls(), axes3d_panels={})
+    with pytest.raises(DatovizV04Unsupported) as error:
+        _axes3d.configure_axes3d_panel(renderer, scene, scene.panels[0].id)
+    assert str(error.value) == SITE
+    assert renderer.axes3d_panels == {}
+
+
+def test_plain_and_empty_axis3d_labels_need_no_markup_setter():
+    _text_markup.refuse_axes3d_label_markup(_scene().axes3d_guides)
+    # MATHTEXT without a label string has nothing to draw.
+    _text_markup.refuse_axes3d_label_markup(_math_label_scene(None).axes3d_guides)
+    _text_markup.refuse_unrealized_text_markup(_NoNativeCalls(), _scene(), ())
+
+
+# ---------------------------------------------------------------------------------------------
+# GPU-free: float64 offsets
+# ---------------------------------------------------------------------------------------------
+
+
+def test_offset_is_applied_only_to_far_from_origin_axes():
+    assert _axes3d.data_box_offset(DataBox3D(LIMITS)) == (0.0, 0.0, 0.0)
+    assert _axes3d.data_box_offset(DataBox3D(OFFSET_LIMITS)) == (1.0e6, 0.0, 5.0e7)
+    # Ratio exactly at the threshold stays unshifted.
+    assert _axes3d.data_box_offset(DataBox3D(((999.0, 1000.0), (0, 1), (0, 1)))) == (0, 0, 0)
+    assert _axes3d.data_box_offset(DataBox3D(((1000.0, 1001.0), (0, 1), (0, 1))))[0] == 1000.0
+
+
+def test_shift_is_float64_exact_and_never_mutates_producer_arrays():
+    positions = np.array([[1.0e6 + 0.125, 1.5, 5.0e7 + 2.0]], dtype=np.float64)
+    original = positions.copy()
+    shifted = _axes3d.shift_data_positions("visual:a", positions, (1.0e6, 0.0, 5.0e7))
+    assert shifted.tolist() == [[0.125, 1.5, 2.0]]
+    assert np.array_equal(positions, original)
+    assert shifted.astype(np.float32).tolist() == [[0.125, 1.5, 2.0]]
+    assert _axes3d.shift_data_positions("visual:a", positions, None) is positions
+
+
+def test_float32_positions_on_a_shifted_axis_are_refused():
+    positions = np.array([[1.0e6 + 0.125, 1.5, 5.0e7]], dtype=np.float32)
+    with pytest.raises(DatovizV04Unsupported, match="view3d_data_box_precision_insufficient"):
+        _axes3d.shift_data_positions("visual:a", positions, (1.0e6, 0.0, 5.0e7))
+
+
+def test_query_offsets_are_restored_to_data_units():
+    renderer = SimpleNamespace(
+        panel_id="panel:main",
+        axes3d_panels={
+            "panel:main": _axes3d.Axes3DPanelState(
+                view_id="view:axes3d",
+                data_box=DataBox3D(OFFSET_LIMITS),
+                offset=(1.0e6, 0.0, 5.0e7),
+                native_limits=((0.0, 6.0), (-2.0, 2.0), (0.0, 2.5)),
+            )
+        },
+    )
+    hit = SimpleNamespace(data_coordinate=(0.5, 1.0))
+    result = SimpleNamespace(data_coordinate=(0.5, 1.0), hits=(hit,))
+    from dataclasses import dataclass
+
+    @dataclass(frozen=True)
+    class R:
+        data_coordinate: tuple[float, float] | None
+        hits: tuple = ()
+
+    restored = _axes3d.restore_query_offset(renderer, R((0.5, 1.0), (R((0.25, 0.0)),)))
+    assert restored.data_coordinate == (1.0e6 + 0.5, 1.0)
+    assert restored.hits[0].data_coordinate == (1.0e6 + 0.25, 0.0)
+    assert result.data_coordinate == (0.5, 1.0)
+
+
+# ---------------------------------------------------------------------------------------------
+# Native offscreen qualification
+# ---------------------------------------------------------------------------------------------
+
+
+def _render(scene, *, keep_open: bool = False):
+    from gsp.backends import SessionRequest
+    from gsp_datoviz.session import DatovizSession
+
+    session = DatovizSession(request=SessionRequest())
+    try:
+        renderer = session.render(scene)
+        png = bytes(renderer.capture_png_bytes())
+        selection = _axes3d.axes3d_native_selection(renderer)
+        box = _axes3d.native_data_box(renderer)
+        diagnostics = session.diagnostics
+    except BaseException:
+        session.close()
+        raise
+    if keep_open:
+        return session, renderer, png, selection, box, diagnostics
+    session.close()
+    return png, selection, box, diagnostics
+
+
+def _image(png: bytes) -> np.ndarray:
+    from PIL import Image
+
+    return np.asarray(Image.open(io.BytesIO(png)).convert("RGBA"))
+
+
+def _red_centroids(
+    image: np.ndarray,
+    expected: list[tuple[float, float]],
+    radius: int = 7,
+    *,
+    full_pixels: int | None = None,
+):
+    """Centroid of saturated red pixels around each expected pixel position.
+
+    With ``full_pixels``, a marker with fewer red pixels is reported as None: the native guide
+    overlay (axis lines, ticks, labels) is drawn above DATA by contract, so it may partly cover
+    a corner marker, and a partly covered marker has a biased centroid. Markers projected
+    within the search window of another marker are also reported as None.
+    """
+    red = (image[..., 0] > 180) & (image[..., 1] < 80) & (image[..., 2] < 80)
+    points = np.asarray(expected, dtype=np.float64)
+    out = []
+    for x, y in expected:
+        # Markers projected closer than the search window merge into one blob: skip them.
+        near = np.max(np.abs(points - (x, y)), axis=1) <= 2 * radius
+        if full_pixels is not None and int(near.sum()) > 1:
+            out.append(None)
+            continue
+        x0, x1 = int(max(x - radius, 0)), int(min(x + radius + 1, image.shape[1]))
+        y0, y1 = int(max(y - radius, 0)), int(min(y + radius + 1, image.shape[0]))
+        ys, xs = np.nonzero(red[y0:y1, x0:x1])
+        if xs.size == 0 or (full_pixels is not None and xs.size < full_pixels):
+            out.append(None)
+        else:
+            out.append((x0 + xs.mean() + 0.5, y0 + ys.mean() + 0.5))
+    return out
+
+
+def _assert_pixel_snapped(found, expected, *, minimum: int = 10):
+    """Fully visible square markers snap to the pixel grid: within half a device pixel per axis."""
+    pairs = [(f, e) for f, e in zip(found, expected) if f]
+    assert len(pairs) >= minimum, len(pairs)
+    tol = 0.5 + 0.05
+    errors = [(abs(f[0] - e[0]), abs(f[1] - e[1])) for f, e in pairs]
+    assert max(max(dx, dy) for dx, dy in errors) <= tol, errors
+
+
+def _expected_px(view, positions, size):
+    width, height = size
+    out = []
+    for point in positions:
+        ndc = project_view3d_data_point(
+            view, tuple(float(v) for v in point), aspect_ratio=width / height
+        )
+        out.append(((ndc[0] + 1.0) * 0.5 * width, (1.0 - ndc[1]) * 0.5 * height))
+    return out
+
+
+def _compare_selection(native_sel, reference):
+    assert native_sel is not None and reference is not None
+    for axis, ref in reference.items():
+        got = native_sel[axis]
+        assert got["status"] == 0, (axis, got)
+        assert got["far_side"] == ref.far_side, (axis, got, ref)
+        assert got["tick_edge"] == ref.tick_edge, (axis, got, ref)
+        assert got["tick_target"] == ref.tick_target, (axis, got, ref)
+        assert got["labels_hidden"] == ref.labels_hidden, (axis, got, ref)
+        assert abs(got["label_rotation_deg"] - ref.label_rotation_deg) < 0.05, (axis, got, ref)
+        assert abs(got["edge_length_px"] - ref.edge_length_px) < 0.05 * max(ref.edge_length_px, 10)
+
+
+VIEWS = [
+    (-60.0, 28.0, True),
+    (-50.0, -30.0, True),
+    (30.0, 3.0, True),
+    (140.0, 25.0, False),
+    (210.0, 60.0, False),
+    (89.5, 25.0, True),
+]
+
+
+@native
+@pytest.mark.parametrize("az, el, perspective", VIEWS)
+def test_native_selection_matches_the_gsp_reference(az, el, perspective, axes3d_shots):
+    size = (640, 480)
+    view = orbit_fixture(
+        azimuth_deg=az,
+        elevation_deg=el,
+        limits=LIMITS,
+        box_aspect=(1, 1, 0.7),
+        distance=3.4,
+        perspective=perspective,
+        ortho_half_height=0.9,
+    )
+    png, selection, box, diagnostics = _render(
+        axes3d_scene(view, canvas_size=CanvasSize.pixel_exact(*size))
+    )
+    axes3d_shots(f"view_az{az:g}_el{el:g}_{'persp' if perspective else 'ortho'}", png)
+    assert box == {"limits": LIMITS, "box_aspect": (1.0, 1.0, 0.7)}
+    _compare_selection(selection, resolve_view3d_axes3d_selection(view, LIMITS, size))
+    assert not any(item.startswith("axes3d_adapted") for item in diagnostics)
+
+
+@native
+def test_native_markers_land_on_their_reference_pixels(axes3d_shots):
+    size = (640, 480)
+    view = orbit_fixture(
+        azimuth_deg=-60, elevation_deg=28, limits=LIMITS, box_aspect=(1, 1, 0.7), distance=3.4
+    )
+    scene = axes3d_scene(view, canvas_size=CanvasSize.pixel_exact(*size))
+    png, *_ = _render(scene)
+    axes3d_shots("markers_reference", png)
+    positions = scene.visuals[0].positions
+    expected = _expected_px(view, positions, size)
+    found = _red_centroids(_image(png), expected, full_pixels=9 * 9)
+    _assert_pixel_snapped(found, expected)
+
+
+@native
+def test_native_large_offset_matches_the_unshifted_scene(axes3d_shots):
+    size = (640, 480)
+    kwargs = dict(azimuth_deg=-60, elevation_deg=28, box_aspect=(1, 1, 0.7), distance=3.4)
+    base_limits = tuple((0.0, hi - lo) for lo, hi in OFFSET_LIMITS)
+    base_view = orbit_fixture(limits=base_limits, **kwargs)
+    offset_view = orbit_fixture(limits=OFFSET_LIMITS, **kwargs)
+    base = axes3d_scene(base_view, canvas_size=CanvasSize.pixel_exact(*size))
+    shifted_positions = base.visuals[0].positions + np.array([lo for lo, _ in OFFSET_LIMITS])
+    offset = axes3d_scene(
+        offset_view, positions=shifted_positions, canvas_size=CanvasSize.pixel_exact(*size)
+    )
+    original = offset.visuals[0].positions.copy()
+    base_png, base_sel, _, _ = _render(base)
+    png, sel, box, diagnostics = _render(offset)
+    axes3d_shots("offset_base", base_png)
+    axes3d_shots("offset_1e6_5e7", png)
+    assert np.array_equal(offset.visuals[0].positions, original)  # producer array untouched
+    assert box["limits"] == ((0.0, 6.0), (-2.0, 2.0), (0.0, 2.5))
+    assert any("offset_ticks_frozen" in item for item in diagnostics)
+    for axis in "xyz":
+        assert sel[axis]["far_side"] == base_sel[axis]["far_side"]
+        assert sel[axis]["tick_edge"] == base_sel[axis]["tick_edge"]
+    expected = _expected_px(offset_view, shifted_positions, size)
+    found_offset = _red_centroids(_image(png), expected)
+    found_base = _red_centroids(_image(base_png), expected)
+    pairs = [(a, b) for a, b in zip(found_offset, found_base) if a and b]
+    assert len(pairs) >= 12
+    assert max(np.hypot(a[0] - b[0], a[1] - b[1]) for a, b in pairs) < 0.25
+    _assert_pixel_snapped(_red_centroids(_image(png), expected, full_pixels=9 * 9), expected)
+
+
+@native
+def test_native_float32_offset_positions_are_refused():
+    view = orbit_fixture(azimuth_deg=-60, elevation_deg=28, limits=OFFSET_LIMITS)
+    positions = np.array([[1.0e6 + 1.0, 0.0, 5.0e7 + 1.0]], dtype=np.float32)
+    with pytest.raises(DatovizV04Unsupported, match="view3d_data_box_precision_insufficient"):
+        _render(
+            axes3d_scene(view, positions=positions, canvas_size=CanvasSize.pixel_exact(320, 240))
+        )
+
+
+@native
+def test_native_product_session_refuses_mathtext_axis3d_labels_before_rendering():
+    """D1 on a 3D-capable runtime: the product session refuses by site and draws nothing."""
+    from gsp.backends import SessionRequest
+    from gsp_datoviz.session import DatovizSession
+
+    with DatovizSession(request=SessionRequest()) as session:
+        assert set(BOTH) <= set(session.capabilities.view3d_capabilities)
+        with pytest.raises(DatovizV04Unsupported) as error:
+            session.render(_math_label_scene())
+        assert str(error.value) == SITE
+        assert session._renderers == []
+        # The same guide with a PLAIN label renders.
+        session.render(_scene())
+
+
+@native
+@pytest.mark.parametrize("device_scale", [1.0, 2.0])
+def test_native_selection_is_in_logical_px_at_any_device_scale(device_scale, axes3d_shots):
+    size = (480, 360)
+    view = orbit_fixture(azimuth_deg=-60, elevation_deg=28, limits=LIMITS, distance=3.4)
+    canvas = CanvasSize.host_logical_px(*size).with_requested_device_scale(device_scale)
+    scene = axes3d_scene(view, canvas_size=canvas)
+    png, selection, _, _ = _render(scene)
+    axes3d_shots(f"dpr{device_scale:g}", png)
+    image = _image(png)
+    assert image.shape[:2] == (round(size[1] * device_scale), round(size[0] * device_scale))
+    # The selection (edge lengths, tick targets) is in logical pixels at any device scale.
+    _compare_selection(selection, resolve_view3d_axes3d_selection(view, LIMITS, size))
+    # Markers land on their logical reference pixels, scaled to the framebuffer.
+    expected = [
+        (x * device_scale, y * device_scale)
+        for x, y in _expected_px(view, scene.visuals[0].positions, size)
+    ]
+    side = round(9 * device_scale)
+    found = _red_centroids(image, expected, radius=side, full_pixels=side * side)
+    _assert_pixel_snapped(found, expected, minimum=8)
+
+
+@native
+@pytest.mark.parametrize("size", [(800, 600), (400, 300), (600, 300)])
+def test_native_selection_follows_the_canvas_size(size, axes3d_shots):
+    view = orbit_fixture(azimuth_deg=30, elevation_deg=20, limits=LIMITS, distance=3.4)
+    png, selection, _, _ = _render(axes3d_scene(view, canvas_size=CanvasSize.pixel_exact(*size)))
+    axes3d_shots(f"size_{size[0]}x{size[1]}", png)
+    _compare_selection(selection, resolve_view3d_axes3d_selection(view, LIMITS, size))
+
+
+@native
+def test_native_camera_update_moves_the_guide_and_keeps_the_box(axes3d_shots):
+    size = (640, 480)
+    view = orbit_fixture(azimuth_deg=-60, elevation_deg=28, limits=LIMITS, distance=3.4)
+    session, renderer, png, before, _, _ = _render(
+        axes3d_scene(view, canvas_size=CanvasSize.pixel_exact(*size)), keep_open=True
+    )
+    try:
+        turned = orbit_view3d(view, Orbit3DPayload(delta_yaw_radians=2.4, delta_pitch_radians=0.0))
+        renderer.apply_retained_view3d_navigation(turned)
+        after_png = bytes(renderer.capture_png_bytes())
+        axes3d_shots("camera_update_after", after_png)
+        after = _axes3d.axes3d_native_selection(renderer)
+        reference = resolve_view3d_axes3d_selection(turned, LIMITS, size)
+        _compare_selection(after, reference)
+        assert after["x"]["camera_revision"] > before["x"]["camera_revision"]
+        assert {a: after[a]["far_side"] for a in "xy"} != {a: before[a]["far_side"] for a in "xy"}
+        moved = replace(turned, data_box=DataBox3D(LIMITS, box_aspect=(1, 1, 0.5)))
+        with pytest.raises(DatovizV04Unsupported, match="view3d_data_box_invalid"):
+            renderer.apply_retained_view3d_navigation(moved)
+        assert renderer.view3d == turned
+    finally:
+        session.close()
+    assert renderer.axes3d_panels == {}
+
+
+@native
+def test_native_queries_keep_data_units_and_refuse_mesh_picks():
+    from gsp.protocol import (
+        QueryCoordinateSpace,
+        QueryPayload,
+        QueryRequest,
+        QueryScope,
+        View3DMeshTrianglePickRequest,
+    )
+
+    size = (640, 480)
+    view = orbit_fixture(azimuth_deg=-60, elevation_deg=28, limits=OFFSET_LIMITS, distance=3.4)
+    positions = np.array([[1.0e6 + 3.0, 0.0, 5.0e7 + 1.25]], dtype=np.float64)
+    session, renderer, *_ = _render(
+        axes3d_scene(
+            view, positions=positions, point_size_px=24.0, canvas_size=CanvasSize.pixel_exact(*size)
+        ),
+        keep_open=True,
+    )
+    try:
+        ((x, y),) = _expected_px(view, positions, size)
+        result = session.query(
+            QueryRequest(
+                id="query:marker",
+                panel_id="panel:main",
+                coordinate=(x, y),
+                coordinate_space=QueryCoordinateSpace.PANEL,
+                scope=QueryScope.DATA,
+                # Datoviz point targets advertise identity only; DATA-unit offset restoration
+                # is covered GPU-free, and the ray check below covers DATA units natively.
+                requested_payload=(QueryPayload.IDENTITY,),
+            )
+        )
+        assert result.hit and result.visual_id == "visual:markers"
+        if result.data_coordinate is not None:
+            assert abs(result.data_coordinate[0] - (1.0e6 + 3.0)) < 0.05
+        ray = renderer.query_view3d_ray_context(
+            QueryRequest(
+                id="query:ray",
+                panel_id="panel:main",
+                coordinate=(x, y),
+                coordinate_space=QueryCoordinateSpace.PANEL,
+                scope=QueryScope.DATA,
+            ),
+            layout_snapshot_id="layout:datoviz",
+        )
+        assert ray.hit, ray.diagnostic
+        payload = ray.extension_payload
+        near, far = payload.near_data_point, payload.far_data_point
+        # The ray passes through the marker in DATA units (unshifted, about 1e6 and 5e7).
+        assert near[0] > 1.0e5 and near[2] > 1.0e7
+        t = np.asarray(far) - np.asarray(near)
+        p = np.asarray(positions[0]) - np.asarray(near)
+        cross = np.cross(t / np.linalg.norm(t), p)
+        assert np.linalg.norm(cross / np.array([6.0, 4.0, 2.5])) < 0.02
+        pick = renderer.query_view3d_mesh_triangle_pick(
+            View3DMeshTrianglePickRequest(view_id=view.id, panel_xy=(x, y)),
+            layout_snapshot_id="layout:datoviz",
+        )
+        assert pick.status.value == "unsupported"
+        assert "view3d_data_box_query_unsupported" in (
+            pick.extension_payload.diagnostics[0].message or ""
+        )
+    finally:
+        session.close()
+
+
+@native
+def test_native_style_parts_and_translucent_pane_report(axes3d_shots):
+    size = (640, 480)
+    view = orbit_fixture(azimuth_deg=-60, elevation_deg=28, limits=LIMITS, distance=3.4)
+    guide = Axes3DGuide(
+        id="guide:styled",
+        view_id=view.id,
+        limits=LIMITS,
+        axes=(
+            Axis3DSpec(label_text="x", pane_color=(0.2, 0.4, 0.9, 0.5)),
+            Axis3DSpec(label_text="y", grid_visible=False),
+            Axis3DSpec(label_text=None, pane_visible=False, axis_visible=False),
+        ),
+    )
+    png, selection, _, diagnostics = _render(
+        axes3d_scene(view, guide=guide, canvas_size=CanvasSize.pixel_exact(*size))
+    )
+    axes3d_shots("styled_parts", png)
+    assert _axes3d.AXES3D_PANE_PREBLEND_ADAPTATION in diagnostics
+    assert selection["x"]["flags"] & 0x01

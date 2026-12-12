@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from gsp_matplotlib.guides import unscaled_dashes
+from gsp_matplotlib._text_markup import apply_markup
 from gsp.protocol import (
     LegendGuide,
     LegendHandle,
@@ -75,6 +76,10 @@ def add_legend_guide(axes: Any, guide: LegendGuide, pixel_to_point: float) -> An
         ncols=layout.columns,
         columnspacing=em(layout.column_spacing_px),
     )
+    # PLAN-MATH-1 M4: each entry and the title read their own markup; PLAIN stays literal.
+    for entry, text in zip(guide.entries, legend.get_texts(), strict=True):
+        apply_markup(text, entry.markup)
+    apply_markup(legend.get_title(), guide.title_markup)
     patch = legend.get_frame()
     # Explicit RGBA wins over the rc frame alpha, which would override both alphas.
     patch.set_alpha(None)

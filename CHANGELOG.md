@@ -25,6 +25,10 @@ the current experimental candidate rather than a package-index release.
   without accepting stale navigation or query geometry.
 - Fixed Matplotlib fill seams and plot clipping, native axis registration and colorbar
   reserves; added direct Matplotlib 2D and 3D navigation and optional adapted native titles.
+- The Matplotlib reference now draws a `View3D` in its whole allocated panel, as Datoviz
+  does. It used to add Matplotlib's default subplot margins inside the panel, which made 3D
+  data about 1.3 times smaller than on the native backend. A panel title or colorbar takes
+  its room before projection, and 2D panels are unchanged.
 
 ### Protocol
 

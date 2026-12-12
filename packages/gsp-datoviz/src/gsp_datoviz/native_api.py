@@ -5,7 +5,9 @@ from __future__ import annotations
 import ctypes
 import math
 import os
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from types import ModuleType
 from typing import Any, cast
@@ -631,6 +633,68 @@ def _is_null_handle(handle: Any) -> bool:
         return False
 
 
+# ARCH-AXES-2: native data-domain indices (x, y) of the attachment being created. (0, 0) is
+# the panel's primary domain pair; the session sets it around one visual's attachment.
+_ATTACH_DOMAINS: ContextVar[tuple[int, int]] = ContextVar(
+    "gsp_datoviz_attach_domains", default=(0, 0)
+)
+
+
+@contextmanager
+def attach_domains(domain_x: int, domain_y: int) -> Iterator[None]:
+    """Bind the DATA attachments created inside the block to native domain indices."""
+    token = _ATTACH_DOMAINS.set((int(domain_x), int(domain_y)))
+    try:
+        yield
+    finally:
+        _ATTACH_DOMAINS.reset(token)
+
+
+def current_attach_domains() -> tuple[int, int]:
+    """Native (x, y) domain indices bound by the enclosing ``attach_domains`` block."""
+    return _ATTACH_DOMAINS.get()
+
+
+def apply_text_placement_domains(placement: Any, coord_space: str) -> tuple[int, int]:
+    """Bind DATA text to the enclosing twin domains (``DvzTextPlacement.domain_x/_y``).
+
+    Native AX2-01 (Datoviz f17a670b8) appends ``domain_x``/``domain_y`` to the 72-byte V0
+    placement; clipped DATA text attaches its glyphs with them and ``NO_PLOT_CLIP`` text
+    projects its anchors through them. A runtime without the fields refuses by name; it never
+    draws twin text through the primary domains.
+    """
+    domains = _ATTACH_DOMAINS.get()
+    if domains == (0, 0):
+        return domains
+    if coord_space != "data":
+        raise DatovizV04Unsupported(
+            "GSP_VIEW2D_DOMAIN_INVALID: a twin domain binding needs a DATA attachment"
+        )
+    if not (hasattr(placement, "domain_x") and hasattr(placement, "domain_y")):
+        raise DatovizV04Unavailable(
+            "GSP_VIEW2D_MULTI_AXIS_NOT_SUPPORTED: DvzTextPlacement has no domain_x/domain_y "
+            "(native AX2-01)"
+        )
+    placement.domain_x, placement.domain_y = domains
+    return domains
+
+
+def _apply_attach_domains(desc: Any, coord_space: str) -> None:
+    domain_x, domain_y = _ATTACH_DOMAINS.get()
+    if (domain_x, domain_y) == (0, 0):
+        return
+    if coord_space != "data":
+        raise DatovizV04Unsupported(
+            "GSP_VIEW2D_DOMAIN_INVALID: a twin domain binding needs a DATA attachment"
+        )
+    if not (hasattr(desc, "domain_x") and hasattr(desc, "domain_y")):
+        raise DatovizV04Unavailable(
+            "GSP_VIEW2D_MULTI_AXIS_NOT_SUPPORTED: DvzVisualAttachDesc has no domain_x/domain_y"
+        )
+    desc.domain_x = domain_x
+    desc.domain_y = domain_y
+
+
 def _visual_attach_desc(
     dvz: Any, *, coord_space: str, z_layer: int, controller_mode: str = "apply"
 ) -> Any:
@@ -673,6 +737,7 @@ def _visual_attach_desc(
         desc.viewport_rect = _enum_value(
             dvz, "DvzVisualViewportRect", "DVZ_VISUAL_VIEWPORT_AUTO", 0
         )
+    _apply_attach_domains(desc, coord_space)
     return desc
 
 

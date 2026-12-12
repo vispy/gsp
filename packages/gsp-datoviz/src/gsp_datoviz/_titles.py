@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from gsp_datoviz._text_markup import set_style_markup
 from gsp.protocol import PanelTextGuide, PanelTextRole, ResolvedLayoutSnapshot, TitleAlignment
 
 if TYPE_CHECKING:
@@ -101,6 +102,7 @@ def add_panel_title(
         (32, 32, 32, 255) if title_rgba is None else tuple(round(255 * c) for c in title_rgba)
     )
     style.renderer = _text_renderer_value(dvz)
+    set_style_markup(dvz, style, guide.markup)  # PLAN-MATH-1 M4
     _require_datoviz_success(
         dvz.dvz_panel_title_set_style(title, _ctypes_pointer_arg(style)),
         "Datoviz title style configuration failed",

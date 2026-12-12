@@ -15,6 +15,7 @@ from gsp.protocol import (
 )
 
 from ._aligned_grid import create_aligned_panel
+from ._axes3d import panel_takes_ndc_view2d
 from ._state import (
     DatovizRetainedView3DUpdateStats,
     _DatovizRetainedPanelState,
@@ -158,7 +159,8 @@ def add_retained_panel(
         )
     else:
         _set_panel_background_color(self.dvz, self.panel, self.background_rgba8)
-    _configure_ndc_panel_view2d(self.dvz, self.panel)
+    if panel_takes_ndc_view2d(view3d):
+        _configure_ndc_panel_view2d(self.dvz, self.panel)
     if view is not None:
         self.apply_datoviz_data_view2d(view)
     if view3d is not None:

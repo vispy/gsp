@@ -18,10 +18,13 @@ from gsp.protocol import (
     CanvasSize,
     CoordinateSpace,
     DepthMode,
+    ExplicitPanelLayoutV1,
     MESH3D_OPAQUE_DEPTH_CAPABILITY,
     MeshColorMode,
     MeshVisual,
+    NormalizedRenderTargetRect,
     OrthographicProjection3D,
+    PanelPlacement,
     PerspectiveProjection3D,
     PixelVisual,
     PrimitiveTopology,
@@ -101,12 +104,23 @@ def _visual(family, id, centers, rgb):
     )
 
 
-def _scene(visuals, *, perspective=False, layers=None):
+def _scene(visuals, *, perspective=False, layers=None, allocation=None):
+    extra = {}
+    if allocation is not None:
+        # An inset allocation leaves canvas pixels outside the View3D plot rectangle.
+        extra["panel_layout"] = ExplicitPanelLayoutV1(
+            placements=(
+                PanelPlacement(
+                    panel_id="panel:main", allocation_rect=NormalizedRenderTargetRect(*allocation)
+                ),
+            )
+        )
     scene = single_panel_scene(
         id="scene:depth",
         visuals=tuple(visuals),
         view3d=_view(perspective),
         canvas_size=CanvasSize.pixel_exact(400, 400),
+        **extra,
     )
     if layers is not None:
         scene = replace(
@@ -330,7 +344,8 @@ def test_split_artists_remain_clipped_to_plot(family):
         blue = replace(blue, shading=SphereShading.LAMBERT)
     red = _visual("mesh", "mesh:red", [(-0.7, 0, 0)], RED)
     with gsp.open_session("matplotlib") as session:
-        result = session.render(_scene((blue, red)), depth_order="approximate")
+        scene = _scene((blue, red), allocation=(0.1, 0.1, 0.8, 0.8))
+        result = session.render(scene, depth_order="approximate")
         _assert_color(result, (255, 255, 255), (1.025, 0.5))
         artists = [artist for artist in result.axes.get_children() if artist.get_gid() == blue.id]
         assert len(artists) >= 2

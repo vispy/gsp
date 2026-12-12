@@ -1,0 +1,257 @@
+{
+  "schema": "gsp.text_markup.corpus.v1",
+  "source": "FORMULA_ENGINE_SPEC section 9 + SCOPE_AMENDMENT section 7 (PLAN-MATH-SCOPE-1 V1 revision 8344ebf64ed92320, MC1=REFUSE)",
+  "notes": "accepted: a MATHTEXT renderer must draw these; refused: it must refuse with this construct name and the refusal must start at or before byte_offset_max (the backslash of the construct); protocol: gsp-core refuses at record construction. code: the renderer refusal code (matched by the Matplotlib reference and the native engine check).",
+  "accepted": [
+    {
+      "line": "V1",
+      "text": "$\\sum_{i=1}^{n} x_i^2$"
+    },
+    {
+      "line": "V1",
+      "text": "$E = \\frac{1}{2} m v^2$"
+    },
+    {
+      "line": "V1",
+      "text": "$\\sqrt[3]{x} + \\sqrt{y}$"
+    },
+    {
+      "line": "V1",
+      "text": "$\\alpha \\to \\beta$"
+    },
+    {
+      "line": "V1",
+      "text": "$\\hat{x} \\bar{y} \\vec{v}$"
+    },
+    {
+      "line": "V1",
+      "text": "$\\int_0^1 f(x)\\,dx$"
+    },
+    {
+      "line": "V1",
+      "text": "$\\mathrm{d}\\mathbf{x} \\mathit{y} \\mathsf{z} \\mathtt{w}$"
+    },
+    {
+      "line": "V1",
+      "text": "$\\text{rate}$"
+    },
+    {
+      "line": "R1",
+      "text": "$\\sin^2\\theta + \\cos^2\\theta = 1$"
+    },
+    {
+      "line": "R1",
+      "text": "$\\log_{10} x$"
+    },
+    {
+      "line": "R1",
+      "text": "$\\ln(x)$"
+    },
+    {
+      "line": "R1",
+      "text": "$\\exp(-x^2/2\\sigma^2)$"
+    },
+    {
+      "line": "R1",
+      "text": "$\\lim_{x \\to 0} \\frac{\\sin x}{x}$"
+    },
+    {
+      "line": "R1",
+      "text": "$\\max_i x_i$"
+    },
+    {
+      "line": "R1",
+      "text": "$\\liminf_{n} a_n$"
+    },
+    {
+      "line": "R1",
+      "text": "$\\arg\\max_{\\theta} L$"
+    },
+    {
+      "line": "R1",
+      "text": "$\\mathcal{R}\\prod_{i=\\alpha_{i+1}}^\\infty a_i\\sin(2 \\pi f x_i)$"
+    },
+    {
+      "line": "F1",
+      "text": "$\\operatorname{erf}(x)$"
+    },
+    {
+      "line": "F2",
+      "text": "$\\text{rate}\\ (\\mathrm{s}^{-1})$"
+    },
+    {
+      "line": "F2",
+      "text": "$\\Delta_i^j \\hspace{0.4} \\Delta_{i+1}^j$"
+    },
+    {
+      "line": "F3",
+      "text": "$\\oint_C \\vec{F}\\cdot d\\vec{r}$"
+    },
+    {
+      "line": "F3",
+      "text": "$\\bigcup_i A_i$"
+    },
+    {
+      "line": "F4",
+      "text": "$\\acute a$"
+    },
+    {
+      "line": "F4",
+      "text": "$\\mathring{A}$"
+    },
+    {
+      "line": "F5",
+      "text": "$\\mathbb{R}^n$"
+    },
+    {
+      "line": "F5",
+      "text": "$\\mathfrak{g}$"
+    },
+    {
+      "line": "F5",
+      "text": "${\\rm sin}(x)$"
+    },
+    {
+      "line": "F6",
+      "text": "$\\boldsymbol{\\mu}$"
+    },
+    {
+      "line": "F7",
+      "text": "$\\phantom{x}$"
+    },
+    {
+      "line": "F8",
+      "text": "$\\left( a \\middle| b \\right)$"
+    },
+    {
+      "line": "W1",
+      "text": "Phase $\\phi$ (rad)"
+    },
+    {
+      "line": "W1",
+      "text": "Cost \\$5"
+    },
+    {
+      "line": "W1",
+      "text": "no math at all"
+    },
+    {
+      "line": "W1",
+      "text": "$a$ and $b$"
+    },
+    {
+      "line": "W3",
+      "text": "$\\left. \\frac{df}{dx} \\right|_{x=0}$"
+    },
+    {
+      "line": "N1",
+      "text": "$\\binom{n}{k}$"
+    },
+    {
+      "line": "N1",
+      "text": "$\\binom{N}{k} p^k (1-p)^{N-k}$"
+    },
+    {
+      "line": "N1",
+      "text": "$\\left( \\binom{n}{k} \\right)$"
+    },
+    {
+      "line": "N2",
+      "text": "$\\genfrac{}{}{0}{}{3}{4}$"
+    },
+    {
+      "line": "N3",
+      "text": "$\\overset{!}{=}$"
+    },
+    {
+      "line": "N3",
+      "text": "$\\underset{x}{\\arg\\min}$"
+    }
+  ],
+  "refused": [
+    {
+      "text": "$\\begin{matrix}1\\end{matrix}$",
+      "construct": "matrix",
+      "byte_offset_max": 1,
+      "reason": "MC1",
+      "code": "text.mathtext.unsupported"
+    },
+    {
+      "text": "$\\begin{cases} a \\\\ b \\end{cases}$",
+      "construct": "cases",
+      "byte_offset_max": 1,
+      "reason": "MC1",
+      "code": "text.mathtext.unsupported"
+    },
+    {
+      "text": "$\\displaystyle\\sum_i x_i$",
+      "construct": "unknown_command",
+      "byte_offset_max": 1,
+      "reason": "out of scope",
+      "code": "text.mathtext.unsupported.unknown_command"
+    },
+    {
+      "text": "$\\sum\\limits_{i=1}^n x_i$",
+      "construct": "unknown_command",
+      "byte_offset_max": 5,
+      "reason": "out of scope",
+      "code": "text.mathtext.unsupported.unknown_command"
+    },
+    {
+      "text": "$\\tfrac{1}{2}$",
+      "construct": "unknown_command",
+      "byte_offset_max": 1,
+      "reason": "out of scope",
+      "code": "text.mathtext.unsupported.unknown_command"
+    },
+    {
+      "text": "$\\newcommand{\\x}{1}\\x$",
+      "construct": "newcommand",
+      "byte_offset_max": 1,
+      "reason": "out of scope",
+      "code": "text.mathtext.unsupported"
+    },
+    {
+      "text": "$\\widehat{xyz}$",
+      "construct": "widehat",
+      "byte_offset_max": 1,
+      "reason": "N5 deferred",
+      "code": "text.mathtext.unsupported"
+    },
+    {
+      "text": "$\\widetilde{xyz}$",
+      "construct": "widetilde",
+      "byte_offset_max": 1,
+      "reason": "N5 deferred",
+      "code": "text.mathtext.unsupported"
+    },
+    {
+      "text": "$\\substack{a\\\\b}$",
+      "construct": "substack",
+      "byte_offset_max": 1,
+      "reason": "N4 deferred",
+      "code": "text.mathtext.unsupported"
+    },
+    {
+      "text": "x = $\\notacommand$",
+      "construct": "unknown_command",
+      "byte_offset_max": 5,
+      "reason": "unknown command",
+      "code": "text.mathtext.unsupported.unknown_command"
+    }
+  ],
+  "protocol_refused": [
+    {
+      "text": "Price: $5",
+      "code": "GSP_TEXT_MARKUP_UNCLOSED_MATH"
+    },
+    {
+      "text": "$a$ costs $",
+      "code": "GSP_TEXT_MARKUP_UNCLOSED_MATH"
+    },
+    {
+      "text": "$a$\n$b$",
+      "code": "GSP_TEXT_MARKUP_MULTILINE_MATH"
+    }
+  ]
+}

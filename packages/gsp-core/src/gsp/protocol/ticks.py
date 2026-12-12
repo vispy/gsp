@@ -177,6 +177,24 @@ def _round_tick(value: float, step: float) -> float:
     return 0.0 if rounded == 0 else rounded
 
 
+def _last_digit_exponent(value: float, step: float) -> int:
+    """Power of ten of the last significant digit of a tick on the step grid.
+
+    For example, 1.25 with step 0.25 gives -2, and 15000 with step 5000 gives 3.
+    """
+    exponent = math.floor(math.log10(step))
+    for candidate in range(exponent, exponent - 16, -1):
+        units = step / 10.0**candidate
+        if abs(units - round(units)) <= 1e-9 * units:
+            exponent = candidate
+            break
+    digits = round(abs(value) / 10.0**exponent)
+    while digits and digits % 10 == 0:
+        digits //= 10
+        exponent += 1
+    return exponent
+
+
 def _format_tick(value: float, step: float | None) -> str:
     if value == 0:
         return "0"
@@ -184,9 +202,13 @@ def _format_tick(value: float, step: float | None) -> str:
         return f"{value:g}"
     magnitude = abs(value)
     order = math.floor(math.log10(magnitude)) if magnitude > 0 else 0
+    # A label gains digits only where its value needs them, so distinct ticks never share
+    # a label: 0.25 steps print 1.25, not 1.2; 15000 prints 1.5e+04, not 2e+04. Labels
+    # that were already exact are unchanged.
+    last_digit = _last_digit_exponent(value, step)
     if abs(order) >= 3:
-        return f"{value:.0e}"
-    decimals = max(0, -math.floor(math.log10(step)))
+        return f"{value:.{max(0, order - last_digit)}e}"
+    decimals = max(0, -math.floor(math.log10(step)), -last_digit)
     return f"{value:.{decimals}f}"
 
 

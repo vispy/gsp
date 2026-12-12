@@ -6,6 +6,15 @@ Backend profiles report implementation support; they do not redefine protocol se
 
 Matplotlib is the reference and publication backend for accepted 2D semantics, scalar color behavior, guides, layout, and many query paths. Its 3D mesh path is an adapted reference raster implementation where exact GPU clipping, depth, or interaction equivalence is not established.
 
+DATA `(N,3)` positions of `PointVisual`, `MarkerVisual`, `SegmentVisual`, and `PathVisual` on a `View3D`:
+
+- are projected on the CPU in float64 through the view's camera, projection, and `DataBox3D` (`project_view3d_data_point`), as for `PixelVisual` and `VectorVisual`;
+- are reprojected on every retained camera update;
+- are never drawn as their raw x/y in 2D data units;
+- with a 2D visual transform, are refused.
+
+Producer arrays are read only.
+
 Texture2D mesh rendering is unsupported and must produce an explicit diagnostic rather than a flat-color substitute.
 
 ## Datoviz v0.4
@@ -15,6 +24,13 @@ Datoviz is the flagship retained GPU target. Support is advertised per capabilit
 The Texture2D path requires the post-RC2 field-slot sampling API and advertises support only when the generated binding exposes it. The existing material capability guarantees nearest/clamp/no-mipmap sampling. S059 adds visual-owned linear filtering through a separate capability, promoted after the Datoviz `be7f2a803` checkpoint rendered 9/9 cases and matched all eight numeric probes exactly.
 
 Important limitations include feature-specific adapted text and guide behavior, independently gated mesh-face and image pixel/sample queries, and crash-isolated offscreen cases. Offscreen PNG output prefers caller-owned RGBA readback and retains a file-capture compatibility path; a successful image capture does not establish query or layout strictness.
+
+On a log or symlog `View2D`, DATA `TextVisual` (clipped or `ClipScope.PANEL`) and straight `VectorVisual` are drawn through native coordinate stage S1 anchor families. This requires the GPU-free behaviour call `dvz_panel_visual_coord_supported` to report:
+
+- glyph and vector anchors as supported on log and symlog chains;
+- a sphere control as unsupported.
+
+A runtime without that report refuses them (`GSP_VIEW2D_UNSUPPORTED_SCALE`). Sphere and image visuals stay refused on nonlinear views, as in the native contract.
 
 ## Legacy implementations
 

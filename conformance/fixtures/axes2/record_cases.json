@@ -1,0 +1,515 @@
+[
+ {
+  "name": "log twin y",
+  "record": "axis_domain",
+  "expect": "valid",
+  "data": {
+   "schema": "gsp.axis_domain.v1",
+   "id": "domain:y2",
+   "view_id": "view:axes2",
+   "dimension": "y",
+   "range": [
+    1.0,
+    10000.0
+   ],
+   "scale": {
+    "kind": "log",
+    "base": 10.0,
+    "linthresh": 2.0,
+    "linscale": 1.0,
+    "nonpositive": "clip"
+   }
+  }
+ },
+ {
+  "name": "linear twin x reversed",
+  "record": "axis_domain",
+  "expect": "valid",
+  "data": {
+   "schema": "gsp.axis_domain.v1",
+   "id": "domain:x2",
+   "view_id": "view:axes2",
+   "dimension": "x",
+   "range": [
+    5.0,
+    -5.0
+   ],
+   "scale": {
+    "kind": "linear",
+    "base": 10.0,
+    "linthresh": 2.0,
+    "linscale": 1.0,
+    "nonpositive": "clip"
+   }
+  }
+ },
+ {
+  "name": "symlog twin",
+  "record": "axis_domain",
+  "expect": "valid",
+  "data": {
+   "schema": "gsp.axis_domain.v1",
+   "id": "domain:s",
+   "view_id": "view:v",
+   "dimension": "y",
+   "range": [
+    -100.0,
+    100.0
+   ],
+   "scale": {
+    "kind": "symlog",
+    "base": 10.0,
+    "linthresh": 1.0,
+    "linscale": 1.0,
+    "nonpositive": "clip"
+   }
+  }
+ },
+ {
+  "name": "deg to rad",
+  "record": "axis_converter",
+  "expect": "valid",
+  "data": {
+   "schema": "gsp.axis_converter.v1",
+   "steps": [
+    {
+     "kind": "affine",
+     "params": [
+      0.017453292519943295,
+      0.0
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "celsius to fahrenheit",
+  "record": "axis_converter",
+  "expect": "valid",
+  "data": {
+   "schema": "gsp.axis_converter.v1",
+   "steps": [
+    {
+     "kind": "affine",
+     "params": [
+      1.8,
+      32.0
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "one over x",
+  "record": "axis_converter",
+  "expect": "valid",
+  "data": {
+   "schema": "gsp.axis_converter.v1",
+   "steps": [
+    {
+     "kind": "reciprocal",
+     "params": [
+      1.0
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "log10 then affine",
+  "record": "axis_converter",
+  "expect": "valid",
+  "data": {
+   "schema": "gsp.axis_converter.v1",
+   "steps": [
+    {
+     "kind": "log10",
+     "params": []
+    },
+    {
+     "kind": "affine",
+     "params": [
+      10.0,
+      0.0
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "affine reciprocal affine",
+  "record": "axis_converter",
+  "expect": "valid",
+  "data": {
+   "schema": "gsp.axis_converter.v1",
+   "steps": [
+    {
+     "kind": "affine",
+     "params": [
+      2.0,
+      1.0
+     ]
+    },
+    {
+     "kind": "reciprocal",
+     "params": [
+      3.0
+     ]
+    },
+    {
+     "kind": "affine",
+     "params": [
+      -1.0,
+      4.0
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "log twin with zero endpoint",
+  "record": "axis_domain",
+  "expect": "GSP_VIEW2D_DOMAIN_INVALID",
+  "data": {
+   "schema": "gsp.axis_domain.v1",
+   "id": "domain:y2",
+   "view_id": "view:axes2",
+   "dimension": "y",
+   "range": [
+    0.0,
+    10.0
+   ],
+   "scale": {
+    "kind": "log",
+    "base": 10.0,
+    "linthresh": 2.0,
+    "linscale": 1.0,
+    "nonpositive": "clip"
+   }
+  }
+ },
+ {
+  "name": "degenerate range",
+  "record": "axis_domain",
+  "expect": "GSP_VIEW2D_DOMAIN_INVALID",
+  "data": {
+   "schema": "gsp.axis_domain.v1",
+   "id": "domain:y2",
+   "view_id": "view:axes2",
+   "dimension": "y",
+   "range": [
+    2.0,
+    2.0
+   ],
+   "scale": {
+    "kind": "log",
+    "base": 10.0,
+    "linthresh": 2.0,
+    "linscale": 1.0,
+    "nonpositive": "clip"
+   }
+  }
+ },
+ {
+  "name": "three endpoints",
+  "record": "axis_domain",
+  "expect": "GSP_VIEW2D_DOMAIN_INVALID",
+  "data": {
+   "schema": "gsp.axis_domain.v1",
+   "id": "domain:y2",
+   "view_id": "view:axes2",
+   "dimension": "y",
+   "range": [
+    1.0,
+    2.0,
+    3.0
+   ],
+   "scale": {
+    "kind": "log",
+    "base": 10.0,
+    "linthresh": 2.0,
+    "linscale": 1.0,
+    "nonpositive": "clip"
+   }
+  }
+ },
+ {
+  "name": "unknown dimension",
+  "record": "axis_domain",
+  "expect": "GSP_VIEW2D_DOMAIN_INVALID",
+  "data": {
+   "schema": "gsp.axis_domain.v1",
+   "id": "domain:y2",
+   "view_id": "view:axes2",
+   "dimension": "z",
+   "range": [
+    1.0,
+    10000.0
+   ],
+   "scale": {
+    "kind": "log",
+    "base": 10.0,
+    "linthresh": 2.0,
+    "linscale": 1.0,
+    "nonpositive": "clip"
+   }
+  }
+ },
+ {
+  "name": "unknown schema",
+  "record": "axis_domain",
+  "expect": "GSP_VIEW2D_DOMAIN_INVALID",
+  "data": {
+   "schema": "gsp.axis_domain.v9",
+   "id": "domain:y2",
+   "view_id": "view:axes2",
+   "dimension": "y",
+   "range": [
+    1.0,
+    10000.0
+   ],
+   "scale": {
+    "kind": "log",
+    "base": 10.0,
+    "linthresh": 2.0,
+    "linscale": 1.0,
+    "nonpositive": "clip"
+   }
+  }
+ },
+ {
+  "name": "extra key",
+  "record": "axis_domain",
+  "expect": "GSP_VIEW2D_DOMAIN_INVALID",
+  "data": {
+   "schema": "gsp.axis_domain.v1",
+   "id": "domain:y2",
+   "view_id": "view:axes2",
+   "dimension": "y",
+   "range": [
+    1.0,
+    10000.0
+   ],
+   "scale": {
+    "kind": "log",
+    "base": 10.0,
+    "linthresh": 2.0,
+    "linscale": 1.0,
+    "nonpositive": "clip"
+   },
+   "note": "x"
+  }
+ },
+ {
+  "name": "unknown scale kind",
+  "record": "axis_domain",
+  "expect": "GSP_VIEW2D_DOMAIN_INVALID",
+  "data": {
+   "schema": "gsp.axis_domain.v1",
+   "id": "domain:y2",
+   "view_id": "view:axes2",
+   "dimension": "y",
+   "range": [
+    1.0,
+    10000.0
+   ],
+   "scale": {
+    "kind": "logit",
+    "base": 10.0,
+    "linthresh": 2.0,
+    "linscale": 1.0,
+    "nonpositive": "clip"
+   }
+  }
+ },
+ {
+  "name": "string endpoint",
+  "record": "axis_domain",
+  "expect": "GSP_VIEW2D_DOMAIN_INVALID",
+  "data": {
+   "schema": "gsp.axis_domain.v1",
+   "id": "domain:y2",
+   "view_id": "view:axes2",
+   "dimension": "y",
+   "range": [
+    "1",
+    "2"
+   ],
+   "scale": {
+    "kind": "log",
+    "base": 10.0,
+    "linthresh": 2.0,
+    "linscale": 1.0,
+    "nonpositive": "clip"
+   }
+  }
+ },
+ {
+  "name": "no steps",
+  "record": "axis_converter",
+  "expect": "GSP_GUIDE_CONVERTER_INVALID",
+  "data": {
+   "schema": "gsp.axis_converter.v1",
+   "steps": []
+  }
+ },
+ {
+  "name": "five steps",
+  "record": "axis_converter",
+  "expect": "GSP_GUIDE_CONVERTER_INVALID",
+  "data": {
+   "schema": "gsp.axis_converter.v1",
+   "steps": [
+    {
+     "kind": "affine",
+     "params": [
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "kind": "affine",
+     "params": [
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "kind": "affine",
+     "params": [
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "kind": "affine",
+     "params": [
+      1.0,
+      0.0
+     ]
+    },
+    {
+     "kind": "affine",
+     "params": [
+      1.0,
+      0.0
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "zero factor",
+  "record": "axis_converter",
+  "expect": "GSP_GUIDE_CONVERTER_INVALID",
+  "data": {
+   "schema": "gsp.axis_converter.v1",
+   "steps": [
+    {
+     "kind": "affine",
+     "params": [
+      0.0,
+      1.0
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "zero reciprocal",
+  "record": "axis_converter",
+  "expect": "GSP_GUIDE_CONVERTER_INVALID",
+  "data": {
+   "schema": "gsp.axis_converter.v1",
+   "steps": [
+    {
+     "kind": "reciprocal",
+     "params": [
+      0.0
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "unknown step",
+  "record": "axis_converter",
+  "expect": "GSP_GUIDE_CONVERTER_INVALID",
+  "data": {
+   "schema": "gsp.axis_converter.v1",
+   "steps": [
+    {
+     "kind": "sqrt",
+     "params": []
+    }
+   ]
+  }
+ },
+ {
+  "name": "wrong arity",
+  "record": "axis_converter",
+  "expect": "GSP_GUIDE_CONVERTER_INVALID",
+  "data": {
+   "schema": "gsp.axis_converter.v1",
+   "steps": [
+    {
+     "kind": "log10",
+     "params": [
+      2.0
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "nonfinite parameter",
+  "record": "axis_converter",
+  "expect": "GSP_GUIDE_CONVERTER_INVALID",
+  "data": {
+   "schema": "gsp.axis_converter.v1",
+   "steps": [
+    {
+     "kind": "affine",
+     "params": [
+      1.0,
+      Infinity
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "converter schema",
+  "record": "axis_converter",
+  "expect": "GSP_GUIDE_CONVERTER_INVALID",
+  "data": {
+   "schema": "gsp.axis_converter.v0",
+   "steps": [
+    {
+     "kind": "affine",
+     "params": [
+      1.0,
+      0.0
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "name": "bool parameter",
+  "record": "axis_converter",
+  "expect": "GSP_GUIDE_CONVERTER_INVALID",
+  "data": {
+   "schema": "gsp.axis_converter.v1",
+   "steps": [
+    {
+     "kind": "affine",
+     "params": [
+      true,
+      0.0
+     ]
+    }
+   ]
+  }
+ }
+]

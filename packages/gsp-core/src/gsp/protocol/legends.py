@@ -17,6 +17,7 @@ import math
 from .dashes import StrokeDash, validate_optional_stroke_dash
 from .guides import GuideQueryPolicy
 from .ids import validate_id
+from .text_markup import TextMarkup, markup_field
 from .visuals import MarkerShape, StrokeCap
 
 LEGEND_GUIDE_CONTRACT = "guide.legend.v1"
@@ -137,9 +138,14 @@ class LegendEntry:
     label: str
     handle: LegendHandle
     linked_visual_ids: tuple[str, ...] = ()
+    # PLAN-MATH-1 M4 (GSP-SCENE-056): how ``label`` is read; PLAIN draws it literally.
+    markup: TextMarkup = TextMarkup.PLAIN
 
     def __post_init__(self) -> None:
         _single_line("label", self.label)
+        object.__setattr__(
+            self, "markup", markup_field(self.markup, self.label, field_name="LegendEntry label")
+        )
         if not isinstance(self.handle, LegendHandle):
             raise TypeError("LegendEntry handle must be a LegendHandle")
         object.__setattr__(self, "linked_visual_ids", tuple(self.linked_visual_ids))
@@ -223,6 +229,8 @@ class LegendGuide:
     frame: LegendFrame = field(default_factory=LegendFrame)
     layout: LegendLayout = field(default_factory=LegendLayout)
     query_policy: GuideQueryPolicy = GuideQueryPolicy.NON_QUERYABLE
+    # PLAN-MATH-1 M4 (GSP-SCENE-056): markup of ``title``; each entry carries its own.
+    title_markup: TextMarkup = TextMarkup.PLAIN
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -236,6 +244,11 @@ class LegendGuide:
             raise TypeError("LegendGuide location must be a LegendLocation")
         if self.title is not None:
             _single_line("title", self.title)
+        object.__setattr__(
+            self,
+            "title_markup",
+            markup_field(self.title_markup, self.title, field_name="LegendGuide title"),
+        )
         object.__setattr__(self, "text_rgba", _rgba("text_rgba", self.text_rgba))
         if not isinstance(self.frame, LegendFrame):
             raise TypeError("LegendGuide frame must be a LegendFrame")

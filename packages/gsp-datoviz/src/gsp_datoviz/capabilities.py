@@ -22,6 +22,7 @@ from typing import Any, Literal, cast
 
 from gsp.protocol import (
     LAYOUT_ALIGNED_RESERVES_CAPABILITY,
+    PANEL_MSAA_CAPABILITY,
     SCENE_PAINT_ORDER_2D_CAPABILITY,
     MESH3D_DATA_VIEW3D_CAPABILITY,
     MESH3D_NDC_CAPABILITY,
@@ -510,6 +511,21 @@ def gsp_capability_snapshot_from_datoviz(
             "view_snapshot_query_binding_deferred",
         ),
     }
+    from ._axes2 import datoviz_axes2_diagnostics
+    from ._text_markup import datoviz_text_markup_diagnostics
+
+    text_markup_missing = datoviz_text_markup_diagnostics(dvz)
+    if text_markup_missing:
+        metadata["datoviz_text_markup_diagnostics"] = text_markup_missing
+    axes2_missing = datoviz_axes2_diagnostics(dvz)
+    if axes2_missing:
+        metadata["datoviz_axes2_diagnostics"] = axes2_missing
+    else:
+        metadata["view2d_axes2"] = (
+            "native twin domains (dvz_panel_add_axis TWIN, per-attachment domain indices), "
+            "top/right sides with native reserve bands and registry secondary axes; guides "
+            "are drawn natively; twin domains follow their View2D (F6)"
+        )
     if raw_fields:
         metadata["datoviz_raw_capabilities"] = raw_fields
         metadata["datoviz_shader_formats"] = tuple(
@@ -773,6 +789,20 @@ def gsp_capability_snapshot_from_datoviz(
             metadata["view3d_retained_data_space_visuals"] = (
                 "native DATA-space mesh attachments with retained camera/projection updates"
             )
+            # ARCH-3D-1 stage 3D-5: probed from exported symbols and ctypes record sizes.
+            from ._axes3d import datoviz_axes3d_capabilities, datoviz_axes3d_diagnostics
+
+            axes3d_capabilities = datoviz_axes3d_capabilities(dvz)
+            view3d_capabilities = (*view3d_capabilities, *axes3d_capabilities)
+            if axes3d_capabilities:
+                metadata["view3d_data_box_axes3d"] = (
+                    "native DvzPanelDataBox3D and DvzAxes3D (axes3d_far_panes_v1 with the "
+                    "perspective eye-slab amendment); large-offset axes pre-normalised in "
+                    "float64 with explicit ticks; guides are drawn natively"
+                )
+            axes3d_missing = datoviz_axes3d_diagnostics(dvz)
+            if axes3d_missing:
+                metadata["datoviz_axes3d_diagnostics"] = axes3d_missing
             metadata["s050_opaque_depth"] = (
                 "meshvisual.positions3d.opaque_depth.v1 is strict only on the retained "
                 "DATA-space View3D path for fully opaque MeshVisuals; S050 face-order "
@@ -906,6 +936,8 @@ def gsp_capability_snapshot_from_datoviz(
             ),
             *((SINGLE_MESH_PICK_CAPABILITY,) if datoviz_single_mesh_pick_ready(dvz) else ()),
             *((SCENE_PAINT_ORDER_2D_CAPABILITY,) if _paint_order_ready(dvz) else ()),
+            # GSP-SCENE-058: only when MSAA reaches the SOURCE paint pass, not on symbols.
+            *((PANEL_MSAA_CAPABILITY,) if _panel_msaa_ready(dvz, raw_fields) else ()),
             *((LAYOUT_ALIGNED_RESERVES_CAPABILITY,) if _aligned_grid_ready(dvz) else ()),
         ),
         supported_data_source_localities=(),
@@ -937,6 +969,7 @@ def gsp_capability_snapshot_from_datoviz(
             axes_text=_axes_text_ready(dvz),
             view2d_scales=_advertised_view2d_scales(dvz),
             view2d_plot_background="opaque" if _plot_background_ready(dvz) else "unsupported",
+            view2d_axes=_advertised_view2d_axes(dvz),
             panel_clip_text=_panel_clip_text_ready(dvz),
         ),
         guide_layout_capability=GuideLayoutCapability(
@@ -964,6 +997,8 @@ def gsp_capability_snapshot_from_datoviz(
             font_metrics_profile="backend_defined",
             rasterization_parity=False,
             diagnostics=("font_metrics_parity_false",),
+            # PLAN-MATH-1 M4: probed and qualification-gated (default off).
+            text_markups=_advertised_text_markups(dvz),
         ),
         render_target_capability=RenderTargetCapability(
             logical_pixels=True,
@@ -1437,6 +1472,26 @@ def _plot_background_ready(dvz: Any) -> bool:
     from .native_api import plot_background_ready
 
     return dvz is not None and plot_background_ready(dvz)
+
+
+def _panel_msaa_ready(dvz: Any, raw_fields: dict[str, Any]) -> bool:
+    from ._panel_msaa import panel_msaa_ready  # Deferred like the scale probe.
+
+    return panel_msaa_ready(dvz, raw_fields)
+
+
+def _advertised_text_markups(dvz: Any) -> tuple[str, ...]:
+    # PLAN-MATH-1 M4: F-12 probe plus the native formula qualification gate.
+    from ._text_markup import datoviz_text_markups
+
+    return datoviz_text_markups(dvz)
+
+
+def _advertised_view2d_axes(dvz: Any) -> tuple[str, ...]:
+    # ARCH-AXES-2 stage 5: probed from symbols, record sizes and a converter round trip.
+    from ._axes2 import datoviz_axes2_capabilities
+
+    return datoviz_axes2_capabilities(dvz)
 
 
 def _advertised_view2d_scales(dvz: Any) -> tuple[str, ...]:

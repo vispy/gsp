@@ -30,9 +30,12 @@ from gsp.protocol import (
     LegendMarker,
     MarkerShape,
     StrokeDash,
+    TextMarkup,
+    is_formula,
 )
 
 from ._state import DatovizV04Unsupported
+from ._text_markup import native_text_width_px, set_style_markup
 from .native_api import _ctypes_pointer_arg, _is_null_handle, _require_datoviz_success
 from .text import _assign_rgba8, _text_renderer_value
 
@@ -182,6 +185,8 @@ def add_legend_guide(renderer: Any, guide: LegendGuide) -> dict[str, Any]:
         guide.title,
         layout.font_size_px * scale,
         layout.title_font_size_px * scale,
+        markups=[entry.markup for entry in guide.entries],
+        title_markup=guide.title_markup,
     )
     box = resolve_legend_box(guide, plot_rect, metrics, scale)
     native: dict[str, Any] = {}
@@ -207,7 +212,15 @@ def add_legend_guide(renderer: Any, guide: LegendGuide) -> dict[str, Any]:
         native.update(_add_handle(renderer, index, entry.handle, hbox, scale))
     text_rgba = guide.text_rgba
     native["labels"] = [
-        _add_text(renderer, entry.label, anchor, (0.0, 0.5), layout.font_size_px * scale, text_rgba)
+        _add_text(
+            renderer,
+            entry.label,
+            anchor,
+            (0.0, 0.5),
+            layout.font_size_px * scale,
+            text_rgba,
+            entry.markup,
+        )
         for entry, anchor in zip(guide.entries, box.label_anchors, strict=True)
     ]
     if guide.title is not None and box.title_center is not None:
@@ -218,6 +231,7 @@ def add_legend_guide(renderer: Any, guide: LegendGuide) -> dict[str, Any]:
             (0.5, 0.5),
             layout.title_font_size_px * scale,
             text_rgba,
+            guide.title_markup,
         )
     native["box"] = box
     return native
@@ -292,11 +306,27 @@ def _measure(
     title: str | None,
     size_px: float,
     title_size_px: float,
+    *,
+    markups: list[TextMarkup] | None = None,
+    title_markup: TextMarkup = TextMarkup.PLAIN,
 ) -> _TextMetrics:
-    """Measure single-line widths exactly as Datoviz SDF text lays them out."""
+    """Measure single-line widths exactly as Datoviz text lays them out.
+
+    Plain labels use the SDF font atlas advances; formulas (PLAN-MATH-1 M4) use the
+    GPU-free ``dvz_text_measure`` of the native formula engine.
+    """
     font = _default_font(dvz, scene)
-    widths = tuple(_string_width(dvz, font, label, size_px) for label in labels)
-    title_width = _string_width(dvz, font, title, title_size_px) if title is not None else 0.0
+    markups = markups if markups is not None else [TextMarkup.PLAIN] * len(labels)
+
+    def width(string: str, markup: TextMarkup, size: float) -> float:
+        if is_formula(string, markup):
+            return native_text_width_px(dvz, scene, string, size, dvz.dvz_text_style())
+        return _string_width(dvz, font, string, size)
+
+    widths = tuple(
+        width(label, markup, size_px) for label, markup in zip(labels, markups, strict=True)
+    )
+    title_width = width(title, title_markup, title_size_px) if title is not None else 0.0
     return _TextMetrics(widths, title_width)
 
 
@@ -503,6 +533,7 @@ def _add_text(
     anchor: tuple[float, float],
     size_px: float,
     rgba: tuple[float, float, float, float],
+    markup: TextMarkup = TextMarkup.PLAIN,
 ) -> Any:
     from .text import _set_text_placement, _text_placement
 
@@ -514,6 +545,7 @@ def _add_text(
     style.size_px = float(size_px)
     style.renderer = _text_renderer_value(dvz)
     _assign_rgba8(style.color, _rgba8(rgba, 1)[0])
+    set_style_markup(dvz, style, markup)  # PLAN-MATH-1 M4
     _require_datoviz_success(dvz.dvz_text_set_style(text, style), "legend text style")
     placement = _text_placement(dvz)
     placement.mode = int(dvz.DVZ_TEXT_PLACEMENT_SCREEN)

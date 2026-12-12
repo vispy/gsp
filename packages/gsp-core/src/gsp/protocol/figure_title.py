@@ -8,6 +8,7 @@ import math
 from .guides import GuideQueryPolicy
 from .ids import validate_id
 from .layout import NormalizedRenderTargetRect
+from .text_markup import TextMarkup, markup_field
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +50,8 @@ class FigureTitleGuide:
     rect: NormalizedRenderTargetRect
     query_policy: GuideQueryPolicy = GuideQueryPolicy.NON_QUERYABLE
     style: FigureTitleGuideStyle = field(default_factory=FigureTitleGuideStyle)
+    # PLAN-MATH-1 M4 (GSP-SCENE-056): how ``text`` is read; PLAIN draws it literally.
+    markup: TextMarkup = TextMarkup.PLAIN
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -56,6 +59,9 @@ class FigureTitleGuide:
             raise ValueError("figure title text must be a non-empty string")
         if "\n" in self.text or "\r" in self.text:
             raise ValueError("figure title text must be a single line")
+        object.__setattr__(
+            self, "markup", markup_field(self.markup, self.text, field_name="FigureTitleGuide text")
+        )
         if not isinstance(self.rect, NormalizedRenderTargetRect):
             raise TypeError("FigureTitleGuide rect must be a NormalizedRenderTargetRect")
         if not isinstance(self.style, FigureTitleGuideStyle):

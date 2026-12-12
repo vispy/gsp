@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted
+Accepted. Revised by ADR-0043: TeX/MathText is no longer deferred; `TextMarkup.MATHTEXT`
+is public, and glyph runs, glyph indices and atlas data remain renderer-internal.
 
 ## Context
 

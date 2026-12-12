@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 from gsp.protocol import (
+    TextMarkup,
     LAYOUT_ALIGNED_GRID_UNSUPPORTED,
     DepthMode,
     ImageVisual,
@@ -43,6 +44,7 @@ from gsp_datoviz.latest_api_contract import (
 
 from ._paint_order import set_unlit_for_source_paint
 from ._text_batches import add_text_visual_items, native_text_batches_enabled
+from ._text_markup import set_style_markup
 from ._aligned_grid import aligned_panel_ids
 from . import path_lines
 from ._lighting import configure_sphere_panel_lights, configure_sphere_material
@@ -89,8 +91,10 @@ from .geometry import (
 from .layout import (
     _panel_pixel_size,
 )
+from ._axes3d import active_data_offset, shift_data_positions
 from .native_api import (
     _add_visual_to_panel,
+    apply_text_placement_domains,
     _ctypes_pointer_arg,
     _datoviz_marker_diagnostics,
     _datoviz_path_diagnostics,
@@ -152,6 +156,7 @@ def add_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -> A
             self.view,
             self.transform_resources,
             cpu_map_data_to_view=self._cpu_map_data_visuals_to_view,
+            data_offset=active_data_offset(self),
         )
     )
     _record_transform_adaptation(self.transform_adaptations, visual.id, visual.transform)
@@ -227,6 +232,7 @@ def add_pixel_visual(self: DatovizV04ProtocolRenderer, visual: PixelVisual) -> A
             self.view,
             self.transform_resources,
             cpu_map_data_to_view=self._cpu_map_data_visuals_to_view,
+            data_offset=active_data_offset(self),
         )
     )
     _record_transform_adaptation(self.transform_adaptations, visual.id, visual.transform)
@@ -334,6 +340,7 @@ def add_vector_visual(self: DatovizV04ProtocolRenderer, visual: VectorVisual) ->
         self.view,
         self.transform_resources,
         cpu_map_data_to_view=self._cpu_map_data_visuals_to_view,
+        data_offset=active_data_offset(self),
     )
     endpoints = _adapt_visual_positions(
         visual.id,
@@ -343,6 +350,7 @@ def add_vector_visual(self: DatovizV04ProtocolRenderer, visual: VectorVisual) ->
         self.view,
         self.transform_resources,
         cpu_map_data_to_view=self._cpu_map_data_visuals_to_view,
+        data_offset=active_data_offset(self),
     )
     vectors = _positions_3d(endpoints - positions)
     positions3 = _positions_3d(positions)
@@ -423,6 +431,7 @@ def add_primitive_visual(self: DatovizV04ProtocolRenderer, visual: PrimitiveVisu
             self.view,
             self.transform_resources,
             cpu_map_data_to_view=self._cpu_map_data_visuals_to_view,
+            data_offset=active_data_offset(self),
         )
     )
     colors = _rgba8_broadcast(visual.colors, positions.shape[0])
@@ -474,6 +483,7 @@ def update_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -
             self.view,
             self.transform_resources,
             cpu_map_data_to_view=self._cpu_map_data_visuals_to_view,
+            data_offset=active_data_offset(self),
         )
     )
     colors = _point_colors(visual, color_scales=self.color_scales)
@@ -539,6 +549,7 @@ def add_marker_visual(self: DatovizV04ProtocolRenderer, visual: MarkerVisual) ->
             self.view,
             self.transform_resources,
             cpu_map_data_to_view=self._cpu_map_data_visuals_to_view,
+            data_offset=active_data_offset(self),
         )
     )
     _record_transform_adaptation(self.transform_adaptations, visual.id, visual.transform)
@@ -618,6 +629,7 @@ def add_segment_visual(self: DatovizV04ProtocolRenderer, visual: SegmentVisual) 
             self.view,
             self.transform_resources,
             cpu_map_data_to_view=self._cpu_map_data_visuals_to_view,
+            data_offset=active_data_offset(self),
         )
     )
     end_positions = _positions_3d(
@@ -629,6 +641,7 @@ def add_segment_visual(self: DatovizV04ProtocolRenderer, visual: SegmentVisual) 
             self.view,
             self.transform_resources,
             cpu_map_data_to_view=self._cpu_map_data_visuals_to_view,
+            data_offset=active_data_offset(self),
         )
     )
     _record_transform_adaptation(self.transform_adaptations, visual.id, visual.transform)
@@ -698,6 +711,7 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
             self.view,
             self.transform_resources,
             cpu_map_data_to_view=self._cpu_map_data_visuals_to_view,
+            data_offset=active_data_offset(self),
         )
     )
     _record_transform_adaptation(self.transform_adaptations, visual.id, visual.transform)
@@ -841,7 +855,12 @@ def add_mesh_visual(self: DatovizV04ProtocolRenderer, visual: MeshVisual) -> Any
         and datoviz_v04_view3d_retained_data_ready(self.dvz)
     )
     if retained_view3d_data_path:
-        adapted_positions = np.ascontiguousarray(np.asarray(visual.positions, dtype=np.float32))
+        adapted_positions = np.ascontiguousarray(
+            np.asarray(
+                shift_data_positions(visual.id, visual.positions, active_data_offset(self)),
+                dtype=np.float32,
+            )
+        )
     elif is_3d_mesh:
         panel_width, panel_height = _panel_pixel_size(self.width, self.height, self.panel_bounds)
         adapted_positions = _datoviz_mesh3d_plot_ndc_positions(
@@ -860,6 +879,7 @@ def add_mesh_visual(self: DatovizV04ProtocolRenderer, visual: MeshVisual) -> Any
             self.view,
             self.transform_resources,
             cpu_map_data_to_view=self._cpu_map_data_visuals_to_view,
+            data_offset=active_data_offset(self),
         )
     _record_transform_adaptation(self.transform_adaptations, visual.id, visual.transform)
     positions, colors, indices = _datoviz_mesh_payload(
@@ -1050,7 +1070,11 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
         raise DatovizV04Unsupported(
             f"{LAYOUT_ALIGNED_GRID_UNSUPPORTED}: NDC text on an aligned grid panel"
         )
-    if not is_billboard3d and native_text_batches_enabled(self.dvz):
+    if (
+        not is_billboard3d
+        and native_text_batches_enabled(self.dvz)
+        and visual.markup is TextMarkup.PLAIN
+    ):
         # Painter-adjacent compatible 2D labels share native text objects: one
         # DvzText per label exhausts the scene pools near 128 labels. Billboards keep
         # one object per label because camera updates move each placement.
@@ -1078,6 +1102,7 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
         style.size_px = float(sizes[index])
         style.renderer = _text_renderer_value(self.dvz)
         _assign_rgba8(style.color, colors[index])
+        set_style_markup(self.dvz, style, visual.markup)  # PLAN-MATH-1 M4
         _require_datoviz_success(
             self.dvz.dvz_text_set_style(text, style),
             "Datoviz text style configuration failed",
@@ -1093,7 +1118,8 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
             )
             projected = project_view3d_data_point(
                 self.view3d,
-                tuple(positions[index]),
+                # A data-box view projects the producer's float64 DATA, not the float32 copy.
+                tuple(visual.positions[index] if self.view3d.data_box else positions[index]),
                 aspect_ratio=panel_width / panel_height,
             )
             position_x, position_y = _ndc_text_screen_position(
@@ -1127,6 +1153,9 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
         if visual.id in self.panel_clip_visual_ids:
             # GSP-SCENE-026: DATA anchor, glyphs clipped to the panel, not the plot.
             placement.flags |= int(self.dvz.DVZ_TEXT_PLACEMENT_FLAGS_NO_PLOT_CLIP)
+        if not is_billboard3d:
+            # ARCH-AXES-2 (native AX2-01): DATA text bound to a twin domain.
+            apply_text_placement_domains(placement, placement_space.value)
         _set_text_placement(self.dvz, text, placement)
         self.dvz.dvz_text_set_string(text, text_value.encode("utf-8"))
         texts.append(text)

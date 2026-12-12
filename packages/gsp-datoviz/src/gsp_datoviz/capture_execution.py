@@ -19,6 +19,7 @@ from ._state import (
 from .capture import (
     _encode_rgba8_png,
 )
+from ._panel_msaa import realize_panel_msaa
 from ._text_batches import flush_native_text_batches
 from .native_api import (
     _ctypes_pointer_arg,
@@ -140,6 +141,7 @@ def _ensure_offscreen_view(self: DatovizV04ProtocolRenderer) -> Any:
         )
     if _is_null_handle(self.offscreen_view):
         raise DatovizV04Unavailable("Datoviz offscreen view creation failed")
+    realize_panel_msaa(self, self.offscreen_view, "offscreen")
     _validate_consumed_axis_frames(self)
     return self.offscreen_view
 
@@ -176,6 +178,7 @@ def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
         )
         if _is_null_handle(self.live_view):
             raise DatovizV04Unavailable("Datoviz interactive window view creation failed")
+        realize_panel_msaa(self, self.live_view, "live")
         _validate_consumed_axis_frames(self)
         _suspend_live_export_view(self)
         return self.live_view
@@ -191,6 +194,7 @@ def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
         )
         if _is_null_handle(self.live_view):
             raise DatovizV04Unavailable("Datoviz interactive GLFW view creation failed")
+        realize_panel_msaa(self, self.live_view, "live")
         _validate_consumed_axis_frames(self)
         _suspend_live_export_view(self)
         return self.live_view
@@ -201,6 +205,7 @@ def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
     self.live_view = view(self.app, self.figure, None)
     if _is_null_handle(self.live_view):
         raise DatovizV04Unavailable("Datoviz interactive view creation failed")
+    realize_panel_msaa(self, self.live_view, "live")
     _validate_consumed_axis_frames(self)
     _suspend_live_export_view(self)
     return self.live_view

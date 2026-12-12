@@ -10,6 +10,7 @@ from gsp import Scene
 from gsp.protocol import View2D
 
 from .layout import resolve_matplotlib_layout_snapshot
+from ._axes2 import update_extra_guides
 from .guides import render_axis_guides
 from .protocol_renderer import MatplotlibProtocolRenderResult
 from ._panel_state import _replace_resolved_panel, _set_panel_view_snapshot_id
@@ -208,6 +209,7 @@ class _MatplotlibLiveView2DBinding:
                 view,
                 tuple(guide for guide in self.scene.axis_guides if guide.view_id == view.id),
             )
+            update_extra_guides(self.axes, view)  # ARCH-AXES-2: twins follow (F6)
         finally:
             self._applying_canonical_view = False
         self.view2d_revision = f"view-rev:matplotlib-live-{self.revision_index}"

@@ -38,8 +38,8 @@ import numpy.typing as npt
 from gsp.protocol import TextAnchorX, TextAnchorY, TextVisual
 from gsp.protocol.visuals import CoordinateSpace
 
-from ._state import DatovizV04Unsupported
-from .native_api import _is_null_handle, _require_datoviz_success
+from ._state import DatovizV04Unavailable, DatovizV04Unsupported
+from .native_api import _is_null_handle, _require_datoviz_success, current_attach_domains
 from .text import (
     _assign_rgba8,
     _ndc_text_screen_position,
@@ -112,6 +112,10 @@ class NativeTextObjectState:
     depth_test: bool = False
     renderer: int = 0
     font_role: str = "default"
+    # ARCH-AXES-2 (native AX2-01): DATA text bound to twin domains never shares an object
+    # with text on other domains.
+    domain_x: int = 0
+    domain_y: int = 0
 
 
 @dataclass(frozen=True)
@@ -398,6 +402,13 @@ class NativeTextBatcher:
         placement.has_text_anchor = False
         placement.depth_test = state.depth_test
         placement.flags |= state.flags
+        if (state.domain_x, state.domain_y) != (0, 0):
+            if not (hasattr(placement, "domain_x") and hasattr(placement, "domain_y")):
+                raise DatovizV04Unavailable(
+                    "GSP_VIEW2D_MULTI_AXIS_NOT_SUPPORTED: DvzTextPlacement has no "
+                    "domain_x/domain_y (native AX2-01)"
+                )
+            placement.domain_x, placement.domain_y = state.domain_x, state.domain_y
         _set_text_placement(dvz, text, placement)
         self._serial += 1
         batch = _Batch(self._serial, key, text)
@@ -509,7 +520,14 @@ def text_object_state(
     if visual.id in renderer.panel_clip_visual_ids:
         # GSP-SCENE-026: DATA anchor, glyphs clipped to the panel, not the plot.
         flags = int(dvz.DVZ_TEXT_PLACEMENT_FLAGS_NO_PLOT_CLIP)
+    domain_x, domain_y = current_attach_domains()
+    if (domain_x, domain_y) != (0, 0) and placement_space is not CoordinateSpace.DATA:
+        raise DatovizV04Unsupported(
+            "GSP_VIEW2D_DOMAIN_INVALID: a twin domain binding needs a DATA attachment"
+        )
     return NativeTextObjectState(
+        domain_x=domain_x,
+        domain_y=domain_y,
         panel_id=str(renderer.panel_id),
         panel_key=_native_handle_key(renderer.panel),
         mode=int(mode),
