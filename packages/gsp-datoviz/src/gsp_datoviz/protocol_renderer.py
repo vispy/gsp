@@ -1081,9 +1081,12 @@ class DatovizV04ProtocolRenderer:
             # before any canonical scene panels, so live and captured targets agree.
             # A non-white scene background (GSP-SCENE-033) also fills the gaps between
             # panels, which no panel covers.
+            # An aligned grid keeps an outer padding no panel covers, even for one panel
+            # allocated the whole canvas.
             if (
                 self.panel_bounds not in (None, (0.0, 0.0, 1.0, 1.0))
                 or tuple(self.background_rgba8) != DEFAULT_BACKGROUND_RGBA8
+                or bool(getattr(self.panel_layout, "aligned_grids", ()))
             ) and callable(getattr(self.dvz, "dvz_panel_set_background_color", None)):
                 self.figure_background_panel = _create_panel(
                     self.dvz, self.figure, (0.0, 0.0, 1.0, 1.0)

@@ -385,3 +385,45 @@ def test_explicit_tick_label_size_widens_the_measured_band():
     finally:
         big.close()
     assert wide > base + 10.0
+
+
+@native
+def test_single_panel_grid_paints_its_outer_padding_with_the_scene_background():
+    """named_colors: a 1x1 aligned grid with script-set margins leaves no dark border."""
+    import io
+
+    from gsp.backends import SessionRequest
+    from gsp.protocol import CanvasSize
+    from gsp_datoviz.session import DatovizSession
+    from PIL import Image
+
+    view = View2D("view:a", "panel:a", x_range=(0.0, 1.0), y_range=(0.0, 1.0))
+    grid = AlignedPanelGridV1(
+        1,
+        1,
+        (PanelGridCell("panel:a", 0, 0),),
+        min_plot_margins=GridPlotMargins(left=0.05, right=0.05, top=0.05, bottom=0.05),
+    )
+    layout = ExplicitPanelLayoutV1(
+        (PanelPlacement("panel:a", NormalizedRenderTargetRect(0.0, 0.0, 1.0, 1.0)),),
+        aligned_grids=(grid,),
+    )
+    scene = Scene(
+        "scene:single",
+        (Panel("panel:a"),),
+        layout,
+        views2d=(view,),
+        axis_guides=(
+            AxisGuide("g:x", view.id, AxisDimension.X, AxisSide.BOTTOM, visible=False),
+            AxisGuide("g:y", view.id, AxisDimension.Y, AxisSide.LEFT, visible=False),
+        ),
+        canvas_size=CanvasSize.pixel_exact(300, 200),
+    )
+    session = DatovizSession(request=SessionRequest())
+    try:
+        png = session.render(scene).capture_png_bytes()
+    finally:
+        session.close()
+    image = Image.open(io.BytesIO(bytes(png))).convert("RGB")
+    for point in ((1, 1), (1, 100), (150, 1), (298, 198)):
+        assert min(image.getpixel(point)) > 240, point
