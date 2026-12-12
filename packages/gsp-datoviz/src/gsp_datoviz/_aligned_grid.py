@@ -169,7 +169,8 @@ def _grid_margins_px(renderer: Any, grid: AlignedPanelGridV1) -> tuple[float, ..
     """Grid margins (left, right, top, bottom): region offset plus native outer padding."""
     from .guides import native_theme_px
 
-    width, height = float(renderer.width), float(renderer.height)
+    canvas = renderer.resolved_canvas
+    width, height = float(canvas.host_logical_width), float(canvas.host_logical_height)
     region = grid.region
     pad = native_theme_px(NATIVE_THEME_OUTER_PADDING_PT, renderer._native_theme_scale())
     return (
@@ -186,7 +187,8 @@ def _min_reserve_px(renderer: Any, grid: AlignedPanelGridV1, cell: Any) -> tuple
     Only edges on the grid's outer boundary are bounded; interior edges keep zero.
     """
     bounds = grid.min_plot_margins
-    width, height = float(renderer.width), float(renderer.height)
+    canvas = renderer.resolved_canvas
+    width, height = float(canvas.host_logical_width), float(canvas.host_logical_height)
     grid_margins = _grid_margins_px(renderer, grid)
     outer = (
         cell.col == 0,

@@ -232,10 +232,16 @@ def test_plots_share_column_edges_with_unequal_tick_label_widths():
             session.close()
 
 
-def test_script_set_margins_bound_only_outer_edges():
+@pytest.mark.parametrize("device_scale", [1, 2])
+def test_script_set_margins_bound_only_outer_edges(device_scale):
     from gsp_datoviz._aligned_grid import _grid_margins_px, _min_reserve_px
 
-    renderer = SimpleNamespace(width=480, height=360, _native_theme_scale=lambda: 1.0)
+    renderer = SimpleNamespace(
+        width=480 * device_scale,
+        height=360 * device_scale,
+        resolved_canvas=SimpleNamespace(host_logical_width=480, host_logical_height=360),
+        _native_theme_scale=lambda: 1.0,
+    )
     grid = _grid(min_plot_margins=GridPlotMargins(left=0.3, right=0.1, top=0.2, bottom=0.25))
     left, right, top, bottom = _grid_margins_px(renderer, grid)
     upper = _min_reserve_px(renderer, grid, grid.cells[0])
@@ -246,6 +252,32 @@ def test_script_set_margins_bound_only_outer_edges():
     # A bound inside the outer padding adds nothing.
     tiny = _grid(min_plot_margins=GridPlotMargins(left=0.001))
     assert _min_reserve_px(renderer, tiny, tiny.cells[0])[0] == 0.0
+
+
+@native
+def test_offset_grid_and_script_margins_keep_their_logical_rectangles_at_hidpi():
+    from dataclasses import replace
+
+    _require_native()
+    grid = _grid(
+        region=NormalizedRenderTargetRect(0.1, 0.15, 0.65, 0.7),
+        min_plot_margins=GridPlotMargins(left=0.25, top=0.2, bottom=0.1),
+    )
+    scene = _scene(grid)
+    rectangles = []
+    for scale in (1, 2):
+        session = _render(
+            replace(
+                scene,
+                canvas_size=CanvasSize.host_logical_px(480, 360).with_requested_device_scale(scale),
+            )
+        )
+        try:
+            rectangles.append(_plot_rects(session))
+        finally:
+            session.close()
+    for panel in rectangles[0]:
+        assert rectangles[1][panel] == pytest.approx(rectangles[0][panel], abs=0.01)
 
 
 @native
