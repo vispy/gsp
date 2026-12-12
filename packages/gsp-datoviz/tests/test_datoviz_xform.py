@@ -27,12 +27,17 @@ from gsp.protocol import (
     CoordinateSpace,
     CoordinateTransform,
     CoordTransformDiagnosticCode,
+    ExplicitPanelLayoutV1,
     ImageOrigin,
     ImageVisual,
     Interpolation,
     LogicalPixelRect,
     MeshVisual,
+    NormalizedRenderTargetRect,
+    Panel,
+    PanelPlacement,
     PathVisual,
+    PointVisual,
     PrimitiveTopology,
     PrimitiveVisual,
     QueryCoordinateSpace,
@@ -802,6 +807,225 @@ def test_native_refused_projected_navigation_keeps_image_query_and_native_view(x
     xform_shots("polar_navigation_refused_before", before_png)
     xform_shots("polar_navigation_refused_after", after_png)
     # The native ranges are the authored (theta, r) ranges before and after the refusal.
+    assert before_state["domains"] == (view.x_range, view.y_range)
+    assert after_state == before_state
+    assert after_png == before_png
+    assert before_query.status is QueryStatus.HIT
+    assert before_query.data_coordinate == pytest.approx(tuple(MARKERS[1]), rel=1e-9)
+    assert repr(after_query) == repr(before_query)
+
+
+# ---------------------------------------------------------------------------------------------
+# Enabling live navigation on a projected panel: refused before any panel, router or subscription
+# ---------------------------------------------------------------------------------------------
+
+_POLAR_PANEL = "panel:main"
+
+
+def _interactive_renderer(*, two_panels: bool):
+    """The real renderer on the recording interactive fake, with a polar ``panel:main`` active.
+
+    The fake cannot lower a projection, so the panels are created Cartesian and the polar view
+    is then stored as ``panel:main``'s view: the guard only reads the stored and active views.
+    """
+    from gsp_datoviz.protocol_renderer import DatovizV04ProtocolRenderer
+    from test_datoviz_v04_protocol_renderer import FakeDatovizV04WithInteractive
+
+    class MultiPanelInteractive(FakeDatovizV04WithInteractive):
+        def __init__(self):
+            super().__init__()
+            self.panel_index = 0
+
+        def dvz_panel(self, figure, desc):
+            self.panel_index += 1
+            panel = f"panel-{self.panel_index}"
+            self.calls.append(("panel", figure, desc.x, desc.y, desc.width, desc.height, panel))
+            return panel
+
+    fake = MultiPanelInteractive()
+    placeholder = View2D("view:placeholder", _POLAR_PANEL)
+    if two_panels:
+        layout = ExplicitPanelLayoutV1(
+            (
+                PanelPlacement(_POLAR_PANEL, NormalizedRenderTargetRect(0.0, 0.0, 0.5, 1.0)),
+                PanelPlacement("panel:cartesian", NormalizedRenderTargetRect(0.5, 0.0, 0.5, 1.0)),
+            )
+        )
+        renderer = DatovizV04ProtocolRenderer(
+            dvz=fake, panel_id=_POLAR_PANEL, panel_layout=layout, view=placeholder
+        )
+        renderer.add_retained_panel(
+            panel_id="panel:cartesian", panel_layout=layout, view=_cartesian_view(), view3d=None
+        )
+    else:
+        renderer = DatovizV04ProtocolRenderer(dvz=fake, view=placeholder)
+    renderer.activate_panel(_POLAR_PANEL)
+    renderer.view = polar_view()
+    renderer._store_active_panel_state()
+    return renderer, fake
+
+
+def _enable_refusal_cases():
+    polar = polar_view()
+    return {
+        # The requested view is projected (explicit, or the active view by default).
+        "requested-polar": (True, None, polar),
+        "default-active-polar": (True, None, None),
+        "requested-polar-while-cartesian-active": (True, "panel:cartesian", polar),
+        # A Cartesian-looking replacement aimed at a projected panel (active, stored, sole).
+        "cartesian-onto-active-polar": (True, None, _cartesian_view(_POLAR_PANEL)),
+        "cartesian-onto-stored-polar": (True, "panel:cartesian", _cartesian_view(_POLAR_PANEL)),
+        "cartesian-onto-sole-polar-panel": (False, None, _cartesian_view("panel:elsewhere")),
+    }
+
+
+@pytest.mark.parametrize("case", sorted(_enable_refusal_cases()))
+def test_enabling_projected_navigation_is_refused_before_any_mutation(case):
+    two_panels, active, requested = _enable_refusal_cases()[case]
+    renderer, fake = _interactive_renderer(two_panels=two_panels)
+    if active is not None:
+        renderer.activate_panel(active)
+    before = dict(vars(renderer))
+    states = dict(renderer._panel_states)
+    navigations = dict(renderer.live_navigations)
+    calls = list(fake.calls)
+    with pytest.raises(DatovizV04Unsupported, match=_NAV_REFUSED) as refused:
+        renderer.enable_gsp_view2d_navigation(requested)
+    assert repr(polar_view().id) in str(refused.value)
+    # Atomic: no attribute rebound or added, no panel state replaced or switched, no live
+    # view, router or subscription, no controller, no native call.
+    after = vars(renderer)
+    assert after.keys() == before.keys()
+    assert all(after[name] is value for name, value in before.items())
+    assert renderer._panel_states == states
+    assert all(renderer._panel_states[pid] is state for pid, state in states.items())
+    assert renderer.live_navigations == navigations == {}
+    assert renderer.live_navigation is None and renderer.live_view is None
+    assert fake.input_callback is None
+    assert fake.calls == calls
+
+
+def test_cartesian_navigation_is_enabled_while_a_polar_panel_is_active():
+    renderer, fake = _interactive_renderer(two_panels=True)
+    polar = renderer._panel_states[_POLAR_PANEL]
+    assert renderer.panel_id == _POLAR_PANEL and renderer.view.projected
+    cartesian = _cartesian_view()
+    navigation = renderer.enable_gsp_view2d_navigation(cartesian, controller_id="nav:right")
+    assert navigation.view == cartesian
+    assert renderer.panel_id == "panel:cartesian" and renderer.view == cartesian
+    assert set(renderer.live_navigations) == {"panel:cartesian"}
+    assert [call[0] for call in fake.calls if call[0] == "subscribe_event"] == ["subscribe_event"]
+    assert fake.input_callback == navigation.handle_input_event
+    # The polar panel keeps its stored view and gets no controller.
+    assert renderer._panel_states[_POLAR_PANEL].view is polar.view
+    assert _xform.refuse_projected_navigation_target(renderer, cartesian) is None
+
+
+def _mixed_polar_cartesian_scene():
+    from gsp import Scene
+
+    from conformance import polar_support as ps
+
+    polar = ps.query_scene(image=False)
+    cartesian = _cartesian_view()
+    point = PointVisual(
+        "visual:cartesian",
+        np.asarray([[5.0, 2.5]], np.float32),
+        colors=np.asarray([[40, 40, 230, 255]], np.uint8),
+        sizes=20,
+        coordinate_space=CoordinateSpace.DATA,
+    )
+    return Scene(
+        "scene:polar-cartesian",
+        (Panel(_POLAR_PANEL), Panel(cartesian.panel_id)),
+        ExplicitPanelLayoutV1(
+            (
+                PanelPlacement(_POLAR_PANEL, NormalizedRenderTargetRect(0.0, 0.0, 0.5, 1.0)),
+                PanelPlacement(cartesian.panel_id, NormalizedRenderTargetRect(0.5, 0.0, 0.5, 1.0)),
+            )
+        ),
+        visuals=(*polar.visuals, point),
+        views2d=(*polar.views2d, cartesian),
+        attachments=(
+            *polar.attachments,
+            VisualAttachment(point.id, cartesian.panel_id, cartesian.id),
+        ),
+        polar_axis_guides=polar.polar_axis_guides,
+        canvas_size=CanvasSize.pixel_exact(960, 480),
+    )
+
+
+@native
+@pytest.mark.parametrize("kind", ["single", "mixed"])
+def test_native_refused_navigation_enable_keeps_image_query_native_view_and_router(
+    kind, xform_shots
+):
+    from conformance import polar_support as ps
+
+    scene = ps.query_scene(image=False) if kind == "single" else _mixed_polar_cartesian_scene()
+    view = scene.views2d[0]
+    assert view.projected and view.panel_id == _POLAR_PANEL
+    request = QueryRequest(
+        id="query:polar-enable",
+        panel_id=_POLAR_PANEL,
+        coordinate=(float(MARKERS[1, 0]), float(MARKERS[1, 1])),
+        coordinate_space=QueryCoordinateSpace.DATA,
+        requested_payload=(QueryPayload.IDENTITY, QueryPayload.COORDINATE),
+    )
+    session = _lowering_session()
+    try:
+        renderer = session.render(scene)
+        dvz = renderer.dvz
+
+        def native_state():
+            renderer.activate_panel(_POLAR_PANEL)
+            view2d = dvz.DvzPanelView2DState()
+            view2d.struct_size = ctypes.sizeof(view2d)
+            assert dvz.dvz_panel_view2d_state(renderer.panel, ctypes.byref(view2d))
+            desc = dvz.dvz_coord_transform_desc()
+            assert dvz.dvz_panel_coord_transform(renderer.panel, ctypes.byref(desc))
+            polar = dvz.DvzPolarAxesState()
+            polar.struct_size = ctypes.sizeof(polar)
+            assert dvz.dvz_polar_axes_state(
+                renderer._gsp_polar_axes[_POLAR_PANEL], ctypes.byref(polar)
+            )
+            return {
+                "domains": (tuple(view2d.domain_x), tuple(view2d.domain_y)),
+                "view2d": bytes(view2d),
+                "transform": bytes(desc),
+                "polar_axes": bytes(polar),
+            }
+
+        before_png = bytes(session.capture())
+        before_query = session.query(request)
+        before_state = native_state()
+        attempts = [view, None, _cartesian_view(_POLAR_PANEL)]
+        if kind == "mixed":
+            # A Cartesian panel active: the polar request and a replacement for the stored
+            # polar panel are still refused.
+            attempts += ["panel:cartesian", view, _cartesian_view(_POLAR_PANEL)]
+        for attempt in attempts:
+            if isinstance(attempt, str):
+                renderer.activate_panel(attempt)
+                continue
+            shown, active = renderer.view, renderer.panel_id
+            before_attrs = dict(vars(renderer))
+            states = dict(renderer._panel_states)
+            with pytest.raises(DatovizV04Unsupported, match=_NAV_REFUSED):
+                renderer.enable_gsp_view2d_navigation(attempt)
+            assert renderer.view is shown and renderer.panel_id == active
+            assert all(vars(renderer)[name] is value for name, value in before_attrs.items())
+            assert all(renderer._panel_states[pid] is state for pid, state in states.items())
+            # No live view (so no input router), no controller, no subscription.
+            assert renderer.live_view is None and renderer.live_navigation is None
+            assert renderer.live_navigations == {}
+        after_state = native_state()
+        after_png = bytes(session.capture())
+        after_query = session.query(request)
+    finally:
+        session.close()
+    xform_shots(f"polar_enable_refused_{kind}_before", before_png)
+    xform_shots(f"polar_enable_refused_{kind}_after", after_png)
     assert before_state["domains"] == (view.x_range, view.y_range)
     assert after_state == before_state
     assert after_png == before_png

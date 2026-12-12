@@ -327,7 +327,28 @@ def refuse_projected_navigation(renderer: Any, view: View2D) -> None:
     """
     states = getattr(renderer, "_panel_states", None) or {}
     stored = states.get(getattr(view, "panel_id", None))
-    for candidate in (view, renderer.view, None if stored is None else stored.view):
+    _refuse_projected_views((view, renderer.view, None if stored is None else stored.view))
+
+
+def refuse_projected_navigation_target(renderer: Any, view: View2D) -> None:
+    """Refuse, by name and before any mutation, enabling live navigation on a projected panel.
+
+    ``enable_gsp_view2d_navigation`` first activates the requested view's panel, so the
+    controller drives that panel. Only the requested view and the driven panel's view are
+    checked: a Cartesian panel stays navigable while another, projected panel is active. A
+    renderer with one retained panel never switches, so its active view is the driven one.
+    """
+    states = getattr(renderer, "_panel_states", None) or {}
+    panel_id = getattr(view, "panel_id", None)
+    stored = states.get(panel_id)
+    driven = [None if stored is None else stored.view]
+    if panel_id == getattr(renderer, "panel_id", None) or len(states) <= 1:
+        driven.append(renderer.view)
+    _refuse_projected_views((view, *driven))
+
+
+def _refuse_projected_views(views: tuple[Any, ...]) -> None:
+    for candidate in views:
         if isinstance(candidate, View2D) and candidate.kind is ViewKind.VIEW2D_PROJECTED:
             raise DatovizV04Unsupported(
                 f"{_FIELD}: live navigation of projected view {candidate.id!r} on panel "
@@ -482,5 +503,6 @@ __all__ = [
     "datoviz_xform_diagnostics",
     "projected_attachment_diagnostics",
     "refuse_projected_navigation",
+    "refuse_projected_navigation_target",
     "refuse_unrealized_xform",
 ]

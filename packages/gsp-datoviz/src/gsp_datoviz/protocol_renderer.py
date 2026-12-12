@@ -76,7 +76,11 @@ from . import path_lines as _path_lines
 from . import query_execution as _query_execution
 from . import visual_lowering as _visual_lowering
 from ._aligned_grid import create_aligned_panel
-from ._xform import apply_projection, refuse_projected_navigation
+from ._xform import (
+    apply_projection,
+    refuse_projected_navigation,
+    refuse_projected_navigation_target,
+)
 from ._axis_scales import refuse_minor_tick_overflow, shows_minor_ticks
 from ._text_markup import set_axis_label_markup, set_colorbar_title_markup
 from ._state import (
@@ -1525,6 +1529,8 @@ class DatovizV04ProtocolRenderer:
         target_view = view or self.view
         if target_view is None:
             raise DatovizV04Unavailable("Datoviz GSP navigation requires an initial View2D")
+        # ARCH-XFORM-1 v1: refuse a projected target before any panel, router or subscription.
+        refuse_projected_navigation_target(self, target_view)
         self.activate_panel(target_view.panel_id)
         live_view = self._ensure_live_view()
         router = self.dvz.dvz_view_input(live_view)

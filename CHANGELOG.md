@@ -11,6 +11,9 @@ the current experimental candidate rather than a package-index release.
   by name (`GSP_VIEW2D_PROJECTED_FIELD_UNSUPPORTED`) before changing anything. It no longer
   rotates the polar guides while the markers and queries stay put. Product sessions already
   enabled no projected navigation.
+- Enabling raw Datoviz live navigation on a projected panel is refused the same way before any
+  panel switch, live view, input router or subscription is created. Cartesian panels beside a
+  polar one stay navigable.
 - A panel title above a polar guide keeps its gap above the top angle label instead of
   overlapping it. The Matplotlib reference does this itself; Datoviz needs a native runtime
   with the matching panel-title fix.
