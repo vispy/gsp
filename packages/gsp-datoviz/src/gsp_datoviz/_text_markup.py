@@ -36,8 +36,8 @@ only when all of the following hold:
 3. the check accepts a known formula and refuses a matrix;
 4. ``dvz_text_measure_check`` exists with the pinned signature, and a glyph missing from
    the built-in fonts is refused with ``text.mathtext.missing_glyph`` (native audit F8/F9);
-5. ``NATIVE_MATHTEXT_QUALIFIED`` is set. It is off by default, and only lifted together
-   with a checked, repaired wheel, the F11 decision and its native qualification.
+5. ``NATIVE_MATHTEXT_QUALIFIED`` is set after the approved F11 placement decision
+   and qualification of the repaired native formula wheel. Disabling it fails closed.
 
 The original engine (faddf8f84) passes checks 1 to 3 but fails 4. Record sizes alone never
 advertise.
@@ -128,9 +128,11 @@ NATIVE_TEXT_EXTENT_FIELDS = (
 )
 NATIVE_TEXT_EXTENT_BOX_FIELDS = (("box_ascent_px", 20), ("box_descent_px", 24))
 NATIVE_TEXT_EXTENT_SIZES = (20, 28)
-# Qualification gate (default off): lift only with a checked repaired wheel whose native
-# formula qualification passed, recorded in GSP_MATH_READY.md.
-NATIVE_MATHTEXT_QUALIFIED = False
+# Qualification baseline: native 3c715cc03 (F11 Option A), 1850 native tests,
+# 981 ASan CPU tests and 319 native/WASM check-and-measure parity rows. Checked wheel:
+# SHA256 977b16aa2680c35512765d7ef2e5771892c58bf9b55bc1a9523c7868e544afa0.
+# Per-runtime ABI, syntax and missing-glyph probes remain mandatory.
+NATIVE_MATHTEXT_QUALIFIED = True
 # GPU-free behaviour probes.
 _PROBE_ACCEPT = r"$\frac{1}{2} + \sqrt{x}$"
 _PROBE_REFUSE = (r"$\begin{matrix}1\end{matrix}$", "matrix", 1)
@@ -251,9 +253,8 @@ def datoviz_text_markup_diagnostics(dvz: Any) -> tuple[str, ...]:
             out.append(f"datoviz_text_markup_probe_failed:{type(exc).__name__}")
     if not NATIVE_MATHTEXT_QUALIFIED:
         out.append(
-            "datoviz_text_markup_unqualified:awaiting the F11 decision, a checked repaired "
-            "native formula wheel (repair2: parse-only check, NM4-01 box extents) and its "
-            "native qualification; default-off gate"
+            "datoviz_text_markup_unqualified:qualification gate disabled; "
+            "native formula capability is unavailable"
         )
     return tuple(out)
 

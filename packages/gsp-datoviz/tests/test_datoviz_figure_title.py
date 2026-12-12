@@ -83,6 +83,34 @@ def test_explicit_style_reaches_native_text_style() -> None:
     assert renderer.calls["layout"][1] == pytest.approx((48 - 1.2 * 24 - 1) / 2)
 
 
+@pytest.mark.parametrize("bold", [False, True])
+def test_formula_title_measurement_uses_the_drawing_style(monkeypatch, bold) -> None:
+    from gsp.protocol import TextMarkup
+    from gsp_datoviz import _figure_title
+
+    renderer = _renderer()
+    measured = []
+
+    def box(dvz, scene, text, size, style):
+        measured.append((size, style.renderer, style.bold))
+        return (30.0, 8.0)
+
+    renderer.scene = object()
+    renderer.dvz.DVZ_TEXT_MARKUP_MATHTEXT = 1
+    monkeypatch.setattr(_figure_title, "native_formula_box_extent", box)
+    guide = FigureTitleGuide(
+        "guide:ft",
+        "$x$",
+        BAND,
+        style=FigureTitleGuideStyle(font_size_px=24.0, bold=bold),
+        markup=TextMarkup.MATHTEXT,
+    )
+    add_figure_title(renderer, guide)
+    style = renderer.calls["style"]
+    assert measured == [(24.0, style.renderer, bold)]
+    assert renderer.calls["layout"][1] == pytest.approx((48 - 38 - 1) / 2)
+
+
 def test_native_rejections_fail_explicitly() -> None:
     guide = FigureTitleGuide("guide:ft", "T", BAND)
     with pytest.raises(DatovizV04Unsupported, match="rejected the figure title"):

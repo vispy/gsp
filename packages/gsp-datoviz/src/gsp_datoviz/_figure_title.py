@@ -56,15 +56,18 @@ def add_figure_title(renderer: DatovizV04ProtocolRenderer, guide: FigureTitleGui
         # PLAN-MATH-1 M4: the native reserve is max(1.2 em, formula box) + 2 gaps. The box
         # comes from the NM4-01 extent fields when the runtime has them; a V0 extent only
         # reports ink, so the gap is then bisected against the native reserve below.
-        box = native_formula_box_extent(
-            dvz, renderer.scene, guide.text, size_px, dvz.dvz_text_style()
-        )
+        # AUTO and MSDF can select different role-face metrics. Measure with the
+        # renderer and style used below so the native reserve sees the same box.
+        measure_style = dvz.dvz_text_style()
+        measure_style.renderer = _text_renderer_value(dvz)
+        measure_style.bold = guide.style.bold
+        box = native_formula_box_extent(dvz, renderer.scene, guide.text, size_px, measure_style)
         if box is not None:
             exact_box = True
             line_px = max(line_px, box[0] + box[1])
         else:
             _w, ascent, descent = native_text_extent(
-                dvz, renderer.scene, guide.text, size_px, dvz.dvz_text_style()
+                dvz, renderer.scene, guide.text, size_px, measure_style
             )
             line_px = max(line_px, ascent + descent)
     gap_px = max(0.0, (band_px - line_px - 1.0) / 2.0)

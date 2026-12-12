@@ -54,9 +54,12 @@ def _refusal(scene: Any, **kwargs: Any) -> export.SceneCallsExportError:
 # -------------------------------------------------------------------------------------------------
 
 
-def test_only_the_integrated_contract_is_reviewed() -> None:
+def test_only_the_reviewed_integrated_contracts_are_accepted() -> None:
     assert export.REVIEWED_SCHEMA_DIGESTS == frozenset(
-        {"a88a2a8c4f2786571d4c0c530264bf0c01d8a32a1e6ad8dff9dfffccf50078a7"}
+        {
+            "a88a2a8c4f2786571d4c0c530264bf0c01d8a32a1e6ad8dff9dfffccf50078a7",
+            "509e84410da387d559248c2783efb072e809ae5d4e4fdf9533c4deb5e6916697",
+        }
     )
     assert not export.REVIEWED_SCHEMA_DIGESTS & set(STALE_DIGESTS)
     assert export.SESSION_INFO_BODY_SIZE == 80  # 10 slots, the last one the Datoviz version

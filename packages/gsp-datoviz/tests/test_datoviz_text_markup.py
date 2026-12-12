@@ -1,7 +1,7 @@
 """PLAN-MATH-1 stage M4 in gsp-datoviz: probe, qualification gate, pre-check and lowering.
 
 GPU-free tests run against a fake runtime with the pinned LP64 records. They cover the
-F-12 probe, the default-off qualification gate, the stable refusal diagnostics and the
+F-12 probe, the qualification gate, the stable refusal diagnostics and the
 markup lowering calls. Real-runtime tests import whichever ``datoviz`` is first on the path:
 
 - runtimes without the formula engine (rc3, the 3D wheel, b103) must refuse by name and
@@ -249,15 +249,15 @@ def test_original_engine_passes_the_probe_but_is_not_qualified(qualified) -> Non
     assert _text_markup.datoviz_text_markups(runtime) == ()
 
 
-def test_repaired_engine_waits_for_the_default_off_gate() -> None:
+def test_repaired_engine_waits_when_qualification_gate_is_disabled(monkeypatch) -> None:
+    monkeypatch.setattr(_text_markup, "NATIVE_MATHTEXT_QUALIFIED", False)
     runtime = _fake_runtime()
-    assert _text_markup.NATIVE_MATHTEXT_QUALIFIED is False
     diagnostics = _text_markup.datoviz_text_markup_diagnostics(runtime)
-    assert len(diagnostics) == 1 and "default-off gate" in diagnostics[0]
+    assert len(diagnostics) == 1 and "qualification gate disabled" in diagnostics[0]
     assert _text_markup.datoviz_text_markups(runtime) == ()
 
 
-def test_qualified_repaired_engine_advertises(qualified) -> None:
+def test_qualified_repaired_engine_advertises() -> None:
     runtime = _fake_runtime()
     assert _text_markup.datoviz_text_markup_diagnostics(runtime) == ()
     assert _text_markup.datoviz_text_markups(runtime) == TEXT_MARKUP_CAPABILITIES
@@ -613,10 +613,11 @@ def _datoviz():
     return pytest.importorskip("datoviz")
 
 
-def test_installed_runtime_never_advertises_unqualified_math() -> None:
+def test_installed_runtime_never_advertises_when_gate_is_disabled(monkeypatch) -> None:
+    monkeypatch.setattr(_text_markup, "NATIVE_MATHTEXT_QUALIFIED", False)
     dvz = _datoviz()
     diagnostics = _text_markup.datoviz_text_markup_diagnostics(dvz)
-    assert diagnostics, "no runtime is qualified while NATIVE_MATHTEXT_QUALIFIED is off"
+    assert diagnostics, "disabled qualification gate must fail closed"
     assert _text_markup.datoviz_text_markups(dvz) == ()
     if not hasattr(dvz, "dvz_text_markup_check"):
         assert diagnostics[0].startswith("datoviz_text_markup_api_missing:")
@@ -696,7 +697,7 @@ def test_installed_runtime_measure_diagnostics_or_named_refusal() -> None:
         assert rc != 0 and bytes(record.code).rstrip(b"\0") == b""
     finally:
         dvz.dvz_scene_destroy(scene)
-    # The preflight helper, given the capability directly (the product gate stays off).
+    # Formula-level refusals retain their native diagnostic on the qualified engine.
     with pytest.raises(DatovizV04Unsupported) as error:
         _text_markup.refuse_unrealized_text_markup(
             dvz, _axis_label_scene(r"a $\circledS$ b"), TEXT_MARKUP_CAPABILITIES
@@ -706,7 +707,7 @@ def test_installed_runtime_measure_diagnostics_or_named_refusal() -> None:
         "construct 'circledS' at byte 3 ("
     )
     _text_markup.refuse_unrealized_text_markup(dvz, math_scene(), TEXT_MARKUP_CAPABILITIES)
-    assert _text_markup.datoviz_text_markups(dvz) == ()
+    assert _text_markup.datoviz_text_markups(dvz) == TEXT_MARKUP_CAPABILITIES
 
 
 # ---------------------------------------------------------------------------------------------
@@ -715,19 +716,12 @@ def test_installed_runtime_measure_diagnostics_or_named_refusal() -> None:
 
 
 def _lowering_session():
-    """A session that lowers markup on a formula runtime before it is qualified.
-
-    These checks exercise the GSP lowering; granting the capability here is lowering
-    evidence on an unqualified engine, never product advertisement.
-    """
+    """Use the public product session, without a synthetic capability override."""
     from gsp.backends import SessionRequest
     from gsp_datoviz.session import DatovizSession
 
     session = DatovizSession(request=SessionRequest())
-    font = replace(
-        session.capabilities.font_layout_capability, text_markups=TEXT_MARKUP_CAPABILITIES
-    )
-    session.capabilities = replace(session.capabilities, font_layout_capability=font)
+    assert session.capabilities.font_layout_capability.text_markups == TEXT_MARKUP_CAPABILITIES
     return session
 
 
@@ -764,10 +758,11 @@ def test_native_lowering_smoke_draws_every_family_offscreen() -> None:
     os.environ.get("GSP_NATIVE_MATH_LOWERING") != "1",
     reason="requires a native runtime and the shared GPU lease",
 )
-def test_product_session_refuses_mathtext_by_capability_name() -> None:
+def test_product_session_refuses_mathtext_when_gate_is_disabled(monkeypatch) -> None:
     from gsp.backends import SessionRequest
     from gsp_datoviz.session import DatovizSession
 
+    monkeypatch.setattr(_text_markup, "NATIVE_MATHTEXT_QUALIFIED", False)
     _datoviz()
     with DatovizSession(request=SessionRequest()) as session:
         assert session.capabilities.font_layout_capability.text_markups == ()

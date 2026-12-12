@@ -73,8 +73,10 @@ There is no public glyph-run capability. `text.glyph_run.v1` is not a GSP capabi
     - The deferred N4/N5 commands, and anything Matplotlib's parser refuses, are refused by construct before drawing.
 - **gsp-datoviz** advertises the capability only on a runtime whose native formula engine passes three checks:
     - the probe: `dvz_text_markup_check`, `dvz_text_measure_check`, the 48-byte (x86-64) `DvzTextStyle` with `markup`, a GPU-free check of a known formula, and a missing glyph refused at measurement;
-    - an explicit qualification pin of a checked, repaired wheel;
-    - the default-off gate.
+    - the native qualification baseline: F11 Option A, source `3c715cc03`, wheel SHA256 `977b16aa2680c35512765d7ef2e5771892c58bf9b55bc1a9523c7868e544afa0`, 1,850 native tests and 319 native/WASM check-and-measure parity rows;
+    - the adapter qualification gate, enabled after that baseline passed. Disabling it refuses MATHTEXT even on a compatible runtime.
+
+    This baseline qualifies the native component. A changed combined runtime still needs its own integration, package and rendering checks. Browser stage-1 recording continues to refuse MATHTEXT; accepting its appended style fields in the wire schema does not enable formula recording.
 
     Formulas are pre-checked before any native object is created, in two GPU-free steps:
     1. `dvz_text_markup_check` checks syntax and construct limits. It is passed a `DvzTextMarkupCheck` whose `struct_size` is the pinned 240-byte record size, and its refusal carries the code, construct and byte offset.

@@ -65,6 +65,10 @@ REVIEWED_SCHEMA_DIGESTS = frozenset(
         # SessionInfo) with only appended fields in DvzAxisStyle, DvzAxisTickPolicy and
         # DvzTextPlacement. Call ids, groups, flag masks and SessionInfo are unchanged.
         "a88a2a8c4f2786571d4c0c530264bf0c01d8a32a1e6ad8dff9dfffccf50078a7",
+        # Approved native math adds only markup and reserved0 to DvzTextStyle. The
+        # 43 calls, 20 structs, 2 groups and SessionInfo contract are unchanged.
+        # Stage 1 still refuses MATHTEXT before calling the recorder.
+        "509e84410da387d559248c2783efb072e809ae5d4e4fdf9533c4deb5e6916697",
     }
 )
 
