@@ -52,6 +52,7 @@ from gsp.protocol import (
     secondary_guide_range,
 )
 
+from ._grid_order import apply_grid_paint, panel_grid_cuts
 from ._text_markup import set_axis_label_markup
 from ._state import DatovizV04Unsupported
 from .native_api import _ctypes_pointer_arg, _is_null_handle, _require_datoviz_success
@@ -328,10 +329,11 @@ def refuse_unrealized_axes2(
     for guide in scene.axis_guides:
         if not is_extra_guide(guide):
             continue
-        if guide.grid_visible:
-            # Grid paint insertion waits for PLAN-GRID-ORDER-1; never drawn approximately.
+        if guide.grid_visible and dvz is not None and not hasattr(dvz, "dvz_axis_set_grid"):
+            # PLAN-GRID-ORDER-1: the extra axis draws its own native grid; never approximated.
             raise DatovizV04Unsupported(
-                f"{field_code}: grid lines of extra axis guide {guide.id!r} are not realized"
+                f"{field_code}: grid lines of extra axis guide {guide.id!r} need "
+                "dvz_axis_set_grid on the extra axis"
             )
         if guide.tick_spec.minor is not None or guide.tick_spec.minor_visible:
             raise DatovizV04Unsupported(
@@ -506,6 +508,11 @@ def configure_axes2_panel(
     for extra in state.extras:
         _configure_extra_style(renderer, extra)
     update_axes2_axes(renderer, view)
+    # GSP-SCENE-037 on the extra axis handle; its rank follows the primaries in add order.
+    cuts = panel_grid_cuts(scene, panel_id)
+    for extra in state.extras:
+        if extra.guide is not None:
+            apply_grid_paint(dvz, extra.axis, extra.guide, cuts)
     return list(state.diagnostics)
 
 
@@ -618,7 +625,8 @@ def _update_extra_axis(renderer: DatovizV04ProtocolRenderer, extra: _ExtraAxis) 
     elif spec.kind is TickSpecKind.NONE:
         _set_axis_ticks(dvz, axis, (), None)
     if hasattr(dvz, "dvz_axis_set_grid"):
-        dvz.dvz_axis_set_grid(axis, False)  # extra-axis grids are refused in preflight
+        # The extra axis's own grid, at its ticks through its domain or converter.
+        dvz.dvz_axis_set_grid(axis, guide.grid_visible and guide.visible)
     _require_datoviz_success(
         dvz.dvz_axis_set_visible(axis, guide.visible), "Datoviz extra axis visibility failed"
     )

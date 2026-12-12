@@ -95,8 +95,12 @@ A guide with `domain_id` (and no converter) is the twin's guide. A twin has at m
 Both adapters refuse the following by name (`GSP_AXES2_FIELD_UNSUPPORTED`), with no approximate drawing:
 
 - AXES-2 with a consumed `layout_snapshot` (reserve bands are adapter-resolved);
-- grid lines on an extra guide (grid paint insertion waits for PLAN-GRID-ORDER-1);
-- minor ticks on an extra guide.
+- minor ticks on an extra guide (so no minor grid either).
+
+A twin or secondary guide with `grid_visible` draws major grid lines at its own ticks, placed in the plot through its domain or converter. They follow `grid_z_order` (`GSP-SCENE-037`) like a primary grid: after every attachment with `z_order` up to the value, before the others, and below every visual when it is null. The panel's bands cover the values of every guide, extra guides included. At equal values the x grid draws first, then the y grid, then the extra guides in the order their axes are added: twin domains in `Scene.axis_domains` order, then secondary guides in `Scene.axis_guides` order. A hidden guide draws no grid, and grid colour, width and dash follow the guide style.
+
+- Datoviz turns on the grid of the extra guide's own native axis (`dvz_axis_set_grid`) and places it with `dvz_axis_set_grid_paint` on that axis, so native ranks it after the primary grids. Dashes use the native grid dash. A runtime without `dvz_axis_set_grid_paint` refuses a placed extra grid with `GSP_VIEW2D_GRID_ORDER_UNSUPPORTED`, as it does a placed primary grid.
+- The Matplotlib reference draws the lines with ordinary host-axes lines at the converted positions. They redraw after navigation and keep their place in the order.
 
 Datoviz also refuses sphere and image visuals bound to a nonlinear twin. The b103249f2 audit refusals are lifted on a qualified runtime, each after a paired native proof:
 

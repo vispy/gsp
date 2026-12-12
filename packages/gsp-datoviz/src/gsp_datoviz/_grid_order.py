@@ -39,9 +39,14 @@ def grid_order_ready(dvz: Any) -> bool:
     )
 
 
+def draws_grid(guide: AxisGuide) -> bool:
+    """Whether a guide draws grid lines: major, or minor only (GSP-SCENE-036 shares the cut)."""
+    return guide.grid_visible or guide.minor_grid_visible
+
+
 def placed_guides(guides: tuple[AxisGuide, ...]) -> tuple[AxisGuide, ...]:
-    """Visible-grid guides that set ``grid_z_order``; the others keep the default."""
-    return tuple(guide for guide in guides if guide.grid_visible and guide.grid_z_order is not None)
+    """Grid-drawing guides that set ``grid_z_order``; the others keep the default."""
+    return tuple(guide for guide in guides if draws_grid(guide) and guide.grid_z_order is not None)
 
 
 def panel_grid_cuts(scene: Scene, panel_id: str) -> tuple[int, ...]:
@@ -91,8 +96,8 @@ def require_grid_orders(dvz: Any, scene: Scene) -> None:
 
 
 def apply_grid_paint(dvz: Any, axis: Any, guide: AxisGuide, cuts: tuple[int, ...]) -> None:
-    """Place one axis grid at its band; a guide without a placement keeps the default."""
-    if not (guide.grid_visible and guide.grid_z_order is not None):
+    """Place one axis grid (major and minor) at its band; no placement keeps the default."""
+    if not (draws_grid(guide) and guide.grid_z_order is not None):
         return
     desc = dvz.dvz_grid_paint_desc()
     desc.mode = int(getattr(dvz, "DVZ_GRID_PAINT_ORDERED", _ORDERED_FALLBACK))

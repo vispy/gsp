@@ -7,6 +7,8 @@
   (``resolve_ticks`` over the twin range or the converted parent range). A secondary guide is
   hidden while its converter is undefined on the parent's visible range.
 - Primary guides take the top or right side through Matplotlib's own tick and label positions.
+- Extra-guide grid lines (GSP-SCENE-037) are ordinary host-axes lines at the converted primary
+  positions of the guide's major ticks, ranked after the primary grids in native add order.
 - Queries on twin-bound visuals report twin units; navigation updates every twin by the shared
   F6 rule from the source view, so repeated pans do not drift.
 """
@@ -56,6 +58,10 @@ class Axes2Plan:
     extra_guides: tuple[AxisGuide, ...]
     bindings: dict[str, tuple[AxisDomain | None, AxisDomain | None]]
     secondary_axes: dict[str, Any] = field(default_factory=dict)
+    # z_order of every attachment of the view, and each extra guide's grid tie rank.
+    z_orders: tuple[int, ...] = ()
+    grid_ranks: dict[str, int] = field(default_factory=dict)
+    grid_lines: dict[str, list[Any]] = field(default_factory=dict)
     # Secondary guides currently drawn in partial-range mode (converter undefined somewhere).
     hidden: set[str] = field(default_factory=set)
     diagnostics: list[str] = field(default_factory=list)
@@ -75,9 +81,6 @@ def refuse_unrealized_axes2(scene: Any, *, consumed_layout: bool) -> None:
     for guide in scene.axis_guides:
         if not is_extra_guide(guide):
             continue
-        if guide.grid_visible:
-            # Grid paint insertion waits for PLAN-GRID-ORDER-1.
-            raise ValueError(f"{_FIELD}: grid lines of extra axis guide {guide.id!r}")
         if guide.tick_spec.minor is not None or guide.tick_spec.minor_visible:
             raise ValueError(f"{_FIELD}: minor ticks on extra axis guide {guide.id!r}")
         if guide.style.tick_dash is not None:
@@ -103,11 +106,20 @@ def plan_axes2(scene: Any, view: View2D | None) -> Axes2Plan | None:
             by_id.get(attachment.x_domain_id) if attachment.x_domain_id else None,
             by_id.get(attachment.y_domain_id) if attachment.y_domain_id else None,
         )
+    # Native add order: one axis per twin domain (its guide, if any), then each secondary
+    # guide. At one grid_z_order, extra grids draw after the primaries in this order.
+    added: list[str | None] = [
+        next((g.id for g in guides if g.domain_id == d.id and g.converter is None), None)
+        for d in domains
+    ]
+    added += [g.id for g in guides if g.converter is not None]
     return Axes2Plan(
         view=view,
         domains=domains,
         extra_guides=tuple(g for g in guides if is_extra_guide(g)),
         bindings=bindings,
+        z_orders=tuple(a.z_order for a in scene.attachments if a.view_id == view.id),
+        grid_ranks={gid: rank for rank, gid in enumerate(added) if gid is not None},
     )
 
 
@@ -298,17 +310,86 @@ def update_extra_guides(axes: Any, view: View2D) -> None:
             )
         sec.set_visible(guide.visible)
         if not guide.visible:
+            _update_extra_grid(axes, plan, guide, view, ())
             continue
         axis = sec.xaxis if guide.dimension is AxisDimension.X else sec.yaxis
         set_ticks = sec.set_xticks if guide.dimension is AxisDimension.X else sec.set_yticks
         if shown is None:
             values, labels = _partial_range_ticks(axes, view, guide, by_id, axis)
             set_ticks(values, labels=labels)
+            primary = np.asarray(values, dtype=np.float64)  # identity axis: primary units
         else:
             ticks = _resolve_guide_ticks(axis, scale, _secondary_tick_guide(guide, scale), shown)
             set_ticks(ticks.values, labels=ticks.labels)
+            with np.errstate(all="ignore"):
+                primary = np.asarray(
+                    _functions(plan, guide)[1](np.asarray(ticks.values, dtype=np.float64)),
+                    dtype=np.float64,
+                )
         set_ticks((), minor=True)
         axis.set_minor_formatter(NullFormatter())
+        _update_extra_grid(axes, plan, guide, view, primary)
+
+
+def _extra_grid_zorder(plan: Axes2Plan, guide: AxisGuide) -> float:
+    """Matplotlib zorder of an extra guide's grid lines (GSP-SCENE-037).
+
+    The primary grids sit at ``grid_z_order + 0.25`` (x) and ``+ 0.5`` (y); extra grids take
+    the rest of the band up to the next integer, in native add order, so ties draw x, y,
+    then the extra axes, as Datoviz does. Without a placement the grid sits below every
+    attached visual, like the primary grid.
+    """
+    rank = plan.grid_ranks.get(guide.id, 0)
+    offset = 0.5 + 0.5 * (rank + 1) / (len(plan.grid_ranks) + 1)
+    if guide.grid_z_order is not None:
+        return guide.grid_z_order + offset
+    return (min(plan.z_orders) if plan.z_orders else 0) - 1 + offset
+
+
+def _update_extra_grid(
+    axes: Any, plan: Axes2Plan, guide: AxisGuide, view: View2D, primary: Any
+) -> None:
+    """Draw an extra guide's major grid lines at primary positions on the host axes."""
+    import matplotlib
+    from matplotlib.lines import Line2D
+
+    from .guides import _grid_kwargs, unscaled_dashes
+
+    for line in plan.grid_lines.pop(guide.id, []):
+        line.remove()
+    if not (guide.grid_visible and guide.visible):
+        return
+    x = guide.dimension is AxisDimension.X
+    lo, hi = sorted(view.x_range if x else view.y_range)
+    tol = 1e-9 * max(hi - lo, 1e-300)
+    positions = [
+        float(p) for p in np.asarray(primary, dtype=np.float64) if lo - tol <= p <= hi + tol
+    ]
+    kwargs: dict[str, Any] = {
+        "color": matplotlib.rcParams["grid.color"],
+        "linewidth": matplotlib.rcParams["grid.linewidth"],
+        "linestyle": matplotlib.rcParams["grid.linestyle"],
+    }
+    style = _grid_kwargs(axes, guide.style)
+    if "color" not in style:
+        kwargs["alpha"] = matplotlib.rcParams["grid.alpha"]
+    kwargs.update(style)
+    zorder = _extra_grid_zorder(plan, guide)
+    transform = axes.get_xaxis_transform() if x else axes.get_yaxis_transform()
+    lines = []
+    with unscaled_dashes():
+        for p in positions:
+            line = Line2D(
+                [p, p] if x else [0.0, 1.0],
+                [0.0, 1.0] if x else [p, p],
+                transform=transform,
+                zorder=zorder,
+                **kwargs,
+            )
+            line.set_clip_path(axes.patch)
+            axes.add_artist(line)
+            lines.append(line)
+    plan.grid_lines[guide.id] = lines
 
 
 def _secondary_tick_scale(view: View2D, guide: AxisGuide, domains: dict[str, AxisDomain]) -> Any:

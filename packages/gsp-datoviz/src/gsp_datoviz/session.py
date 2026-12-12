@@ -1140,7 +1140,8 @@ class DatovizSession:
             x_minor_grid=x_guide.minor_grid_visible,
             y_minor_grid=y_guide.minor_grid_visible,
         )
-        cuts = tuple(sorted({g.grid_z_order for g in placed_guides((x_guide, y_guide))}))
+        # Bands span every placed grid of the panel, extra (twin/secondary) guides included.
+        cuts = panel_grid_cuts(scene, panel_id)
         for guide, dim in ((x_guide, "DVZ_DIM_X"), (y_guide, "DVZ_DIM_Y")):
             if placed_guides((guide,)):
                 axis = renderer.dvz.dvz_panel_axis(

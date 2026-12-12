@@ -16,6 +16,7 @@ import pytest
 from gsp.backends import SessionRequest
 from gsp.protocol import (
     AXES2_CAPABILITIES,
+    LINEAR_SCALE,
     Axes2DiagnosticCode,
     AxisConverter,
     AxisSide,
@@ -310,15 +311,20 @@ def test_secondary_over_a_log_parent_has_decade_ticks():
 
 
 def test_reference_refuses_unrealized_fields_by_name():
+    from gsp.protocol import MinorTickSpec, TickSpec
+
     view = axes2_view()
-    twin = twin_domain(view)
-    gridded = tuple(
-        replace(g, grid_visible=True) if g.id == "guide:y2" else g
+    twin = twin_domain(view, scale=LINEAR_SCALE, range=(0.0, 100.0))
+    minor = tuple(
+        replace(g, tick_spec=TickSpec(minor=MinorTickSpec.auto_linear()))
+        if g.id == "guide:y2"
+        else g
         for g in axes2_guides(view, twin, secondary=False)
     )
     with MatplotlibSession(request=SessionRequest()) as session:
-        with pytest.raises(ValueError, match="GSP_AXES2_FIELD_UNSUPPORTED: grid lines"):
-            session.render(axes2_scene(view=view, domain=twin, guides=gridded))
+        # Extra-guide grids are drawn (test_matplotlib_axes2_grid); minor ticks stay refused.
+        with pytest.raises(ValueError, match="GSP_AXES2_FIELD_UNSUPPORTED: minor ticks"):
+            session.render(axes2_scene(view=view, domain=twin, guides=minor))
         plain = axes2_scene(domain=False, secondary=False)
         result = session.render(plain)
         snapshot = result.layout_snapshot

@@ -16,6 +16,9 @@ the current experimental candidate rather than a package-index release.
 
 - Enable native image alpha blending for translucent RGBA uploads, and keep Matplotlib
   grid guides below semantic data attachments, including negative drawing layers.
+- Twin and secondary axis guides can draw grid lines. They follow `grid_z_order` like
+  primary grids; both adapters used to refuse them. A minor grid drawn without the major
+  grid now follows `grid_z_order` too.
 - Added opt-in Matplotlib `depth_order="approximate"` for ordering mesh faces, spheres,
   vectors, pixels and primitives across visuals. Legacy ordering remains the default;
   intersections and overlapping depth ranges retain documented approximation limits.
