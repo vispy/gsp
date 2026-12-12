@@ -293,6 +293,29 @@ def datoviz_single_mesh_pick_ready(dvz: Any) -> bool:
         return False
 
 
+def _opaque_disc_inset_ready(dvz: ModuleType | Any | None) -> bool:
+    """Older libraries expose the style but clamp widths and lose coverage at the inner edge."""
+    probe = getattr(dvz, "dvz_marker_opaque_inset_supported", None)
+    if (
+        not callable(probe)
+        or getattr(probe, "argtypes", None) != [ctypes.c_int]
+        or getattr(probe, "restype", None) is not ctypes.c_bool
+        or not callable(getattr(dvz, "dvz_marker_style", None))
+        or not callable(getattr(dvz, "dvz_marker_set_style", None))
+    ):
+        return False
+    try:
+        style = dvz.dvz_marker_style()
+        return (
+            hasattr(style, "stroke_width_px")
+            and hasattr(style, "aspect")
+            and hasattr(style, "edge_color")
+            and probe(int(dvz.DVZ_MARKER_SHAPE_DISC)) is True
+        )
+    except (AttributeError, TypeError, ValueError, ctypes.ArgumentError, OSError):
+        return False
+
+
 def _scene_calls_extensions(dvz: ModuleType | Any | None) -> tuple[str, ...]:
     """Advertise output.scene_calls.v1 only for a Datoviz module with reviewed scene calls."""
     from .scene_calls import scene_calls_capability_extensions
@@ -945,6 +968,7 @@ def gsp_capability_snapshot_from_datoviz(
         view3d_capabilities=view3d_capabilities,
         output_formats=output_formats,
         extensions=(
+            *(("markervisual.disc.opaque_inset.v1",) if _opaque_disc_inset_ready(dvz) else ()),
             *((GUIDE_LABEL_POSITION_CAPABILITY,) if label_position_ready(dvz) else ()),
             "scene.update.points.v1",
             *(

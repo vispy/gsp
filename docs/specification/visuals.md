@@ -112,6 +112,8 @@ A `thin_diamond` is a centered rhombus. Before rotation its vertical diagonal eq
 
 `GSP-VIS-008`: for disc, square, diamond and thin diamond markers the stroke lies inside the marker outline. `sizes` is the outer painted extent (diameter, side or diagonal) and the stroke covers the outermost `stroke_width` pixels, measured perpendicular to the outline; a fully transparent fill leaves a hollow outline. Stroke placement for triangle and cross markers is not yet specified.
 
+The optional `markervisual.disc.opaque_inset.v1` extension identifies renderers that preserve opaque coverage across the inner edge of a disc with an opaque fill and stroke. Positive widths include subpixel widths. A stroke reaching the radius covers the entire disc. The Datoviz adapter checks the loaded library because earlier versions accepted the same style fields but clamped thin widths and left a seam. This extension also applies to the same disc style in a legend.
+
 ## Segments and paths
 
 `SegmentVisual` represents independent line segments. `PathVisual` represents connected path topology and subpaths. Width, cap, and join semantics are explicit; connectivity must not be guessed from NaN separators unless the contract explicitly accepts that encoding.
