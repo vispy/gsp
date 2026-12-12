@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted; revised by ADR-0044 (registry coordinate transforms on 2D views).
 
 ## Context
 

@@ -1,4 +1,4 @@
-"""GSP-SCENE-058: the optional panel MSAA render hint (contract C-ALPHA)."""
+"""GSP-SCENE-060: the optional panel MSAA render hint (contract C-ALPHA)."""
 
 from __future__ import annotations
 

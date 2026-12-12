@@ -24,6 +24,14 @@ import numpy as np
 import numpy.typing as npt
 
 from ._axes2 import install_axes2, render_extra_guides, to_primary_positions
+from ._polar_guides import draw_polar_guide, reserve_polar_guide
+from ._xform import (
+    apply_projected_clip,
+    configure_projected_axes,
+    install_xform,
+    render_projected_image,
+    xform_plan,
+)
 from ._sphere_reference import SphereReferenceCollection
 
 from gsp.frames import FrameSubscription
@@ -276,6 +284,7 @@ def render_protocol_scene_with_layout(
     decorations_owned_by_layers: bool = False,
     panel_clip_visual_ids: frozenset[str] = frozenset(),
     axes2_plan: Any = None,
+    xform_plan: Any = None,
 ) -> MatplotlibProtocolRenderResult:
     """Render a scene, closing only internally allocated figures on failure."""
     _validate_depth_order(depth_order)
@@ -309,6 +318,7 @@ def render_protocol_scene_with_layout(
             decorations_owned_by_layers=decorations_owned_by_layers,
             panel_clip_visual_ids=panel_clip_visual_ids,
             axes2_plan=axes2_plan,
+            xform_plan=xform_plan,
         )
     except BaseException:
         if owns_figure:
@@ -341,6 +351,7 @@ def _render_protocol_scene_with_layout(
     decorations_owned_by_layers: bool = False,
     panel_clip_visual_ids: frozenset[str] = frozenset(),
     axes2_plan: Any = None,
+    xform_plan: Any = None,
 ) -> MatplotlibProtocolRenderResult:
     """Render a protocol scene and report the resolved layout snapshot used."""
     _validate_depth_order(depth_order)
@@ -470,6 +481,8 @@ def _render_protocol_scene_with_layout(
         # No outer padding: only the sides a guide actually needs leave the allocation.
         _fit_guides_inside_panel(axes, colorbars, resolved_panel_rect, target, pad_px=0.0)
         _snap_axes_to_logical_pixels(axes, colorbars, target)
+    # ARCH-XFORM-1: DATA artists of a projected view carry the projection transform.
+    install_xform(axes, xform_plan)
     rendered = _render_protocol_panel_visuals(
         axes,
         visuals,
@@ -503,7 +516,10 @@ def _render_protocol_scene_with_layout(
                 artist.set_clip_box(box)
                 artist.set_clip_on(True)
 
-    if view is not None:
+    if view is not None and xform_plan is not None:
+        # ARCH-XFORM-1: tight projected box, no Cartesian (or automatic polar) decorations.
+        configure_projected_axes(axes, view)
+    elif view is not None:
         # GSP-SCENE-029: Matplotlib's own scales, set before the DATA limits.
         apply_view2d_scales(axes, view)
         axes.set_xlim(view.x_range)
@@ -536,8 +552,14 @@ def _render_protocol_scene_with_layout(
     if layout_snapshot is None:
         if not decorations_owned_by_layers and not view3d_guides_first:
             _fit_guides_inside_panel(axes, colorbars, resolved_panel_rect, target)
+            polar_guide = xform_plan.polar_guide if xform_plan is not None else None
+            if view is not None and polar_guide is not None:
+                # ARCH-POLAR-1 P6: measured-label reserve before the tight sector fit.
+                reserve_polar_guide(axes, view, polar_guide, target)
             if view is not None and view.constrains_plot_box:
                 view = _apply_fixed_aspect(axes, view, axis_guide_tuple, colorbars, target)
+            if view is not None and polar_guide is not None:
+                draw_polar_guide(axes, view, polar_guide, target)
         snapshot = resolve_matplotlib_layout_snapshot(
             figure,
             axes,
@@ -879,6 +901,7 @@ def _render_protocol_visual(
         view3d=view3d,
     )
     _apply_plot_clip(axes, rendered)
+    apply_projected_clip(axes, visual, rendered)
     return rendered
 
 
@@ -892,6 +915,15 @@ def _create_protocol_visual(
     view3d: View3D | None = None,
 ) -> object:
     if isinstance(visual, ImageVisual):
+        plan = xform_plan(axes)
+        if plan is not None and visual.coordinate_space is CoordinateSpace.DATA:
+            mapped = None
+            if visual.color_scale_id is not None:
+                scale = resolve_color_scale(color_scales, visual.color_scale_id)
+                mapped = map_scalar_values(visual.image, scale)
+            return render_projected_image(
+                axes, visual, plan, color_scales=color_scales, mapped=mapped
+            )
         return render_image_visual(axes, visual, color_scales=color_scales)
     if isinstance(visual, MarkerVisual):
         return render_marker_visual(
@@ -1759,7 +1791,8 @@ def render_marker_visual(
         collection = matplotlib.collections.PathCollection(
             [_marker_path(shape, float(angle))],
             sizes=[areas[index]],
-            offsets=np.array([[offsets[index, 0], offsets[index, 1]]], dtype=np.float32),
+            # DATA offsets stay float64 into the offset transform (projection included).
+            offsets=np.array([[offsets[index, 0], offsets[index, 1]]], dtype=np.float64),
             offset_transform=transform,
             facecolors=[fill_colors[index]],
             edgecolors=[stroke_color],
@@ -1791,7 +1824,8 @@ def render_segment_visual(
         axes, visual, visual.end_positions, view, view3d, transform_resources
     )
     segments = np.stack([start_positions, end_positions], axis=1)
-    segment_list = [np.ascontiguousarray(segment, dtype=np.float32) for segment in segments]
+    # Positions stay float64 into the artist transform (projection included).
+    segment_list = [np.ascontiguousarray(segment, dtype=np.float64) for segment in segments]
     collection = matplotlib.collections.LineCollection(
         segment_list,
         colors=_rgba_for_matplotlib(visual.colors),
@@ -1918,9 +1952,10 @@ def render_mesh_visual(
                 prepared_depths=prepared_depths,
             )
         else:
-            polygons = [np.ascontiguousarray(triangle, dtype=np.float32) for triangle in triangles]
+            polygons = [np.ascontiguousarray(triangle, dtype=np.float64) for triangle in triangles]
     else:
-        polygons = [np.ascontiguousarray(triangle, dtype=np.float32) for triangle in triangles]
+        # Positions stay float64 into the artist transform (projection included).
+        polygons = [np.ascontiguousarray(triangle, dtype=np.float64) for triangle in triangles]
 
     collection = matplotlib.collections.PolyCollection(
         polygons,
@@ -2224,12 +2259,13 @@ def _figure_canvas_size_px(figure: Any) -> tuple[float, float]:
 
 def _path_subpath_arrays(
     visual: PathVisual, offsets: npt.NDArray[np.float64]
-) -> tuple[npt.NDArray[np.float32], ...]:
-    subpaths: list[npt.NDArray[np.float32]] = []
+) -> tuple[npt.NDArray[np.float64], ...]:
+    # Positions stay float64 into the artist transform (projection included).
+    subpaths: list[npt.NDArray[np.float64]] = []
     start = 0
     for length in visual.path_lengths:
         stop = start + length
-        subpaths.append(np.ascontiguousarray(offsets[start:stop], dtype=np.float32))
+        subpaths.append(np.ascontiguousarray(offsets[start:stop], dtype=np.float64))
         start = stop
     return tuple(subpaths)
 
@@ -2251,6 +2287,12 @@ def _render_positions(
 ) -> tuple[npt.NDArray[np.float64], matplotlib.transforms.Transform]:
     transformed = transformed_positions(positions, visual.transform, transform_resources)
     if visual.coordinate_space == CoordinateSpace.DATA:
+        plan = xform_plan(axes)
+        if plan is not None:
+            # ARCH-XFORM-1: producer DATA values; the projection runs in the artist transform.
+            return np.asarray(transformed, dtype=np.float64), (
+                plan.transform(visual.id) + axes.transData
+            )
         # ARCH-AXES-2: a twin-bound visual is drawn in primary-domain values (new array).
         return to_primary_positions(axes, visual, transformed), axes.transData
     if visual.coordinate_space == CoordinateSpace.NDC:

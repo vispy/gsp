@@ -42,6 +42,7 @@ from gsp_datoviz.latest_api_contract import (
     datoviz_primitive_api_diagnostics,
 )
 
+from ._xform import projected_image_items
 from ._paint_order import set_unlit_for_source_paint
 from ._text_batches import add_text_visual_items, native_text_batches_enabled
 from ._text_markup import set_style_markup
@@ -792,8 +793,15 @@ def add_image_visual(self: DatovizV04ProtocolRenderer, visual: ImageVisual) -> A
     _set_query_capabilities(
         self.dvz, dvz_visual, DVZ_QUERY_CAPABILITY_ITEM | DVZ_QUERY_CAPABILITY_PIXEL
     )
-    _set_visual_data(self.dvz, dvz_visual, "position", positions)
-    _set_visual_data(self.dvz, dvz_visual, "texcoords", texcoords)
+    # ARCH-XFORM-1: projected panels sample DATA images through the native GPU inverse,
+    # which needs the generated-quad item form instead of an explicit vertex quad.
+    projected_items = projected_image_items(getattr(self, "view", None), visual)
+    if projected_items is not None:
+        for name, values in projected_items.items():
+            _set_visual_data(self.dvz, dvz_visual, name, values)
+    else:
+        _set_visual_data(self.dvz, dvz_visual, "position", positions)
+        _set_visual_data(self.dvz, dvz_visual, "texcoords", texcoords)
     if datoviz_v04_sampled_field_ready(self.dvz):
         sampled_field = self._create_rgba8_sampled_field(pixels, width, height)
         if not _set_visual_field(self.dvz, dvz_visual, "field", sampled_field):

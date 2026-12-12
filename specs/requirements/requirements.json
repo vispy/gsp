@@ -1090,6 +1090,158 @@
       ]
     },
     {
+      "destination": "docs/specification/axes3d.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-050",
+      "notes": "ADR-XXXX-axes3d-guide-v1 with the ARCH-3D-1 data-box addition (axes3d_limits_mismatch).",
+      "source": "docs/specification/axes3d.md",
+      "statement": "Axes3DGuide records validate, serialize strictly and negotiate guide.axes3d.v1 as specified, one per View3D, with limits equal to the data box.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_axes3d_protocol.py",
+        "packages/gsp-datoviz/tests/test_datoviz_axes3d.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_axes3d.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/axes3d.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-051",
+      "notes": "ARCH-3D-1 sections C and D; native DvzAxes3D.",
+      "source": "docs/specification/axes3d.md",
+      "statement": "Axes3D guides render natively with panes and grids before data, axis lines, ticks and labels after data, and track the live camera; adapters never draw camera-dependent guide geometry themselves.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_axes3d_protocol.py",
+        "packages/gsp-datoviz/tests/test_datoviz_axes3d.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_axes3d.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/axes3d.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-052",
+      "notes": "Port of docs-campaign/t-axes3d/axes3d_far_panes_v1_reference.py (sha256 d3b95b49) with the native F3 eye-slab amendment.",
+      "source": "docs/specification/axes3d.md",
+      "statement": "The axes3d_far_panes_v1 rule derives far sides, tick edges, label angles, tick targets and hidden labels from the camera and reproduces the prototype logs.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_axes3d_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_axes3d.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/axes2.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-053",
+      "notes": "ARCH-AXES-2 (implementation approved, bundle 0403954e); native AXES-2 stages 2-4 at Datoviz b103249f2 (wheel sha256 6513caa2).",
+      "source": "docs/specification/axes2.md",
+      "statement": "AxisSide has TOP and RIGHT; x guides take bottom or top, y guides left or right; a view that uses AXES-2 carries one axis per side, with the extra axis on the side opposite its primary by default.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_axes2_protocol.py",
+        "packages/gsp-datoviz/tests/test_datoviz_axes2.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_axes2.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/axes2.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-054",
+      "notes": "ARCH-AXES-2 (implementation approved, bundle 0403954e); native AXES-2 stages 2-4 at Datoviz b103249f2 (wheel sha256 6513caa2).",
+      "source": "docs/specification/axes2.md",
+      "statement": "An AxisGuide with an AxisConverter (1 to 4 affine, reciprocal, log10 or exp10 steps with an exact float64 inverse) is a secondary axis on its parent domain; its range is converter(parent range); while the converter is undefined on part of the parent range the guide keeps its spine and label and ticks only the widest valid piece, 12 logical px from singular values (native AX2-04 matching policy), with one diagnostic per transition; over a log parent automatic secondary ticks are base-10 log ticks; one extra axis per dimension in v1; arbitrary producer functions stay refused.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_axes2_protocol.py",
+        "packages/gsp-datoviz/tests/test_datoviz_axes2.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_axes2.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/axes2.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-055",
+      "notes": "ARCH-AXES-2 (implementation approved, bundle 0403954e); native AXES-2 stages 2-4 at Datoviz b103249f2 (wheel sha256 6513caa2); audit fixes AX2-01..09 and paired qualification at native checkpoint 2 f2ecc3d7d (wheel sha256 5bb10dab); DATA text on a log twin (both clip modes, twin-only domain change, pan) qualified on the same checkpoint, and straight vectors on a log twin (PLOT clip, twin-only domain change, pan, Matplotlib fractions, unchanged sources) qualified there too, so only sphere and image stay refused on nonlinear twins.",
+      "source": "docs/specification/axes2.md",
+      "statement": "Adapters advertise view2d.multi_axis.v1, view2d.secondary_axis.v1 and guide.axis.sides.v1 only when they realize them and refuse unsupported AXES-2 fields by name without fallback drawing.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_axes2_protocol.py",
+        "packages/gsp-datoviz/tests/test_datoviz_axes2.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_axes2.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/text-markup.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-056",
+      "notes": "PLAN-MATH-1 stage M4 (FORMULA_ENGINE_SPEC; PLAN-MATH-SCOPE-1 V1 revision 8344ebf64ed92320, MC1=REFUSE); ADR-0043 revises ADR-0016.",
+      "source": "docs/specification/text-markup.md",
+      "statement": "TextVisual and every guide label record (axis, 3D axis, panel and figure titles, colour-bar title, legend title and entries) carry an append-only TextMarkup field defaulting to PLAIN with the string unchanged; MATHTEXT follows Matplotlib dollar rules and refuses a lone unescaped dollar and multiline math; tick labels never take markup; default payloads are unchanged.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_text_markup_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_text_markup.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/text-markup.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-057",
+      "notes": "PLAN-MATH-1 stage M4 (FORMULA_ENGINE_SPEC; PLAN-MATH-SCOPE-1 V1 revision 8344ebf64ed92320, MC1=REFUSE); ADR-0043 revises ADR-0016.",
+      "source": "docs/specification/text-markup.md",
+      "statement": "Renderers draw MATHTEXT only when they advertise text.markup.mathtext.v1 in FontLayoutCapability.text_markups, refuse missing capability, out-of-subset constructs and unsupported DATA anchors with stable GSP_TEXT_MARKUP_* diagnostics naming construct and byte offset, and never substitute literal dollars, rasters or Unicode; glyph runs stay renderer-internal.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_text_markup_protocol.py",
+        "packages/gsp-datoviz/tests/test_datoviz_text_markup.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_text_markup.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/xform.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-058",
+      "notes": "ARCH-XFORM-1 X4 (implementation approved, PLAN-XFORM1); native polar qualification waits for a corrected exact-source Datoviz wheel (audit PA1/PA2/PA3 at d0d136fdc).",
+      "source": "docs/specification/xform.md",
+      "statement": "Adapters advertise one transform.<kind>.v1 id per realized registry entry in LayoutCapability.view2d_transforms only after qualifying it, refuse scenes needing a missing id by name before creating resources, and report per-attachment projection states as diagnostics without failing the frame.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_xform_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_xform.py",
+        "packages/gsp-datoviz/tests/test_datoviz_xform.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/polar-guides.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-059",
+      "notes": "ARCH-POLAR-1 P6 (PLAN-POLAR-1 approved, ADR-0045); native guide.polar.v1 qualification waits for a checked corrected exact-source Datoviz polar wheel (PA1/PA2/PA3, XF1).",
+      "source": "docs/specification/polar-guides.md",
+      "statement": "Scene.polar_axis_guides lists at most one strictly validated PolarAxisGuide per polar VIEW2D_PROJECTED view (angle and radius ticks in DATA units, radius-label ray, grids, restricted style); adapters realize it only when advertising guide.polar.v1 besides transform.polar.v1, draw no automatic polar decorations without it, keep the tight projected box with measured label reserves, and report queries on projected views with the exact (theta, r) of the queried pixel and inverse status EXACT.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_polar_guides_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_polar_guides.py",
+        "packages/gsp-datoviz/tests/test_datoviz_polar_guides.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/scene.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-060",
+      "notes": "Maintainer-approved panel render hint (contract C-ALPHA, plan WP-ALPHA). Datoviz lowers it with dvz_panel_set_msaa (alpha-to-coverage off) only when dvz_msaa_supported_scopes() reports DVZ_MSAA_SCOPE_SOURCE_PAINT and the rendering view's dvz_view_capabilities reports at least 4 colour samples; otherwise a declared quality adaptation naming the view and reason.",
+      "source": "docs/specification/scene.md",
+      "statement": "Panel.msaa_samples (1 or 4, absent = 1) is a multisample quality hint for a 2D panel's painter-order content; adapters honouring it advertise panel.msaa.v1, others render single-sample and report panel_msaa_single_sample instead of refusing.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_panel_msaa_protocol.py",
+        "packages/gsp-datoviz/tests/test_datoviz_panel_msaa.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_paint_order.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",
@@ -1108,7 +1260,7 @@
       "id": "GSP-VIEW-002",
       "notes": "Domain-level executable evidence; backend-specific limits are recorded in profiles/.",
       "source": "spec/transforms.md",
-      "statement": "DATA→NDC and inverse query mapping use the same accepted view/transform snapshot.",
+      "statement": "DATA\u2192NDC and inverse query mapping use the same accepted view/transform snapshot.",
       "status": "accepted",
       "tests": [
         "packages/gsp-core/tests/test_transform_protocol.py",
@@ -1257,6 +1409,62 @@
         "packages/gsp-core/tests/test_view_plot_background.py",
         "packages/gsp-datoviz/tests/test_datoviz_plot_background.py",
         "packages/gsp-matplotlib/tests/test_matplotlib_plot_background.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/axes3d.md",
+      "domain": "view",
+      "id": "GSP-VIEW-020",
+      "notes": "ARCH-3D-1 section E; native DvzPanelDataBox3D (native-axes3d 03af5832c). Precision rule C1 from the native repair contract data_geometry_precision.",
+      "source": "docs/specification/axes3d.md",
+      "statement": "View3D.data_box maps DATA into a box-world box with float64 limits and aspects; camera and projection are box-world, positions, ticks and queries stay DATA; adapters advertise view3d.data_box.v1 and keep large-offset precision honest.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_axes3d_protocol.py",
+        "packages/gsp-datoviz/tests/test_datoviz_axes3d.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_axes3d.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/axes2.md",
+      "domain": "view",
+      "id": "GSP-VIEW-021",
+      "notes": "ARCH-AXES-2 (implementation approved, bundle 0403954e); native AXES-2 stages 2-4 at Datoviz b103249f2 (wheel sha256 6513caa2).",
+      "source": "docs/specification/axes2.md",
+      "statement": "An AxisDomain is a twin data range of one View2D dimension (at most one per dimension, refused under equal aspect); DATA visuals bind to it through VisualAttachment x_domain_id/y_domain_id; every domain is fitted to the same plot box and navigation maps all domains of a view by the same normalized affine map in float64; values stay in the bound domain's units.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_axes2_protocol.py",
+        "packages/gsp-datoviz/tests/test_datoviz_axes2.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_axes2.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/xform.md",
+      "domain": "view",
+      "id": "GSP-VIEW-022",
+      "notes": "ARCH-XFORM-1 X4 (implementation approved, PLAN-XFORM1); native polar qualification waits for a corrected exact-source Datoviz wheel (audit PA1/PA2/PA3 at d0d136fdc).",
+      "source": "docs/specification/xform.md",
+      "statement": "A View2D of kind VIEW2D_PROJECTED carries one CoordinateTransform from the closed registry (v1: POLAR, strict named params), applied after the per-axis scales in float64 and fitted with equal aspect to the tight projected box; ranges and read-outs stay in DATA units; Cartesian guides, twin domains and links are refused on it.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_xform_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_xform.py",
+        "packages/gsp-datoviz/tests/test_datoviz_xform.py"
+      ]
+    },
+    {
+      "destination": "docs/specification/xform.md",
+      "domain": "view",
+      "id": "GSP-VIEW-023",
+      "notes": "ARCH-XFORM-1 X4 (implementation approved, PLAN-XFORM1); native polar qualification waits for a corrected exact-source Datoviz wheel (audit PA1/PA2/PA3 at d0d136fdc).",
+      "source": "docs/specification/xform.md",
+      "statement": "VisualAttachment.interpolation is CHORD (default) or DATA; DATA needs a DATA visual on a View2D, follows the projection between vertices on projected views and has no effect on Cartesian views; read-out does not depend on it.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_xform_protocol.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_xform.py",
+        "packages/gsp-datoviz/tests/test_datoviz_xform.py"
       ]
     },
     {
@@ -1572,158 +1780,6 @@
       "tests": [
         "packages/gsp-core/tests/test_protocol_spine.py",
         "packages/gsp-core/tests/test_protocol_spine.py"
-      ]
-    },
-    {
-      "destination": "docs/specification/axes3d.md",
-      "domain": "view",
-      "id": "GSP-VIEW-020",
-      "notes": "ARCH-3D-1 section E; native DvzPanelDataBox3D (native-axes3d 03af5832c). Precision rule C1 from the native repair contract data_geometry_precision.",
-      "source": "docs/specification/axes3d.md",
-      "statement": "View3D.data_box maps DATA into a box-world box with float64 limits and aspects; camera and projection are box-world, positions, ticks and queries stay DATA; adapters advertise view3d.data_box.v1 and keep large-offset precision honest.",
-      "status": "accepted",
-      "tests": [
-        "packages/gsp-core/tests/test_axes3d_protocol.py",
-        "packages/gsp-datoviz/tests/test_datoviz_axes3d.py",
-        "packages/gsp-matplotlib/tests/test_matplotlib_axes3d.py"
-      ]
-    },
-    {
-      "destination": "docs/specification/axes3d.md",
-      "domain": "scene",
-      "id": "GSP-SCENE-050",
-      "notes": "ADR-XXXX-axes3d-guide-v1 with the ARCH-3D-1 data-box addition (axes3d_limits_mismatch).",
-      "source": "docs/specification/axes3d.md",
-      "statement": "Axes3DGuide records validate, serialize strictly and negotiate guide.axes3d.v1 as specified, one per View3D, with limits equal to the data box.",
-      "status": "accepted",
-      "tests": [
-        "packages/gsp-core/tests/test_axes3d_protocol.py",
-        "packages/gsp-datoviz/tests/test_datoviz_axes3d.py",
-        "packages/gsp-matplotlib/tests/test_matplotlib_axes3d.py"
-      ]
-    },
-    {
-      "destination": "docs/specification/axes3d.md",
-      "domain": "scene",
-      "id": "GSP-SCENE-051",
-      "notes": "ARCH-3D-1 sections C and D; native DvzAxes3D.",
-      "source": "docs/specification/axes3d.md",
-      "statement": "Axes3D guides render natively with panes and grids before data, axis lines, ticks and labels after data, and track the live camera; adapters never draw camera-dependent guide geometry themselves.",
-      "status": "accepted",
-      "tests": [
-        "packages/gsp-core/tests/test_axes3d_protocol.py",
-        "packages/gsp-datoviz/tests/test_datoviz_axes3d.py",
-        "packages/gsp-matplotlib/tests/test_matplotlib_axes3d.py"
-      ]
-    },
-    {
-      "destination": "docs/specification/axes3d.md",
-      "domain": "scene",
-      "id": "GSP-SCENE-052",
-      "notes": "Port of docs-campaign/t-axes3d/axes3d_far_panes_v1_reference.py (sha256 d3b95b49) with the native F3 eye-slab amendment.",
-      "source": "docs/specification/axes3d.md",
-      "statement": "The axes3d_far_panes_v1 rule derives far sides, tick edges, label angles, tick targets and hidden labels from the camera and reproduces the prototype logs.",
-      "status": "accepted",
-      "tests": [
-        "packages/gsp-core/tests/test_axes3d_protocol.py",
-        "packages/gsp-matplotlib/tests/test_matplotlib_axes3d.py"
-      ]
-    },
-    {
-      "destination": "docs/specification/axes2.md",
-      "domain": "view",
-      "id": "GSP-VIEW-021",
-      "notes": "ARCH-AXES-2 (implementation approved, bundle 0403954e); native AXES-2 stages 2-4 at Datoviz b103249f2 (wheel sha256 6513caa2).",
-      "source": "docs/specification/axes2.md",
-      "statement": "An AxisDomain is a twin data range of one View2D dimension (at most one per dimension, refused under equal aspect); DATA visuals bind to it through VisualAttachment x_domain_id/y_domain_id; every domain is fitted to the same plot box and navigation maps all domains of a view by the same normalized affine map in float64; values stay in the bound domain's units.",
-      "status": "accepted",
-      "tests": [
-        "packages/gsp-core/tests/test_axes2_protocol.py",
-        "packages/gsp-datoviz/tests/test_datoviz_axes2.py",
-        "packages/gsp-matplotlib/tests/test_matplotlib_axes2.py"
-      ]
-    },
-    {
-      "destination": "docs/specification/axes2.md",
-      "domain": "scene",
-      "id": "GSP-SCENE-053",
-      "notes": "ARCH-AXES-2 (implementation approved, bundle 0403954e); native AXES-2 stages 2-4 at Datoviz b103249f2 (wheel sha256 6513caa2).",
-      "source": "docs/specification/axes2.md",
-      "statement": "AxisSide has TOP and RIGHT; x guides take bottom or top, y guides left or right; a view that uses AXES-2 carries one axis per side, with the extra axis on the side opposite its primary by default.",
-      "status": "accepted",
-      "tests": [
-        "packages/gsp-core/tests/test_axes2_protocol.py",
-        "packages/gsp-datoviz/tests/test_datoviz_axes2.py",
-        "packages/gsp-matplotlib/tests/test_matplotlib_axes2.py"
-      ]
-    },
-    {
-      "destination": "docs/specification/axes2.md",
-      "domain": "scene",
-      "id": "GSP-SCENE-054",
-      "notes": "ARCH-AXES-2 (implementation approved, bundle 0403954e); native AXES-2 stages 2-4 at Datoviz b103249f2 (wheel sha256 6513caa2).",
-      "source": "docs/specification/axes2.md",
-      "statement": "An AxisGuide with an AxisConverter (1 to 4 affine, reciprocal, log10 or exp10 steps with an exact float64 inverse) is a secondary axis on its parent domain; its range is converter(parent range); while the converter is undefined on part of the parent range the guide keeps its spine and label and ticks only the widest valid piece, 12 logical px from singular values (native AX2-04 matching policy), with one diagnostic per transition; over a log parent automatic secondary ticks are base-10 log ticks; one extra axis per dimension in v1; arbitrary producer functions stay refused.",
-      "status": "accepted",
-      "tests": [
-        "packages/gsp-core/tests/test_axes2_protocol.py",
-        "packages/gsp-datoviz/tests/test_datoviz_axes2.py",
-        "packages/gsp-matplotlib/tests/test_matplotlib_axes2.py"
-      ]
-    },
-    {
-      "destination": "docs/specification/axes2.md",
-      "domain": "scene",
-      "id": "GSP-SCENE-055",
-      "notes": "ARCH-AXES-2 (implementation approved, bundle 0403954e); native AXES-2 stages 2-4 at Datoviz b103249f2 (wheel sha256 6513caa2); audit fixes AX2-01..09 and paired qualification at native checkpoint 2 f2ecc3d7d (wheel sha256 5bb10dab); DATA text on a log twin (both clip modes, twin-only domain change, pan) qualified on the same checkpoint, and straight vectors on a log twin (PLOT clip, twin-only domain change, pan, Matplotlib fractions, unchanged sources) qualified there too, so only sphere and image stay refused on nonlinear twins.",
-      "source": "docs/specification/axes2.md",
-      "statement": "Adapters advertise view2d.multi_axis.v1, view2d.secondary_axis.v1 and guide.axis.sides.v1 only when they realize them and refuse unsupported AXES-2 fields by name without fallback drawing.",
-      "status": "accepted",
-      "tests": [
-        "packages/gsp-core/tests/test_axes2_protocol.py",
-        "packages/gsp-datoviz/tests/test_datoviz_axes2.py",
-        "packages/gsp-matplotlib/tests/test_matplotlib_axes2.py"
-      ]
-    },
-    {
-      "destination": "docs/specification/text-markup.md",
-      "domain": "scene",
-      "id": "GSP-SCENE-056",
-      "notes": "PLAN-MATH-1 stage M4 (FORMULA_ENGINE_SPEC; PLAN-MATH-SCOPE-1 V1 revision 8344ebf64ed92320, MC1=REFUSE); ADR-0043 revises ADR-0016.",
-      "source": "docs/specification/text-markup.md",
-      "statement": "TextVisual and every guide label record (axis, 3D axis, panel and figure titles, colour-bar title, legend title and entries) carry an append-only TextMarkup field defaulting to PLAIN with the string unchanged; MATHTEXT follows Matplotlib dollar rules and refuses a lone unescaped dollar and multiline math; tick labels never take markup; default payloads are unchanged.",
-      "status": "accepted",
-      "tests": [
-        "packages/gsp-core/tests/test_text_markup_protocol.py",
-        "packages/gsp-matplotlib/tests/test_matplotlib_text_markup.py"
-      ]
-    },
-    {
-      "destination": "docs/specification/text-markup.md",
-      "domain": "scene",
-      "id": "GSP-SCENE-057",
-      "notes": "PLAN-MATH-1 stage M4 (FORMULA_ENGINE_SPEC; PLAN-MATH-SCOPE-1 V1 revision 8344ebf64ed92320, MC1=REFUSE); ADR-0043 revises ADR-0016.",
-      "source": "docs/specification/text-markup.md",
-      "statement": "Renderers draw MATHTEXT only when they advertise text.markup.mathtext.v1 in FontLayoutCapability.text_markups, refuse missing capability, out-of-subset constructs and unsupported DATA anchors with stable GSP_TEXT_MARKUP_* diagnostics naming construct and byte offset, and never substitute literal dollars, rasters or Unicode; glyph runs stay renderer-internal.",
-      "status": "accepted",
-      "tests": [
-        "packages/gsp-core/tests/test_text_markup_protocol.py",
-        "packages/gsp-datoviz/tests/test_datoviz_text_markup.py",
-        "packages/gsp-matplotlib/tests/test_matplotlib_text_markup.py"
-      ]
-    },
-    {
-      "destination": "docs/specification/scene.md",
-      "domain": "scene",
-      "id": "GSP-SCENE-058",
-      "notes": "Maintainer-approved panel render hint (contract C-ALPHA, plan WP-ALPHA). Datoviz lowers it with dvz_panel_set_msaa (alpha-to-coverage off) only when dvz_msaa_supported_scopes() reports DVZ_MSAA_SCOPE_SOURCE_PAINT and the rendering view's dvz_view_capabilities reports at least 4 colour samples; otherwise a declared quality adaptation naming the view and reason.",
-      "source": "docs/specification/scene.md",
-      "statement": "Panel.msaa_samples (1 or 4, absent = 1) is a multisample quality hint for a 2D panel's painter-order content; adapters honouring it advertise panel.msaa.v1, others render single-sample and report panel_msaa_single_sample instead of refusing.",
-      "status": "accepted",
-      "tests": [
-        "packages/gsp-core/tests/test_panel_msaa_protocol.py",
-        "packages/gsp-datoviz/tests/test_datoviz_panel_msaa.py",
-        "packages/gsp-matplotlib/tests/test_matplotlib_paint_order.py"
       ]
     }
   ],

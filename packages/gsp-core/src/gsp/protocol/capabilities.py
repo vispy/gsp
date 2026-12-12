@@ -321,6 +321,12 @@ class LayoutCapability:
     # ARCH-AXES-2 (GSP-SCENE-055) realized, as capability ids: view2d.multi_axis.v1,
     # view2d.secondary_axis.v1 and guide.axis.sides.v1.
     view2d_axes: tuple[str, ...] = ()
+    # ARCH-XFORM-1 (GSP-VIEW-022) View2D projections realized, one capability id per
+    # registry entry (transform.polar.v1); a scene needing a missing id is refused by name.
+    view2d_transforms: tuple[str, ...] = ()
+    # ARCH-POLAR-1 P6 (GSP-SCENE-059) guides of projected views realized, as capability ids
+    # (guide.polar.v1); a scene with a PolarAxisGuide needs it besides transform.polar.v1.
+    view2d_projected_guides: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.view2d_plot_background not in ("rgba", "opaque", "unsupported"):
@@ -331,6 +337,12 @@ class LayoutCapability:
         object.__setattr__(self, "view2d_axes", tuple(self.view2d_axes))
         if any(not isinstance(item, str) or not item for item in self.view2d_axes):
             raise ValueError("view2d_axes must contain non-empty capability ids")
+        object.__setattr__(self, "view2d_transforms", tuple(self.view2d_transforms))
+        if any(not isinstance(item, str) or not item for item in self.view2d_transforms):
+            raise ValueError("view2d_transforms must contain non-empty capability ids")
+        object.__setattr__(self, "view2d_projected_guides", tuple(self.view2d_projected_guides))
+        if any(not isinstance(item, str) or not item for item in self.view2d_projected_guides):
+            raise ValueError("view2d_projected_guides must contain non-empty capability ids")
         if self.view2d_fixed_aspect not in ("native", "resolved", "adapted", "unsupported"):
             raise ValueError(
                 "view2d_fixed_aspect must be native, resolved, adapted, or unsupported"

@@ -6,6 +6,13 @@ import math
 from dataclasses import dataclass, replace
 from enum import Enum
 
+from .coord_transforms import (
+    CoordinateTransform,
+    Interpolation,
+    interpolation_value,
+    projected_box_ratio,
+    validate_view2d_projection,
+)
 from .guides import AxisDimension
 from .ids import validate_id
 from .layout import LogicalPixelRect, ResolvedLayoutSnapshot
@@ -40,7 +47,7 @@ class ClipScope(str, Enum):
     RENDER_TARGET = "render_target"
 
 
-# GSP-SCENE-058: optional per-panel multisample render hint (contract C-ALPHA).
+# GSP-SCENE-060: optional per-panel multisample render hint (contract C-ALPHA).
 PANEL_MSAA_CAPABILITY = "panel.msaa.v1"
 PANEL_MSAA_SAMPLE_COUNTS = (1, 4)
 # Diagnostic prefix of the declared quality adaptation for an unhonoured hint.
@@ -51,7 +58,7 @@ PANEL_MSAA_ADAPTATION = "panel_msaa_single_sample"
 class Panel:
     """Scene-scoped semantic panel identity.
 
-    ``msaa_samples`` (GSP-SCENE-058) is an optional quality hint: 1 (the default, also
+    ``msaa_samples`` (GSP-SCENE-060) is an optional quality hint: 1 (the default, also
     what an absent field means) or 4 samples per pixel for the panel's 2D painter-order
     content. It never changes which visuals draw, their order or their colours.
     """
@@ -90,7 +97,7 @@ class Panel:
 
 @dataclass(frozen=True, slots=True)
 class View2D:
-    """Semantic 2D Cartesian view attached to a panel."""
+    """Semantic 2D view attached to a panel: Cartesian, or projected (ARCH-XFORM-1)."""
 
     id: str
     panel_id: str
@@ -111,6 +118,9 @@ class View2D:
     # GSP-VIEW-013: straight RGBA fill of the plot area (Matplotlib's axes face),
     # painted below the grid and every attached visual; None leaves it unfilled.
     plot_background_rgba: tuple[float, float, float, float] | None = None
+    # GSP-VIEW-022 (ARCH-XFORM-1): registry projection applied after the scales; required
+    # iff kind is VIEW2D_PROJECTED, where x is the polar angle (radians) and y the radius.
+    projection: CoordinateTransform | None = None
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -126,8 +136,13 @@ class View2D:
             ):
                 raise ValueError("View2D plot_background_rgba must be four values in [0, 1]")
             object.__setattr__(self, "plot_background_rgba", tuple(float(v) for v in face))
-        if self.kind is not ViewKind.VIEW2D_LINEAR:
-            raise ValueError("only VIEW2D_LINEAR views are accepted in S027")
+        if not isinstance(self.kind, ViewKind):
+            try:
+                object.__setattr__(self, "kind", ViewKind(self.kind))
+            except ValueError as exc:
+                raise ValueError(f"unknown View2D kind {self.kind!r}") from exc
+        if self.projection is not None and not isinstance(self.projection, CoordinateTransform):
+            raise TypeError("projection must be a CoordinateTransform or None")
         code = TransformDiagnosticCode.VIEW2D_ASPECT_UNSUPPORTED.value
         for name, enum in (
             ("aspect_policy", AspectPolicy),
@@ -186,6 +201,7 @@ class View2D:
                     f"{TransformDiagnosticCode.VIEW2D_SCALE_DOMAIN.value}: a {scale.kind.value} "
                     f"{name} needs positive range endpoints"
                 )
+        validate_view2d_projection(self)
 
     @property
     def fixed_aspect(self) -> bool:
@@ -196,6 +212,11 @@ class View2D:
     def constrains_plot_box(self) -> bool:
         """Whether the plot rectangle or limits are resolved against the plot box."""
         return self.fixed_aspect or self.box_aspect is not None
+
+    @property
+    def projected(self) -> bool:
+        """Whether a registry projection maps the scaled values (ARCH-XFORM-1)."""
+        return self.kind is ViewKind.VIEW2D_PROJECTED
 
     @property
     def scaled_x_range(self) -> tuple[float, float]:
@@ -312,6 +333,9 @@ def fixed_aspect_box_ratio(view: View2D) -> float:
     """Height/width ratio of a plot rectangle that honours the view's data aspect."""
     if not view.fixed_aspect:
         raise ValueError("fixed_aspect_box_ratio requires aspect_policy=EQUAL")
+    if view.projected:
+        # GSP-VIEW-022: equal aspect over the tight projected box, not the (theta, r) ranges.
+        return projected_box_ratio(view)
     x0, x1 = view.scaled_x_range
     y0, y1 = view.scaled_y_range
     return view.data_aspect * abs(y1 - y0) / abs(x1 - x0)
@@ -404,9 +428,13 @@ class VisualAttachment:
     # the view's primary range for that dimension.
     x_domain_id: str | None = None
     y_domain_id: str | None = None
+    # GSP-VIEW-023 (ARCH-XFORM-1): how edges follow a projection between consecutive
+    # vertices; DATA needs a DATA visual on a View2D and has no effect on Cartesian views.
+    interpolation: Interpolation = Interpolation.CHORD
 
     def __post_init__(self) -> None:
         validate_id(self.visual_id)
+        object.__setattr__(self, "interpolation", interpolation_value(self.interpolation))
         validate_id(self.panel_id)
         if self.view_id is not None:
             validate_id(self.view_id)

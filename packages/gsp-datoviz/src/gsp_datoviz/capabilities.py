@@ -526,6 +526,28 @@ def gsp_capability_snapshot_from_datoviz(
             "top/right sides with native reserve bands and registry secondary axes; guides "
             "are drawn natively; twin domains follow their View2D (F6)"
         )
+    from ._xform import datoviz_xform_diagnostics
+
+    xform_missing = datoviz_xform_diagnostics(dvz)
+    if xform_missing:
+        metadata["datoviz_xform_diagnostics"] = xform_missing
+    else:
+        metadata["view2d_transforms"] = (
+            "native registry projections (dvz_panel_set_coord_transform), per-attachment "
+            "DATA interpolation and coordinate states; navigation on projected views is "
+            "refused in v1"
+        )
+    from ._polar_guides import datoviz_polar_guide_diagnostics
+
+    polar_missing = datoviz_polar_guide_diagnostics(dvz)
+    if polar_missing:
+        metadata["datoviz_polar_guide_diagnostics"] = polar_missing
+    else:
+        metadata["view2d_projected_guides"] = (
+            "native polar axes (dvz_panel_polar_axes): native ticks, labels, grids, spine, "
+            "shared GPU dashes and reserve bands in original (theta, r) units; static (no "
+            "polar gestures); queries hit drawn geometry with the exact native read-out"
+        )
     if raw_fields:
         metadata["datoviz_raw_capabilities"] = raw_fields
         metadata["datoviz_shader_formats"] = tuple(
@@ -936,7 +958,7 @@ def gsp_capability_snapshot_from_datoviz(
             ),
             *((SINGLE_MESH_PICK_CAPABILITY,) if datoviz_single_mesh_pick_ready(dvz) else ()),
             *((SCENE_PAINT_ORDER_2D_CAPABILITY,) if _paint_order_ready(dvz) else ()),
-            # GSP-SCENE-058: only when MSAA reaches the SOURCE paint pass, not on symbols.
+            # GSP-SCENE-060: only when MSAA reaches the SOURCE paint pass, not on symbols.
             *((PANEL_MSAA_CAPABILITY,) if _panel_msaa_ready(dvz, raw_fields) else ()),
             *((LAYOUT_ALIGNED_RESERVES_CAPABILITY,) if _aligned_grid_ready(dvz) else ()),
         ),
@@ -970,6 +992,8 @@ def gsp_capability_snapshot_from_datoviz(
             view2d_scales=_advertised_view2d_scales(dvz),
             view2d_plot_background="opaque" if _plot_background_ready(dvz) else "unsupported",
             view2d_axes=_advertised_view2d_axes(dvz),
+            view2d_transforms=_advertised_view2d_transforms(dvz),
+            view2d_projected_guides=_advertised_view2d_projected_guides(dvz),
             panel_clip_text=_panel_clip_text_ready(dvz),
         ),
         guide_layout_capability=GuideLayoutCapability(
@@ -1492,6 +1516,20 @@ def _advertised_view2d_axes(dvz: Any) -> tuple[str, ...]:
     from ._axes2 import datoviz_axes2_capabilities
 
     return datoviz_axes2_capabilities(dvz)
+
+
+def _advertised_view2d_transforms(dvz: Any) -> tuple[str, ...]:
+    # ARCH-XFORM-1 X4: symbols, record sizes, a GPU-free polar check and the audit gate.
+    from ._xform import datoviz_xform_capabilities
+
+    return datoviz_xform_capabilities(dvz)
+
+
+def _advertised_view2d_projected_guides(dvz: Any) -> tuple[str, ...]:
+    # ARCH-POLAR-1 P6: only with a qualified transform.polar.v1 and the polar axes ABI.
+    from ._polar_guides import datoviz_polar_guide_capabilities
+
+    return datoviz_polar_guide_capabilities(dvz)
 
 
 def _advertised_view2d_scales(dvz: Any) -> tuple[str, ...]:

@@ -21,7 +21,7 @@ from gsp.protocol import (
 
 
 def test_panel_is_identity_only() -> None:
-    # Identity plus the one optional C-ALPHA render hint (GSP-SCENE-058); still closed.
+    # Identity plus the one optional C-ALPHA render hint (GSP-SCENE-060); still closed.
     assert tuple(field.name for field in fields(Panel)) == ("id", "msaa_samples")
     assert Panel(id="panel:main").id == "panel:main"
     with pytest.raises(TypeError):

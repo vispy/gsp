@@ -24,6 +24,7 @@ from gsp.frames import (
 )
 from gsp.protocol import (
     PANEL_MSAA_ADAPTATION,
+    negotiate_polar_guide_capabilities,
     AdaptationOutcome,
     DepthMode,
     GUIDE_QUERY_PAYLOAD_KIND,
@@ -46,6 +47,9 @@ from gsp.protocol import (
     resolve_view3d_projection_snapshot,
 )
 
+from ._polar_guides import active_plot_rect
+from ._polar_query import query_projected_panel
+from ._xform import plan_xform, projected_view, refuse_unrealized_xform
 from ._axes2 import (
     axes2_plan,
     lower_query_visual,
@@ -97,7 +101,7 @@ _QUERYABLE_VISUAL_TYPES = (
 
 
 def reference_panel_msaa_adaptation(panel_id: str) -> str:
-    """GSP-SCENE-058: the reference keeps its antialiasing whatever the panel hint asks.
+    """GSP-SCENE-060: the reference keeps its antialiasing whatever the panel hint asks.
 
     Agg already antialiases paths, markers, text and images analytically. Triangle
     fills (PrimitiveVisual, MeshVisual) stay unantialiased so shared edges do not
@@ -106,7 +110,7 @@ def reference_panel_msaa_adaptation(panel_id: str) -> str:
     return (
         f"{PANEL_MSAA_ADAPTATION}: panel {panel_id!r} requested 4 samples; the Matplotlib "
         "reference keeps Agg's analytic antialiasing and draws triangle fills "
-        "without edge antialiasing (GSP-SCENE-058)"
+        "without edge antialiasing (GSP-SCENE-060)"
     )
 
 
@@ -185,6 +189,13 @@ class MatplotlibSession:
                 f"{sorted(scope.value for scope in unsupported_clip_scopes)!r}"
             )
         refuse_unrealized_axes2(scene, consumed_layout=layout_snapshot is not None)
+        refuse_unrealized_xform(scene, consumed_layout=layout_snapshot is not None)
+        # ARCH-POLAR-1 P6 (F7): a PolarAxisGuide needs guide.polar.v1.
+        polar_refusals = negotiate_polar_guide_capabilities(
+            scene, self.capabilities.layout_capability.view2d_projected_guides
+        )
+        if polar_refusals:
+            raise ValueError("; ".join(polar_refusals))
         _validate_consumed_layout_scene(scene, layout_snapshot)
         refuse_unrealized_axes3d(scene)
         refuse_unrealized_text_markup(scene)
@@ -256,6 +267,9 @@ class MatplotlibSession:
                     axes2_plan=plan_axes2(
                         scene, active_view if isinstance(active_view, View2D) else None
                     ),
+                    xform_plan=plan_xform(
+                        scene, active_view if isinstance(active_view, View2D) else None
+                    ),
                 )
                 figure = panel_result.figure
                 panel_axes2 = axes2_plan(panel_result.axes)
@@ -301,6 +315,9 @@ class MatplotlibSession:
                 figure.canvas.draw()
                 _assert_consumed_axis_fit(result, scene, layout_snapshot)
             for view2d in () if scene.figure_layers else scene.views2d:
+                if projected_view(view2d):
+                    # ARCH-XFORM-1 v1: no live navigation on projected views.
+                    continue
                 axes = result.axes_for_panel(view2d.panel_id)
                 if view2d.fixed_aspect:
                     # DATALIM views start from the adapter-resolved effective limits.
@@ -571,7 +588,6 @@ class MatplotlibSession:
             return unsupported_query_result(
                 request, diagnostic="figure layer picking is unsupported"
             )
-
         layout_snapshot_id = result.layout_snapshot_id
         effective_request = replace(
             request,
@@ -588,6 +604,22 @@ class MatplotlibSession:
         )
         panel_layout = _snapshot_for_panel(result.layout_snapshot, request.panel_id)
         panel_bounds = _matplotlib_panel_bounds(result, request.panel_id)
+        projected = scene.primary_view_for_panel(request.panel_id)
+        if isinstance(projected, View2D) and projected_view(projected):
+            # ARCH-POLAR-1 P6: exact (theta, r) read-out on drawn geometry.
+            target = result.layout_snapshot.render_target
+            return query_projected_panel(
+                effective_request,
+                scene,
+                result.axes_for_panel(request.panel_id),
+                projected,
+                # The exact read-out inverts the drawn (float) plot box, not the rounded
+                # snapshot rectangle.
+                active_plot_rect(result.axes_for_panel(request.panel_id), target),
+                (float(target.logical_width_px), float(target.logical_height_px)),
+                panel_bounds=panel_bounds,
+                color_scales={item.id: item for item in scene.color_scales},
+            )
         active_view = scene.primary_view_for_panel(request.panel_id)
         binding = self._view2d_bindings.get(result.axes_for_panel(request.panel_id))
         binding3d = self._view3d_bindings.get(result.axes_for_panel(request.panel_id))

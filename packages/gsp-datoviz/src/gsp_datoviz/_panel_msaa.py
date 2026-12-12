@@ -1,4 +1,4 @@
-"""Lower the GSP-SCENE-058 panel MSAA hint onto Datoviz panel MSAA (contract C-ALPHA).
+"""Lower the GSP-SCENE-060 panel MSAA hint onto Datoviz panel MSAA (contract C-ALPHA).
 
 A 2D panel draws its visuals in the ordered SOURCE paint pass (GSP-SCENE-031,
 ``_paint_order.py``). ``dvz_panel_set_msaa`` reaches that pass only on runtimes whose
@@ -87,7 +87,7 @@ def _desc_abi_problem(dvz: Any) -> str | None:
 def _adaptation(panel_id: str, reason: str) -> str:
     return (
         f"{PANEL_MSAA_ADAPTATION}: panel {panel_id!r} requested 4 samples and renders "
-        f"single-sample ({reason}); fill edges stay aliased (GSP-SCENE-058)"
+        f"single-sample ({reason}); fill edges stay aliased (GSP-SCENE-060)"
     )
 
 

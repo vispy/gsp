@@ -83,6 +83,17 @@ from ._consumed_axes import (
 from ._figure_title import FIGURE_TITLE_ADAPTATION, add_figure_title
 from ._fixed_aspect import FIXED_ASPECT_ADAPTATION, apply_fixed_aspect
 from ._panel_msaa import plan_panel_msaa
+from ._polar_guides import (
+    configure_polar_guide_panel,
+    polar_guide_diagnostics,
+    query_projected_panel,
+    refuse_unrealized_polar_guides,
+)
+from ._xform import (
+    attach_interpolation_for,
+    projected_attachment_diagnostics,
+    refuse_unrealized_xform,
+)
 from ._titles import (
     TITLE_ADAPTATION,
     TITLE_UNSUPPORTED,
@@ -194,7 +205,7 @@ class DatovizSession:
         diagnostics = list(self._diagnostics)
         for renderer in self._renderers:
             diagnostics.extend(getattr(renderer, "live_layout_diagnostics", ()))
-            # GSP-SCENE-058: fallbacks found when a view reported its device limits.
+            # GSP-SCENE-060: fallbacks found when a view reported its device limits.
             diagnostics.extend(
                 item
                 for item in getattr(renderer, "panel_msaa_diagnostics", ())
@@ -257,6 +268,22 @@ class DatovizSession:
             self._dvz,
             scene,
             getattr(getattr(self.capabilities, "font_layout_capability", None), "text_markups", ()),
+        )
+        refuse_unrealized_xform(
+            scene,
+            getattr(getattr(self.capabilities, "layout_capability", None), "view2d_transforms", ()),
+            self._dvz,
+            consumed_layout=layout_snapshot is not None,
+        )
+        # ARCH-POLAR-1 P6 (F7): a PolarAxisGuide needs guide.polar.v1.
+        refuse_unrealized_polar_guides(
+            scene,
+            getattr(
+                getattr(self.capabilities, "layout_capability", None),
+                "view2d_projected_guides",
+                (),
+            ),
+            self._dvz,
         )
         if not auto_log_ticks_ready(self._dvz) and any(
             guide.tick_spec.kind is TickSpecKind.AUTO_LOG_V1 for guide in scene.axis_guides
@@ -322,6 +349,7 @@ class DatovizSession:
         try:
             if target is not None:
                 png = renderer.capture_png_bytes()
+                self._record_projected_states(renderer, scene)
                 if layout_snapshot is not None and scene.axis_guides:
                     active = renderer.panel_id
                     try:
@@ -545,7 +573,6 @@ class DatovizSession:
 
         if scene.figure_layers:
             return _unsupported_query_result(request, "figure layer picking is unsupported")
-
         if getattr(renderer, "live_layout_stale", False):
             return QueryResult(
                 request_id=request.id,
@@ -569,6 +596,9 @@ class DatovizSession:
                 )
 
         panel_view = scene.primary_view_for_panel(request.panel_id)
+        if isinstance(panel_view, View2D) and panel_view.projected:
+            # ARCH-POLAR-1 P6: native hit on drawn geometry, exact native (theta, r) read-out.
+            return query_projected_panel(renderer, scene, panel_view, request)
         if isinstance(panel_view, View3D) and (
             VIEW3D_QUERY_PAYLOAD_KIND in request.requested_extension_payload_kinds
         ):
@@ -713,8 +743,20 @@ class DatovizSession:
         self._require_open()
         if get_ident() != self._host_owner:
             raise RuntimeError("capture requires the owning GUI thread")
-        _, renderer = self._query_target(scene_id)
-        return renderer.capture_png_bytes()
+        scene, renderer = self._query_target(scene_id)
+        png = renderer.capture_png_bytes()
+        self._record_projected_states(renderer, scene)
+        return png
+
+    def _record_projected_states(self, renderer: DatovizV04ProtocolRenderer, scene: Scene) -> None:
+        # ARCH-XFORM-1: per-attachment projection states after a frame (never a frame failure).
+        for item in projected_attachment_diagnostics(renderer, scene):
+            if item not in self._diagnostics:
+                self._diagnostics.append(item)
+        # ARCH-POLAR-1 P6: estimated label sizes and undrawn guides (never a frame failure).
+        for item in polar_guide_diagnostics(renderer, scene):
+            if item not in self._diagnostics:
+                self._diagnostics.append(item)
 
     def show(self, *, scene_id: str | None = None) -> DatovizV04ProtocolRenderer:
         """Expose an already rendered scene, retaining data and subscriptions."""
@@ -836,6 +878,10 @@ class DatovizSession:
         if not scene.views2d:
             return
         for index, view in enumerate(scene.views2d):
+            if view.projected:
+                # ARCH-XFORM-1 v1: no live navigation on projected views (polar gestures
+                # belong to the polar guide stage).
+                continue
             if view.constrains_plot_box:
                 view = renderer.fixed_aspect_views.get(view.id, view)
             if len(scene.views2d) == 1:
@@ -870,7 +916,7 @@ class DatovizSession:
     def _apply_panel_msaa(
         self, renderer: DatovizV04ProtocolRenderer, panel: Panel, view: object
     ) -> None:
-        """GSP-SCENE-058: plan the panel MSAA hint or report the quality adaptation.
+        """GSP-SCENE-060: plan the panel MSAA hint or report the quality adaptation.
 
         The runtime checks run here; the 4-sample request waits for a view, whose device
         limits ``realize_panel_msaa`` reads first (capture or ``show()``).
@@ -955,6 +1001,8 @@ class DatovizSession:
                     if item not in self._diagnostics:
                         self._diagnostics.append(item)
                 self._configure_guides(renderer, scene, panel.id)
+                # ARCH-POLAR-1 P6: the native polar axes, after the projection.
+                configure_polar_guide_panel(renderer, scene, panel.id)
                 # ARCH-AXES-2: sides, twin domains and secondary axes, before attachments.
                 for item in configure_axes2_panel(renderer, scene, panel.id):
                     if item not in self._diagnostics:
@@ -972,7 +1020,11 @@ class DatovizSession:
                 z_orders = attachment_z_orders(scene, panel.id) if cuts else {}
                 for visual in _canonical_visual_emission_order(scene.visuals_for_panel(panel.id)):
                     renderer.grid_band = grid_band(cuts, z_orders.get(visual.id, 0))
-                    with attach_domains_for(renderer, scene, panel.id, getattr(visual, "id", "")):
+                    visual_id = getattr(visual, "id", "")
+                    with (
+                        attach_domains_for(renderer, scene, panel.id, visual_id),
+                        attach_interpolation_for(scene, panel.id, visual_id),
+                    ):
                         _add_visual(renderer, visual)
                 renderer.grid_band = 0
                 for guide in scene.colorbar_guides:

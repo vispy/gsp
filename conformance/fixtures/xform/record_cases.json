@@ -1,0 +1,706 @@
+[
+ {
+  "name": "polar defaults",
+  "record": "coordinate_transform",
+  "expect": "valid",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": {
+    "theta_offset": 0.0,
+    "theta_direction": 1.0
+   }
+  }
+ },
+ {
+  "name": "polar compass",
+  "record": "coordinate_transform",
+  "expect": "valid",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": {
+    "theta_offset": 1.5707963267948966,
+    "theta_direction": -1.0
+   }
+  }
+ },
+ {
+  "name": "polar with r_origin",
+  "record": "coordinate_transform",
+  "expect": "valid",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": {
+    "theta_offset": 0.25,
+    "theta_direction": 1.0,
+    "r_origin": -2.0
+   }
+  }
+ },
+ {
+  "name": "polar zero r_origin",
+  "record": "coordinate_transform",
+  "expect": "valid",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": {
+    "theta_offset": 0.0,
+    "theta_direction": -1.0,
+    "r_origin": 0.0
+   }
+  }
+ },
+ {
+  "name": "polar large offset",
+  "record": "coordinate_transform",
+  "expect": "valid",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": {
+    "theta_offset": 1000000.0,
+    "theta_direction": 1.0
+   }
+  }
+ },
+ {
+  "name": "unknown kind",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_UNSUPPORTED_KIND",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "mollweide",
+   "params": {
+    "theta_offset": 0.0,
+    "theta_direction": 1.0
+   }
+  }
+ },
+ {
+  "name": "affine is not a projection",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_UNSUPPORTED_KIND",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "affine-2d",
+   "params": {}
+  }
+ },
+ {
+  "name": "logit is deferred",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_UNSUPPORTED_KIND",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "logit",
+   "params": {}
+  }
+ },
+ {
+  "name": "unknown schema",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_RECORD_INVALID",
+  "data": {
+   "schema": "gsp.coordinate_transform.v2",
+   "kind": "polar",
+   "params": {
+    "theta_offset": 0.0,
+    "theta_direction": 1.0
+   }
+  }
+ },
+ {
+  "name": "extra key",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_RECORD_INVALID",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": {
+    "theta_offset": 0.0,
+    "theta_direction": 1.0
+   },
+   "capability": "transform.polar.v1"
+  }
+ },
+ {
+  "name": "missing params",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_RECORD_INVALID",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar"
+  }
+ },
+ {
+  "name": "params not an object",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_RECORD_INVALID",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": [
+    0.0,
+    1.0,
+    0.0
+   ]
+  }
+ },
+ {
+  "name": "unknown param",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_PARAMS_INVALID",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": {
+    "theta_offset": 0.0,
+    "theta_direction": 1.0,
+    "theta_zero_location": 0.0
+   }
+  }
+ },
+ {
+  "name": "native slot name",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_PARAMS_INVALID",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": {
+    "params3": 0.0
+   }
+  }
+ },
+ {
+  "name": "direction zero",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_PARAMS_INVALID",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": {
+    "theta_offset": 0.0,
+    "theta_direction": 0.0
+   }
+  }
+ },
+ {
+  "name": "direction two",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_PARAMS_INVALID",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": {
+    "theta_offset": 0.0,
+    "theta_direction": 2.0
+   }
+  }
+ },
+ {
+  "name": "boolean direction",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_PARAMS_INVALID",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": {
+    "theta_offset": 0.0,
+    "theta_direction": true
+   }
+  }
+ },
+ {
+  "name": "string offset",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_PARAMS_INVALID",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": {
+    "theta_offset": "0",
+    "theta_direction": 1.0
+   }
+  }
+ },
+ {
+  "name": "offset too large",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_PARAMS_INVALID",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": {
+    "theta_offset": 1000001.0,
+    "theta_direction": 1.0
+   }
+  }
+ },
+ {
+  "name": "null r_origin",
+  "record": "coordinate_transform",
+  "expect": "GSP_TRANSFORM_PARAMS_INVALID",
+  "data": {
+   "schema": "gsp.coordinate_transform.v1",
+   "kind": "polar",
+   "params": {
+    "theta_offset": 0.0,
+    "theta_direction": 1.0,
+    "r_origin": null
+   }
+  }
+ },
+ {
+  "name": "full turn",
+  "record": "projected_view",
+  "expect": "valid",
+  "data": {
+   "kind": "view2d-projected",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 0.0,
+     "theta_direction": 1.0
+    }
+   },
+   "x_range": [
+    0.0,
+    6.283185307179586
+   ],
+   "y_range": [
+    0.0,
+    1.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "linear",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "spec example log radius",
+  "record": "projected_view",
+  "expect": "valid",
+  "data": {
+   "kind": "view2d-projected",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 1.5707963267948966,
+     "theta_direction": -1.0
+    }
+   },
+   "x_range": [
+    0.0,
+    6.283185307179586
+   ],
+   "y_range": [
+    1.0,
+    1000.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "linear",
+   "y_scale": "log"
+  }
+ },
+ {
+  "name": "sector with hole",
+  "record": "projected_view",
+  "expect": "valid",
+  "data": {
+   "kind": "view2d-projected",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 0.0,
+     "theta_direction": 1.0,
+     "r_origin": -1.0
+    }
+   },
+   "x_range": [
+    0.5,
+    2.0
+   ],
+   "y_range": [
+    0.0,
+    3.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "linear",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "multi-turn spiral",
+  "record": "projected_view",
+  "expect": "valid",
+  "data": {
+   "kind": "view2d-projected",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 0.0,
+     "theta_direction": 1.0
+    }
+   },
+   "x_range": [
+    0.0,
+    18.84955592153876
+   ],
+   "y_range": [
+    0.0,
+    1.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "linear",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "linear view without projection",
+  "record": "projected_view",
+  "expect": "valid",
+  "data": {
+   "kind": "view2d-linear",
+   "projection": null,
+   "x_range": [
+    0.0,
+    6.283185307179586
+   ],
+   "y_range": [
+    0.0,
+    1.0
+   ],
+   "aspect_policy": "auto",
+   "x_scale": "linear",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "projected without projection",
+  "record": "projected_view",
+  "expect": "GSP_VIEW2D_PROJECTION_INVALID",
+  "data": {
+   "kind": "view2d-projected",
+   "projection": null,
+   "x_range": [
+    0.0,
+    6.283185307179586
+   ],
+   "y_range": [
+    0.0,
+    1.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "linear",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "linear with projection",
+  "record": "projected_view",
+  "expect": "GSP_VIEW2D_PROJECTION_INVALID",
+  "data": {
+   "kind": "view2d-linear",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 0.0,
+     "theta_direction": 1.0
+    }
+   },
+   "x_range": [
+    0.0,
+    6.283185307179586
+   ],
+   "y_range": [
+    0.0,
+    1.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "linear",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "camera kind on a View2D",
+  "record": "projected_view",
+  "expect": "GSP_VIEW2D_PROJECTION_INVALID",
+  "data": {
+   "kind": "view3d-camera",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 0.0,
+     "theta_direction": 1.0
+    }
+   },
+   "x_range": [
+    0.0,
+    6.283185307179586
+   ],
+   "y_range": [
+    0.0,
+    1.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "linear",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "auto aspect",
+  "record": "projected_view",
+  "expect": "GSP_VIEW2D_PROJECTED_ASPECT",
+  "data": {
+   "kind": "view2d-projected",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 0.0,
+     "theta_direction": 1.0
+    }
+   },
+   "x_range": [
+    0.0,
+    6.283185307179586
+   ],
+   "y_range": [
+    0.0,
+    1.0
+   ],
+   "aspect_policy": "auto",
+   "x_scale": "linear",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "log angle",
+  "record": "projected_view",
+  "expect": "GSP_POLAR_THETA_SCALE",
+  "data": {
+   "kind": "view2d-projected",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 0.0,
+     "theta_direction": 1.0
+    }
+   },
+   "x_range": [
+    0.1,
+    3.0
+   ],
+   "y_range": [
+    0.0,
+    1.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "log",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "symlog angle",
+  "record": "projected_view",
+  "expect": "GSP_POLAR_THETA_SCALE",
+  "data": {
+   "kind": "view2d-projected",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 0.0,
+     "theta_direction": 1.0
+    }
+   },
+   "x_range": [
+    0.0,
+    6.283185307179586
+   ],
+   "y_range": [
+    0.0,
+    1.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "symlog",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "reversed angle",
+  "record": "projected_view",
+  "expect": "GSP_POLAR_THETA_DOMAIN",
+  "data": {
+   "kind": "view2d-projected",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 0.0,
+     "theta_direction": 1.0
+    }
+   },
+   "x_range": [
+    6.283185307179586,
+    0.0
+   ],
+   "y_range": [
+    0.0,
+    1.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "linear",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "angle beyond 1e6",
+  "record": "projected_view",
+  "expect": "GSP_POLAR_THETA_DOMAIN",
+  "data": {
+   "kind": "view2d-projected",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 0.0,
+     "theta_direction": 1.0
+    }
+   },
+   "x_range": [
+    0.0,
+    2000000.0
+   ],
+   "y_range": [
+    0.0,
+    1.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "linear",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "reversed radius",
+  "record": "projected_view",
+  "expect": "GSP_POLAR_R_REVERSED",
+  "data": {
+   "kind": "view2d-projected",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 0.0,
+     "theta_direction": 1.0
+    }
+   },
+   "x_range": [
+    0.0,
+    6.283185307179586
+   ],
+   "y_range": [
+    1.0,
+    0.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "linear",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "r_origin at the maximum",
+  "record": "projected_view",
+  "expect": "GSP_POLAR_R_ORIGIN",
+  "data": {
+   "kind": "view2d-projected",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 0.0,
+     "theta_direction": 1.0,
+     "r_origin": 1.0
+    }
+   },
+   "x_range": [
+    0.0,
+    6.283185307179586
+   ],
+   "y_range": [
+    0.0,
+    1.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "linear",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "r_origin above the maximum",
+  "record": "projected_view",
+  "expect": "GSP_POLAR_R_ORIGIN",
+  "data": {
+   "kind": "view2d-projected",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 0.0,
+     "theta_direction": 1.0,
+     "r_origin": 5.0
+    }
+   },
+   "x_range": [
+    0.0,
+    6.283185307179586
+   ],
+   "y_range": [
+    0.0,
+    1.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "linear",
+   "y_scale": "linear"
+  }
+ },
+ {
+  "name": "log radius non-positive r_origin",
+  "record": "projected_view",
+  "expect": "GSP_POLAR_R_ORIGIN",
+  "data": {
+   "kind": "view2d-projected",
+   "projection": {
+    "schema": "gsp.coordinate_transform.v1",
+    "kind": "polar",
+    "params": {
+     "theta_offset": 0.0,
+     "theta_direction": 1.0,
+     "r_origin": 0.0
+    }
+   },
+   "x_range": [
+    0.0,
+    6.283185307179586
+   ],
+   "y_range": [
+    1.0,
+    100.0
+   ],
+   "aspect_policy": "equal",
+   "x_scale": "linear",
+   "y_scale": "log"
+  }
+ }
+]

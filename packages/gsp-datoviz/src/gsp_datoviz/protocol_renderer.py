@@ -76,6 +76,7 @@ from . import path_lines as _path_lines
 from . import query_execution as _query_execution
 from . import visual_lowering as _visual_lowering
 from ._aligned_grid import create_aligned_panel
+from ._xform import apply_projection
 from ._axis_scales import refuse_minor_tick_overflow, shows_minor_ticks
 from ._text_markup import set_axis_label_markup, set_colorbar_title_markup
 from ._state import (
@@ -988,7 +989,7 @@ class DatovizV04ProtocolRenderer:
     axes3d_panels: dict[str, Any] = field(default_factory=dict, init=False)
     axes2_panels: dict[str, Any] = field(default_factory=dict, init=False)
     transform_adaptations: dict[str, tuple[str, ...]] = field(default_factory=dict, init=False)
-    # GSP-SCENE-058: native panels whose 4-sample hint passed the runtime checks; the
+    # GSP-SCENE-060: native panels whose 4-sample hint passed the runtime checks; the
     # request waits for a view's device limits (``_panel_msaa.realize_panel_msaa``).
     panel_msaa_planned: dict[str, Any] = field(default_factory=dict, init=False)
     # Sample count actually requested with dvz_panel_set_msaa per panel id (absent: none).
@@ -1845,6 +1846,8 @@ class DatovizV04ProtocolRenderer:
                 "available" if hasattr(self.dvz, "dvz_panel_transform_point") else "missing"
             ),
         }
+        # ARCH-XFORM-1: the projection follows the scales and domains it is validated against.
+        apply_projection(self.dvz, self.panel, view)
         return panel_view
 
     def propagate_view2d_links(self, source: View2D) -> tuple[View2D, ...]:

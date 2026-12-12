@@ -6,6 +6,7 @@ from typing import Any
 import numpy as np
 from gsp import Scene
 from gsp.protocol import ImageVisual, PointVisual, ResolvedCanvas, View2D
+from ._xform import refuse_projected_image_update
 from .protocol_renderer import _marker_area_values, _point_colors, _render_positions
 
 
@@ -39,6 +40,7 @@ def prepare(scene: Scene, old: Scene, result: Any, canvas: ResolvedCanvas) -> li
             sizes = sizes * np.float32((new_basis / old_basis) ** 2)
             plan.append((visual, prior, artist, offsets, colors, sizes))
         elif isinstance(visual, ImageVisual):
+            refuse_projected_image_update(scene, attachment.panel_id, visual.id)
             artist = next((a for a in axes.images if a.get_gid() == visual.id), None)
             if artist is None:
                 raise ValueError(f"no retained image artist for {visual.id}")

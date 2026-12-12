@@ -1,4 +1,4 @@
-"""GSP-SCENE-058: Datoviz lowers the panel MSAA hint onto SOURCE-pass panel MSAA."""
+"""GSP-SCENE-060: Datoviz lowers the panel MSAA hint onto SOURCE-pass panel MSAA."""
 
 from __future__ import annotations
 

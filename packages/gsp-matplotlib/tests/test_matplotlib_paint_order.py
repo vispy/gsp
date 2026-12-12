@@ -82,7 +82,7 @@ def test_attachment_order_beats_artist_default_zorders() -> None:
 
 
 def test_reference_declares_the_msaa_hint_instead_of_honouring_it() -> None:
-    """GSP-SCENE-058: Agg keeps its own antialiasing; the hint is a declared adaptation."""
+    """GSP-SCENE-060: Agg keeps its own antialiasing; the hint is a declared adaptation."""
     assert not capability_snapshot().supports_extension(PANEL_MSAA_CAPABILITY)
     plain: list[str] = []
     hinted: list[str] = []
@@ -93,5 +93,5 @@ def test_reference_declares_the_msaa_hint_instead_of_honouring_it() -> None:
     assert [item for item in hinted if item.startswith(PANEL_MSAA_ADAPTATION)] == [
         f"{PANEL_MSAA_ADAPTATION}: panel 'panel:main' requested 4 samples; the Matplotlib "
         "reference keeps Agg's analytic antialiasing and draws triangle fills "
-        "without edge antialiasing (GSP-SCENE-058)"
+        "without edge antialiasing (GSP-SCENE-060)"
     ]

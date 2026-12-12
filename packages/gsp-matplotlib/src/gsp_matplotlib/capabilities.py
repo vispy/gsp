@@ -8,6 +8,8 @@ from gsp.protocol import (
     AXES3D_GUIDE_CAPABILITY,
     DATA_BOX3D_CAPABILITY,
     SCENE_PAINT_ORDER_2D_CAPABILITY,
+    GUIDE_POLAR_CAPABILITY,
+    TRANSFORM_POLAR_CAPABILITY,
     VIEW2D_SCALE_LOG_CAPABILITY,
     VIEW2D_SCALE_SYMLOG_CAPABILITY,
     AxisProviderCapability,
@@ -274,6 +276,10 @@ def capability_snapshot() -> CapabilitySnapshot:
             view2d_scales=(VIEW2D_SCALE_LOG_CAPABILITY, VIEW2D_SCALE_SYMLOG_CAPABILITY),
             view2d_plot_background="rgba",
             view2d_axes=AXES2_CAPABILITIES,
+            # ARCH-XFORM-1 X4: registry entries drawn through Matplotlib transforms.
+            view2d_transforms=(TRANSFORM_POLAR_CAPABILITY,),
+            # ARCH-POLAR-1 P6: PolarAxisGuide drawn from the core layout reference.
+            view2d_projected_guides=(GUIDE_POLAR_CAPABILITY,),
         ),
         guide_layout_capability=GuideLayoutCapability(
             panel_text_title_alignment=True,

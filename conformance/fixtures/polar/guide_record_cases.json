@@ -1,0 +1,1522 @@
+[
+  {
+    "name": "default",
+    "expect": "valid",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "explicit_ticks_labels",
+    "expect": "valid",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "explicit",
+        "explicit_values": [
+          0.0,
+          1.5707963267948966,
+          3.141592653589793,
+          4.71238898038469
+        ],
+        "explicit_labels": [
+          "N",
+          "E",
+          "S",
+          "W"
+        ],
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "explicit",
+        "explicit_values": [
+          3.0,
+          6.0,
+          9.0
+        ],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.7853981633974483,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "styled_dash",
+    "expect": "valid",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": 16.0,
+        "tick_label_padding_px": 8.0,
+        "grid_width_px": 2.0,
+        "grid_dash": {
+          "pattern": [
+            6.0,
+            4.0
+          ],
+          "offset": 0.0
+        },
+        "grid_rgba": [
+          0.1,
+          0.6,
+          0.2,
+          1.0
+        ],
+        "spine_width_px": 3.0,
+        "spine_rgba": [
+          0.6,
+          0.1,
+          0.5,
+          1.0
+        ]
+      }
+    }
+  },
+  {
+    "name": "log_radius_ticks",
+    "expect": "valid",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-log-v1",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": null
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "grids_hidden",
+    "expect": "valid",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": false,
+      "r_grid_visible": false,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "ticks_none",
+    "expect": "valid",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "none",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "none",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "target_count_bounds",
+    "expect": "valid",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 2
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 64
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "target_count_null",
+    "expect": "valid",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": null
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "rlabel_negative",
+    "expect": "valid",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": -1.25,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "explicit_without_labels",
+    "expect": "valid",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "explicit",
+        "explicit_values": [
+          2.0,
+          4.5
+        ],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "symlog_kind_record",
+    "expect": "valid",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-symlog-v1",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": null
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "wrong_schema",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v2",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "unknown_key",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      },
+      "visible": true
+    }
+  },
+  {
+    "name": "missing_key",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "id_not_string",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": 3,
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "rlabel_bool",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": true,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "rlabel_string",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": "0.4",
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "rlabel_too_large",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 2000000.0,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "grid_not_bool",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": 1,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "theta_auto_log",
+    "expect": "GSP_POLAR_GUIDE_TICKS_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-log-v1",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": null
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "theta_auto_symlog",
+    "expect": "GSP_POLAR_GUIDE_TICKS_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-symlog-v1",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": null
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "backend_adapted",
+    "expect": "GSP_POLAR_GUIDE_TICKS_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "backend-adapted",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "unknown_tick_kind",
+    "expect": "GSP_POLAR_GUIDE_TICKS_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v9",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "target_count_one",
+    "expect": "GSP_POLAR_GUIDE_TICKS_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 1
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "target_count_65",
+    "expect": "GSP_POLAR_GUIDE_TICKS_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 65
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "target_count_float",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7.0
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "explicit_too_many",
+    "expect": "GSP_POLAR_GUIDE_TICKS_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "explicit",
+        "explicit_values": [
+          0.0,
+          1.0,
+          2.0,
+          3.0,
+          4.0,
+          5.0,
+          6.0,
+          7.0,
+          8.0,
+          9.0,
+          10.0,
+          11.0,
+          12.0,
+          13.0,
+          14.0,
+          15.0,
+          16.0,
+          17.0,
+          18.0,
+          19.0,
+          20.0,
+          21.0,
+          22.0,
+          23.0,
+          24.0,
+          25.0,
+          26.0,
+          27.0,
+          28.0,
+          29.0,
+          30.0,
+          31.0,
+          32.0,
+          33.0,
+          34.0,
+          35.0,
+          36.0,
+          37.0,
+          38.0,
+          39.0,
+          40.0,
+          41.0,
+          42.0,
+          43.0,
+          44.0,
+          45.0,
+          46.0,
+          47.0,
+          48.0,
+          49.0,
+          50.0,
+          51.0,
+          52.0,
+          53.0,
+          54.0,
+          55.0,
+          56.0,
+          57.0,
+          58.0,
+          59.0,
+          60.0,
+          61.0,
+          62.0,
+          63.0,
+          64.0
+        ],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "explicit_labels_mismatch",
+    "expect": "GSP_POLAR_GUIDE_TICKS_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "explicit",
+        "explicit_values": [
+          0.0,
+          1.0
+        ],
+        "explicit_labels": [
+          "a"
+        ],
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "explicit_empty",
+    "expect": "GSP_POLAR_GUIDE_TICKS_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "explicit",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "explicit_bool_value",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "explicit",
+        "explicit_values": [
+          true
+        ],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "auto_with_values",
+    "expect": "GSP_POLAR_GUIDE_TICKS_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [
+          1.0
+        ],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "auto_with_labels",
+    "expect": "GSP_POLAR_GUIDE_TICKS_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": [
+          "a"
+        ],
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "theta_explicit_too_large",
+    "expect": "GSP_POLAR_GUIDE_TICKS_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "explicit",
+        "explicit_values": [
+          2000000.0
+        ],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "labels_not_strings",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "explicit",
+        "explicit_values": [
+          0.0
+        ],
+        "explicit_labels": [
+          1
+        ],
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "tick_keys_mismatch",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7,
+        "minor": null
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "style_unknown_field",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null,
+        "tick_dash": null
+      }
+    }
+  },
+  {
+    "name": "style_missing_field",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "style_negative_width",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": -1.0,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "style_rgba_out_of_range",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": [
+          0.0,
+          0.0,
+          2.0,
+          1.0
+        ]
+      }
+    }
+  },
+  {
+    "name": "style_rgba_short",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": null,
+        "grid_rgba": [
+          0.0,
+          0.0,
+          1.0
+        ],
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "style_dash_empty",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": {
+          "pattern": [],
+          "offset": 0.0
+        },
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  },
+  {
+    "name": "style_dash_keys",
+    "expect": "GSP_POLAR_GUIDE_RECORD_INVALID",
+    "data": {
+      "schema": "gsp.polar_axis_guide.v1",
+      "id": "guide:polar",
+      "view_id": "view:polar",
+      "theta_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "r_ticks": {
+        "kind": "auto-linear-nice-v0",
+        "explicit_values": [],
+        "explicit_labels": null,
+        "target_count": 7
+      },
+      "rlabel_position_rad": 0.39269908169872414,
+      "theta_grid_visible": true,
+      "r_grid_visible": true,
+      "style": {
+        "tick_label_font_size_px": null,
+        "tick_label_padding_px": null,
+        "grid_width_px": null,
+        "grid_dash": {
+          "pattern": [
+            2.0,
+            2.0
+          ]
+        },
+        "grid_rgba": null,
+        "spine_width_px": null,
+        "spine_rgba": null
+      }
+    }
+  }
+]

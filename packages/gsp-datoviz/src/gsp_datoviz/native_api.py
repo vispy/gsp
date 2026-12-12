@@ -679,6 +679,38 @@ def apply_text_placement_domains(placement: Any, coord_space: str) -> tuple[int,
     return domains
 
 
+# ARCH-XFORM-1: interpolation of the DATA attachment being created on a projected panel
+# (None: the native default, CHORD). The session sets it around one visual's attachment.
+_ATTACH_INTERPOLATION: ContextVar[Any] = ContextVar(
+    "gsp_datoviz_attach_interpolation", default=None
+)
+
+
+@contextmanager
+def attach_interpolation(interpolation: Any) -> Iterator[None]:
+    """Bind the DATA attachments created inside the block to an interpolation policy."""
+    token = _ATTACH_INTERPOLATION.set(interpolation)
+    try:
+        yield
+    finally:
+        _ATTACH_INTERPOLATION.reset(token)
+
+
+def _apply_attach_interpolation(dvz: Any, desc: Any, coord_space: str) -> None:
+    interpolation = _ATTACH_INTERPOLATION.get()
+    if interpolation is None or getattr(interpolation, "value", interpolation) == "chord":
+        return
+    if coord_space != "data":
+        raise DatovizV04Unsupported(
+            "GSP_ATTACH_INTERPOLATION_INVALID: DATA interpolation needs a DATA attachment"
+        )
+    if not hasattr(desc, "interpolation") or not hasattr(dvz, "DVZ_COORD_INTERPOLATION_DATA"):
+        raise DatovizV04Unavailable(
+            "GSP_ATTACH_INTERPOLATION_UNSUPPORTED: DvzVisualAttachDesc has no interpolation"
+        )
+    desc.interpolation = int(dvz.DVZ_COORD_INTERPOLATION_DATA)
+
+
 def _apply_attach_domains(desc: Any, coord_space: str) -> None:
     domain_x, domain_y = _ATTACH_DOMAINS.get()
     if (domain_x, domain_y) == (0, 0):
@@ -738,6 +770,7 @@ def _visual_attach_desc(
             dvz, "DvzVisualViewportRect", "DVZ_VISUAL_VIEWPORT_AUTO", 0
         )
     _apply_attach_domains(desc, coord_space)
+    _apply_attach_interpolation(dvz, desc, coord_space)
     return desc
 
 

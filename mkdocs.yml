@@ -66,6 +66,8 @@ nav:
     - 3D data box and axes guide: specification/axes3d.md
     - Twin domains, axis sides and secondary axes: specification/axes2.md
     - Text markup (MathText): specification/text-markup.md
+    - Coordinate transforms and projected views: specification/xform.md
+    - Polar axis guides: specification/polar-guides.md
     - Capabilities and diagnostics: specification/capabilities.md
     - Queries and readback: specification/queries.md
     - Transports and extensions: specification/transports-extensions.md

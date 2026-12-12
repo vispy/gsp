@@ -42,6 +42,8 @@ from .protocol import (
     VectorVisual,
 )
 from .protocol.axes2 import AxisDomain, is_extra_guide, validate_scene_axes2
+from .protocol.coord_transforms import validate_scene_xform
+from .protocol.polar_guides import PolarAxisGuide, validate_scene_polar_guides
 from .protocol.axes3d import Axes3DGuide, validate_scene_axes3d_guides
 from .protocol.figure_title import rects_intersect
 from .protocol.ids import validate_id
@@ -92,6 +94,8 @@ class Scene:
     axes3d_guides: tuple[Axes3DGuide, ...] = ()
     # ARCH-AXES-2 (GSP-VIEW-021): twin data domains, at most one per View2D dimension.
     axis_domains: tuple[AxisDomain, ...] = ()
+    # ARCH-POLAR-1 P6 (GSP-SCENE-059): at most one PolarAxisGuide per polar projected View2D.
+    polar_axis_guides: tuple[PolarAxisGuide, ...] = ()
 
     def __post_init__(self) -> None:
         """Reject ambiguous panel, view, visual, attachment, and guide relationships."""
@@ -341,7 +345,26 @@ class Scene:
             ),
         )
         object.__setattr__(self, "axis_domains", tuple(self.axis_domains))
+        # ARCH-XFORM-1 (GSP-VIEW-022/023) before ARCH-AXES-2: a guide on a projected view
+        # reports the projection rule rather than a twin-domain one.
+        validate_scene_xform(self)
         validate_scene_axes2(self)
+        object.__setattr__(
+            self,
+            "polar_axis_guides",
+            validate_scene_polar_guides(
+                self.polar_axis_guides,
+                views2d=self.views2d,
+                other_view_ids=(view.id for view in self.views3d),
+                entity_ids=(
+                    self.id,
+                    *panel_ids,
+                    *(visual.id for visual in self.visuals),
+                    *(guide.id for guide in self.axis_guides),
+                    *(guide.id for guide in self.axes3d_guides),
+                ),
+            ),
+        )
 
     def _validate_view2d_links(self) -> None:
         """GSP-SCENE-021: links name distinct linear auto-aspect View2Ds sharing one range."""

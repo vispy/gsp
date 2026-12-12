@@ -17,6 +17,8 @@ class TransformKind(str, Enum):
 
     AFFINE_2D = "affine-2d"
     AFFINE_3D = "affine-3d"
+    # ARCH-XFORM-1 registry projection (GSP-VIEW-022); only valid as a View2D projection.
+    POLAR = "polar"
 
 
 class ViewKind(str, Enum):
@@ -24,6 +26,8 @@ class ViewKind(str, Enum):
 
     VIEW2D_LINEAR = "view2d-linear"
     VIEW3D_CAMERA = "view3d-camera"
+    # ARCH-XFORM-1 (GSP-VIEW-022): a View2D whose scaled values pass through a projection.
+    VIEW2D_PROJECTED = "view2d-projected"
 
 
 class TransformPlacement(str, Enum):
