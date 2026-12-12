@@ -510,6 +510,17 @@ class _RetainedView3DMeshAttachment:
 
 
 @dataclass
+class _RetainedFormulaBaseline:
+    """Formula placement whose line-box fraction follows display scale changes."""
+
+    native_text: Any
+    text: str
+    size_px: float
+    style: Any
+    placement: Any
+
+
+@dataclass
 class _RetainedView3DTextAttachment:
     """Source billboard anchors and retained Datoviz text handles."""
 

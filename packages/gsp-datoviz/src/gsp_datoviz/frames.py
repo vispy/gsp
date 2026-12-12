@@ -10,9 +10,11 @@ import numpy as np
 
 from gsp import Scene
 from gsp.frames import FrameCoordinator, FrameReason, initial_frame_layout
-from gsp.protocol import CanvasSize, ResolvedCanvas, ResolvedLayoutSnapshot
+from gsp.protocol import CanvasSize, ResolvedCanvas, ResolvedLayoutSnapshot, TextAnchorY
 
 from . import frame_data
+from ._text_markup import native_formula_box_extent
+from .text import _set_text_placement, _text_anchor_y_value
 
 from .native_api import (
     _ctypes_pointer_arg,
@@ -147,12 +149,31 @@ def install(session: Any, scene: Scene, renderer: Any) -> FrameCoordinator:
         renderer.live_navigation = None
 
     prepared: list[Any] = []
+    formula_baselines: list[tuple[Any, float]] = []
 
     def preflight(updated: Scene) -> None:
-        nonlocal prepared
+        nonlocal prepared, formula_baselines
         prepared = []
+        formula_baselines = []
         assert updated.canvas_size is not None
-        prepared = frame_data.prepare(updated, current()[0], renderer, resolve(updated.canvas_size))
+        canvas = resolve(updated.canvas_size)
+        prepared = frame_data.prepare(updated, current()[0], renderer, canvas)
+        if (canvas.device_scale_x, canvas.device_scale_y) != (
+            renderer.resolved_canvas.device_scale_x,
+            renderer.resolved_canvas.device_scale_y,
+        ):
+            screen_scale = (canvas.device_scale_x + canvas.device_scale_y) / 2.0
+            for record in renderer.retained_formula_baselines:
+                box = native_formula_box_extent(
+                    d, renderer.scene, record.text, record.size_px * screen_scale, record.style
+                )
+                if box is None:
+                    raise ValueError(
+                        "GSP_TEXT_MARKUP_UNSUPPORTED: formula baseline needs native box metrics"
+                    )
+                formula_baselines.append(
+                    (record, _text_anchor_y_value(TextAnchorY.BASELINE, formula_box=box))
+                )
 
     def apply(updated: Scene, canvas: ResolvedCanvas, fresh: ResolvedLayoutSnapshot) -> None:
         nonlocal layout
@@ -186,6 +207,10 @@ def install(session: Any, scene: Scene, renderer: Any) -> FrameCoordinator:
         renderer.resolved_canvas = canvas
         renderer.canvas_size = updated.canvas_size
         renderer.width, renderer.height = canvas.framebuffer_width, canvas.framebuffer_height
+        for record, anchor in formula_baselines:
+            record.placement.text_anchor[1] = anchor
+            _set_text_placement(d, record.native_text, record.placement)
+        formula_baselines.clear()
         try:
             frame_data.apply(prepared, renderer, coordinator.traffic)
         finally:

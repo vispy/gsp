@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 import numpy.typing as npt
 from gsp.protocol import (
+    TextAnchorY,
     TextMarkup,
     LAYOUT_ALIGNED_GRID_UNSUPPORTED,
     DepthMode,
@@ -32,6 +33,7 @@ from gsp.protocol import (
     VisualTransformBinding,
     project_view3d_data_point,
     validate_mesh_visual_texture2d_unlit,
+    is_formula,
 )
 from gsp.protocol.color_mapping import (
     resolve_color_scale,
@@ -45,7 +47,7 @@ from gsp_datoviz.latest_api_contract import (
 from ._xform import projected_image_items
 from ._paint_order import set_unlit_for_source_paint
 from ._text_batches import add_text_visual_items, native_text_batches_enabled
-from ._text_markup import set_style_markup
+from ._text_markup import native_formula_box_extent, set_style_markup
 from ._aligned_grid import aligned_panel_ids
 from . import path_lines
 from ._lighting import configure_sphere_panel_lights, configure_sphere_material
@@ -66,6 +68,7 @@ from ._state import (
     DVZ_QUERY_CAPABILITY_PIXEL,
     DatovizV04Unavailable,
     DatovizV04Unsupported,
+    _RetainedFormulaBaseline,
     _RetainedView2DPositionUpload,
     _RetainedView3DMeshAttachment,
     _RetainedView3DTextAttachment,
@@ -1051,6 +1054,31 @@ def _configure_texture2d_unlit_mesh(
     self.sampled_fields[visual.id] = sampled_field
 
 
+def _formula_text_anchor_y(
+    self: DatovizV04ProtocolRenderer,
+    text: str,
+    markup: TextMarkup,
+    anchor: TextAnchorY,
+    size_px: float,
+    style: Any,
+) -> tuple[float, bool]:
+    # Native math also handles a single-line escaped dollar through its formula path.
+    native_formula = is_formula(text, markup) or (
+        markup is TextMarkup.MATHTEXT and r"\$" in text and "\n" not in text
+    )
+    if not native_formula or anchor is not TextAnchorY.BASELINE:
+        return _text_anchor_y_value(anchor), False
+    # Explicit genfrac rule thickness is in output pixels. Measure at the emitted
+    # size so the line-box fraction also matches a scaled display.
+    screen_scale = (self.resolved_canvas.device_scale_x + self.resolved_canvas.device_scale_y) / 2.0
+    box = native_formula_box_extent(self.dvz, self.scene, text, size_px * screen_scale, style)
+    if box is None:
+        raise DatovizV04Unsupported(
+            "GSP_TEXT_MARKUP_UNSUPPORTED: formula baseline needs native box metrics"
+        )
+    return _text_anchor_y_value(anchor, formula_box=box), True
+
+
 def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any:
     """Create retained 2D text or projected screen-facing 3D billboards."""
     diagnostics = datoviz_v04_text_diagnostics(self.dvz)
@@ -1184,7 +1212,9 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
         placement.offset[0] = float(offsets[index, 0])
         placement.offset[1] = float(offsets[index, 1])
         placement.text_anchor[0] = _text_anchor_x_value(anchor_x[index])
-        placement.text_anchor[1] = _text_anchor_y_value(anchor_y[index])
+        placement.text_anchor[1], formula_baseline = _formula_text_anchor_y(
+            self, text_value, visual.markup, anchor_y[index], float(sizes[index]), style
+        )
         placement.has_text_anchor = True
         placement.angle = float(rotations[index])
         placement.depth_test = False
@@ -1195,6 +1225,10 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
             # ARCH-AXES-2 (native AX2-01): DATA text bound to a twin domain.
             apply_text_placement_domains(placement, placement_space.value)
         _set_text_placement(self.dvz, text, placement)
+        if formula_baseline and not is_billboard3d:
+            self.retained_formula_baselines.append(
+                _RetainedFormulaBaseline(text, text_value, float(sizes[index]), style, placement)
+            )
         self.dvz.dvz_text_set_string(text, text_value.encode("utf-8"))
         texts.append(text)
 
@@ -1249,7 +1283,16 @@ def _update_billboard_text_placements(self: DatovizV04ProtocolRenderer, view3d: 
             placement.position[1] = position_y
             placement.position[2] = 0.0
             placement.text_anchor[0] = _text_anchor_x_value(anchor_x[index])
-            placement.text_anchor[1] = _text_anchor_y_value(anchor_y[index])
+            style = self.dvz.dvz_text_style()
+            style.renderer = _text_renderer_value(self.dvz)
+            placement.text_anchor[1], _ = _formula_text_anchor_y(
+                self,
+                visual.texts[index],
+                visual.markup,
+                anchor_y[index],
+                self._scale_canvas_px(float(visual.font_size_values()[index])),
+                style,
+            )
             placement.has_text_anchor = True
             placement.angle = float(rotations[index])
             placement.depth_test = False

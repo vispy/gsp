@@ -394,6 +394,7 @@ from ._state import (
 )
 from ._state import (
     _RetainedView3DTextAttachment as _RetainedView3DTextAttachment,
+    _RetainedFormulaBaseline as _RetainedFormulaBaseline,
 )
 from ._state import (
     _ScalarVisualData as _ScalarVisualData,
@@ -967,6 +968,9 @@ class DatovizV04ProtocolRenderer:
         default_factory=dict, init=False
     )
     visuals: dict[str, Any] = field(default_factory=dict, init=False)
+    retained_formula_baselines: list[_RetainedFormulaBaseline] = field(
+        default_factory=list, init=False
+    )
     # GSP-SCENE-026: TextVisual ids attached with ClipScope.PANEL.
     panel_clip_visual_ids: frozenset[str] = frozenset()
     sampled_fields: dict[str, Any] = field(default_factory=dict, init=False)

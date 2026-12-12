@@ -164,8 +164,19 @@ def _text_anchor_x_value(anchor: TextAnchorX) -> float:
     raise ValueError(f"unsupported text horizontal anchor: {anchor.value}")
 
 
-def _text_anchor_y_value(anchor: TextAnchorY) -> float:
-    # Datoviz's single-line SDF layout box ends at the baseline (y-down box fraction
+def _text_anchor_y_value(
+    anchor: TextAnchorY, *, formula_box: tuple[float, float] | None = None
+) -> float:
+    if anchor == TextAnchorY.BASELINE and formula_box is not None:
+        ascent, descent = formula_box
+        height = ascent + descent
+        if not np.isfinite(height) or ascent < 0 or descent < 0 or height <= 0:
+            raise DatovizV04Unsupported(
+                "GSP_TEXT_MARKUP_UNSUPPORTED: invalid native formula line-box metrics"
+            )
+        # Formula boxes include descent; their mathematical baseline is inside the box.
+        return ascent / height
+    # Datoviz's plain single-line SDF layout box ends at the baseline (y-down box fraction
     # 1.0); descenders extend below it. BASELINE is therefore exact, while BOTTOM
     # shares the baseline and leaves descenders below the anchor (an approximation
     # until Datoviz exposes descent-inclusive box anchors).
