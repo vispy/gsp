@@ -44,7 +44,7 @@ Precision rules for adapters that store positions as float32:
 
 ## Axes guide
 
-`GSP-SCENE-050`: An `Axes3DGuide` describes the box panes, grids, axis lines, ticks and labels of one `View3D`. It follows `ADR-XXXX-axes3d-guide-v1` with the ARCH-3D-1 data-box addition.
+`GSP-SCENE-050`: An `Axes3DGuide` describes the box panes, grids, axis lines, ticks and labels of one `View3D`. ADR-0046 records the implemented guide and the ARCH-3D-1 data-box addition.
 
 | Field | Rule |
 |---|---|
