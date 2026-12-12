@@ -1263,12 +1263,21 @@ def _marker_shapes(dvz: Any, shapes: tuple[MarkerShape, ...]) -> npt.NDArray[np.
 def _marker_shape_value(dvz: Any, shape: MarkerShape) -> int:
     name = _MARKER_SHAPE_NAMES[shape]
     value = getattr(dvz, name, None)
-    if value is not None:
-        return int(value)
-    enum_type = getattr(dvz, "DvzMarkerShape", None)
-    if enum_type is not None:
-        return int(getattr(enum_type, name))
-    return _MARKER_SHAPE_FALLBACKS[shape]
+    if value is None:
+        enum_type = getattr(dvz, "DvzMarkerShape", None)
+        if enum_type is None and shape in _MARKER_SHAPE_FALLBACKS:
+            return _MARKER_SHAPE_FALLBACKS[shape]
+        value = getattr(enum_type, name, None)
+    if shape is MarkerShape.THIN_DIAMOND:
+        # A newer Python binding may be loading an older shared library.
+        supported = getattr(dvz, "dvz_symbol_builtin_supported", None)
+        if value != 21 or not callable(supported) or not supported(int(value)):
+            raise DatovizV04Unsupported(
+                f"Marker shape {shape.value!r} requires Datoviz {name} = 21 and native support"
+            )
+    if value is None:
+        raise DatovizV04Unsupported(f"Datoviz marker shape {name} is unavailable")
+    return int(value)
 
 
 def _stroke_cap_value(dvz: Any, cap: StrokeCap) -> int:

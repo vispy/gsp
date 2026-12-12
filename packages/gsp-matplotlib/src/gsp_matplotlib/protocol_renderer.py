@@ -157,6 +157,8 @@ _DIAMOND_PATH = matplotlib.path.Path(
     closed=True,
 )
 
+_THIN_DIAMOND_PATH = _DIAMOND_PATH.transformed(matplotlib.transforms.Affine2D().scale(0.6, 1.0))
+
 _STROKE_CAPS_MPL = {
     StrokeCap.BUTT: "butt",
     StrokeCap.ROUND: "round",
@@ -1785,22 +1787,26 @@ def render_marker_visual(
         axes, visual, visual.positions, view, view3d, transform_resources
     )
     shapes = visual.shape_values()
-    areas = _marker_area_values(axes, _inset_marker_diameters(visual, shapes), offsets.shape[0])
+    diameters, saturated = _marker_path_sizes(visual, shapes)
+    areas = _marker_area_values(axes, diameters, offsets.shape[0])
     fill_colors = _marker_fill_colors(visual, color_scales=color_scales)
     stroke_color = _rgba_tuple(_rgba_for_matplotlib(visual.stroke_color))
     angles = visual.angle_values()
 
     collections: list[matplotlib.collections.PathCollection] = []
     for index, (shape, angle) in enumerate(zip(shapes, angles, strict=True)):
+        stroke_only = saturated[index]
         collection = matplotlib.collections.PathCollection(
             [_marker_path(shape, float(angle))],
             sizes=[areas[index]],
             # DATA offsets stay float64 into the offset transform (projection included).
             offsets=np.array([[offsets[index, 0], offsets[index, 1]]], dtype=np.float64),
             offset_transform=transform,
-            facecolors=[fill_colors[index]],
+            facecolors=[stroke_color if stroke_only else fill_colors[index]],
             edgecolors=[stroke_color],
-            linewidths=_linewidth_from_pixel_width(axes, visual.stroke_width),
+            linewidths=0.0
+            if stroke_only
+            else _linewidth_from_pixel_width(axes, visual.stroke_width),
         )
         collection.set_transform(matplotlib.transforms.IdentityTransform())
         if shape in _STROKE_INSET_FACTOR:
@@ -2662,39 +2668,47 @@ def _logical_figure_dpi(figure: object) -> float:
     return float(dpi)
 
 
-# GSP-VIS-008: disc, square and diamond strokes lie inside the marker outline.
+# GSP-VIS-008: disc, square and both diamond strokes lie inside the marker outline.
 # Matplotlib centres a stroke on its path, so shrink the path by the stroke's
 # reach (half on each side of the outline) along the shape's inradius.
 _STROKE_INSET_FACTOR = {
     MarkerShape.DISC: 1.0,
     MarkerShape.SQUARE: 1.0,
     MarkerShape.DIAMOND: float(np.sqrt(2.0)),
+    MarkerShape.THIN_DIAMOND: math.hypot(1.0, 0.6) / 0.6,
 }
 
 
-def _inset_marker_diameters(
+def _marker_path_sizes(
     visual: MarkerVisual, shapes: tuple[MarkerShape, ...]
-) -> npt.NDArray[np.float32] | np.ndarray | float:
-    """Return path diameters whose centred stroke paints within ``visual.sizes``."""
-    if visual.stroke_width <= 0 or int(visual.stroke_color[3]) == 0:
-        return visual.sizes
+) -> tuple[np.ndarray | float, npt.NDArray[np.bool_]]:
+    """Return each path diameter and whether the stroke covers its entire interior."""
     count = len(shapes)
-    diameters = np.array(
-        np.broadcast_to(np.asarray(visual.sizes, dtype=np.float64).reshape(-1), (count,))
-        if isinstance(visual.sizes, np.ndarray)
-        else np.full((count,), float(visual.sizes)),
-        dtype=np.float64,
-    )
+    saturated = np.zeros(count, dtype=np.bool_)
+    if visual.stroke_width <= 0 or int(visual.stroke_color[3]) == 0:
+        return visual.sizes, saturated
+    diameters = np.broadcast_to(
+        np.asarray(visual.sizes, dtype=np.float64).reshape(-1), (count,)
+    ).copy()
     for index, shape in enumerate(shapes):
         factor = _STROKE_INSET_FACTOR.get(shape)
-        if factor is not None:
-            diameters[index] = max(diameters[index] - factor * visual.stroke_width, 0.0)
-    return diameters.astype(np.float32)
+        if factor is None:
+            continue
+        inset = factor * visual.stroke_width
+        # The inradius is diameter / (2 * factor). Once the stroke reaches
+        # the centre, paint the original path once in the stroke colour.
+        if diameters[index] <= 2 * inset:
+            saturated[index] = True
+        else:
+            diameters[index] -= inset
+    return diameters.astype(np.float32), saturated
 
 
 def _marker_path(shape: MarkerShape, angle: float) -> matplotlib.path.Path:
     if shape == MarkerShape.DIAMOND:
         path = _DIAMOND_PATH
+    elif shape == MarkerShape.THIN_DIAMOND:
+        path = _THIN_DIAMOND_PATH
     elif shape == MarkerShape.CROSS:
         path = _filled_cross_path()
     else:

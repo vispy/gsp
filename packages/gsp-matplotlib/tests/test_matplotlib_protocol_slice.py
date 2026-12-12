@@ -1329,6 +1329,14 @@ def test_marker_diamond_path_uses_bbox_diameter_semantics():
     np.testing.assert_allclose([bbox.x0, bbox.x1, bbox.y0, bbox.y1], [-0.5, 0.5, -0.5, 0.5])
 
 
+def test_thin_diamond_rotates_centered_vertices_after_scaling():
+    path = _marker_path(MarkerShape.THIN_DIAMOND, 0.0)
+    vertices = np.array([[0, 5], [3, 0], [0, -5], [-3, 0], [0, 5]])
+    np.testing.assert_allclose(10 * path.vertices, vertices)
+    rotated = _marker_path(MarkerShape.THIN_DIAMOND, np.pi / 2)
+    np.testing.assert_allclose(10 * rotated.vertices, vertices @ [[0, 1], [-1, 0]], atol=1e-12)
+
+
 def test_render_mesh_visual_creates_poly_collection_for_uniform_color():
     """Strict 2D MeshVisual renders as filled Matplotlib polygons."""
     fig, ax = plt.subplots()

@@ -231,7 +231,12 @@ def test_cross_marker_keeps_distinct_fill_and_stroke() -> None:
 
 @pytest.mark.parametrize(
     ("shape", "outer"),
-    [(MarkerShape.DISC, 40.0), (MarkerShape.SQUARE, 40.0), (MarkerShape.DIAMOND, 40.0)],
+    [
+        (MarkerShape.DISC, 40.0),
+        (MarkerShape.SQUARE, 40.0),
+        (MarkerShape.DIAMOND, 40.0),
+        (MarkerShape.THIN_DIAMOND, 40.0),
+    ],
 )
 def test_marker_stroke_lies_inside_the_outline(shape: MarkerShape, outer: float) -> None:
     """GSP-VIS-008: ``sizes`` is the outer extent; a transparent fill stays hollow."""
@@ -257,13 +262,80 @@ def test_marker_stroke_lies_inside_the_outline(shape: MarkerShape, outer: float)
         red = (image[..., 0] >= 200) & (image[..., 1] <= 80) & (image[..., 2] <= 80)
         rows, columns = np.flatnonzero(red.any(1)), np.flatnonzero(red.any(0))
         # Outer painted extent equals ``sizes`` (antialiasing: one pixel either way).
-        assert abs((columns.max() - columns.min() + 1) - outer) <= 2.0
+        width = 0.6 * outer if shape is MarkerShape.THIN_DIAMOND else outer
+        assert abs((columns.max() - columns.min() + 1) - width) <= 2.0
         assert abs((rows.max() - rows.min() + 1) - outer) <= 2.0
         # Hollow centre: the transparent fill leaves the background visible.
         center = result.axes.transAxes.transform((0.5, 0.5))
         assert _is_white(_pixel(image, float(center[0]), float(center[1])))
     finally:
         plt.close(result.figure)
+
+
+def _render_marker_control(visual: MarkerVisual) -> tuple[np.ndarray, np.ndarray]:
+    view = View2D(id="view:stroke", panel_id="panel:stroke")
+    result = render_protocol_scene_with_layout(
+        visuals=(visual,),
+        view=view,
+        canvas_size=CanvasSize.pixel_exact(200, 200),
+        panel_id=view.panel_id,
+    )
+    try:
+        result.axes.set_axis_off()
+        return _raster(result.figure), result.axes.transAxes.transform((0.5, 0.5))
+    finally:
+        plt.close(result.figure)
+
+
+@pytest.mark.parametrize(
+    ("shape", "diameter", "width"),
+    [
+        (MarkerShape.THIN_DIAMOND, 10.0, 6.0),
+        (MarkerShape.THIN_DIAMOND, 40.0, 11.0),
+        (MarkerShape.DIAMOND, 40.0, 15.0),
+        (MarkerShape.SQUARE, 40.0, 20.0),
+        (MarkerShape.DISC, 40.0, 44.0),
+    ],
+)
+def test_saturated_marker_paints_outer_path_once(shape, diameter, width):
+    from dataclasses import replace
+
+    # A translucent stroke makes any second pass or leaking blue fill visible.
+    stroke = np.array([255, 0, 0, 128], dtype=np.uint8)
+    visual = MarkerVisual(
+        id="visual:saturated",
+        positions=np.zeros((1, 2), dtype=np.float32),
+        shape=shape,
+        sizes=diameter,
+        angle=0.25,
+        fill_colors=np.array([[0, 0, 255, 255]], dtype=np.uint8),
+        stroke_color=stroke,
+        stroke_width=width,
+    )
+    reference = replace(visual, stroke_width=0.0, fill_colors=stroke[None, :])
+    image, _ = _render_marker_control(visual)
+    assert np.min(image[..., 1]) < 150
+    np.testing.assert_array_equal(image, _render_marker_control(reference)[0])
+
+
+@pytest.mark.parametrize("saturated_last", [False, True])
+def test_mixed_saturated_markers_keep_painter_order(saturated_last):
+    # Both items share their centre. The larger square still has a blue interior.
+    shapes = (MarkerShape.THIN_DIAMOND, MarkerShape.SQUARE)
+    sizes = np.array([20.0, 60.0], dtype=np.float32)
+    visual = MarkerVisual(
+        id="visual:mixed",
+        positions=np.zeros((2, 2), dtype=np.float32),
+        shape=shapes[::-1] if saturated_last else shapes,
+        sizes=sizes[::-1] if saturated_last else sizes,
+        fill_colors=np.tile(np.array([0, 0, 255, 255], dtype=np.uint8), (2, 1)),
+        stroke_color=np.array([255, 0, 0, 255], dtype=np.uint8),
+        stroke_width=12.0,
+    )
+    image, (cx, cy) = _render_marker_control(visual)
+    expected = [255, 0, 0] if saturated_last else [0, 0, 255]
+    np.testing.assert_array_equal(_pixel(image, cx, cy)[:3], expected)
+    np.testing.assert_array_equal(_pixel(image, cx + 15, cy)[:3], [0, 0, 255])
 
 
 # --------------------------------------------------------------------------------------

@@ -64,6 +64,7 @@ class MarkerShape(str, Enum):
     SQUARE = "square"
     TRIANGLE = "triangle"
     DIAMOND = "diamond"
+    THIN_DIAMOND = "thin_diamond"
     CROSS = "cross"
 
 

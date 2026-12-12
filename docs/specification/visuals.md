@@ -94,7 +94,7 @@ The default `legacy` shading preserves existing v1 backend appearance and does n
 | Field | Type | Cardinality/default
 |---|---|---|
 | `positions` | float array | `(N,2)` or accepted `(N,3)`
-| `shape` | marker enum or tuple | scalar or `N`; disc, square, triangle, diamond, cross
+| `shape` | marker enum or tuple | scalar or `N`; disc, square, triangle, diamond, `thin_diamond`, cross
 | `fill_colors` | RGBA array or null | `(N,4)` or scalar encoding
 | `sizes` | non-negative float | scalar or `(N,)` diameter
 | `angle` | finite radians | scalar or `(N,)`; default `0`
@@ -103,7 +103,9 @@ The default `legacy` shading preserves existing v1 backend appearance and does n
 
 `GSP-VIS-007`: marker angle is radians, measured according to the panel orientation contract. Marker shape substitution is adapted support and reports the requested and realized shapes.
 
-`GSP-VIS-008`: for disc, square and diamond markers the stroke lies inside the marker outline. `sizes` is the outer painted extent (diameter, side or diagonal) and the stroke covers the outermost `stroke_width` pixels, measured perpendicular to the outline; a fully transparent fill leaves a hollow outline. Stroke placement for triangle and cross markers is not yet specified.
+A `thin_diamond` is a centered rhombus. Before rotation its vertical diagonal equals the item size `s` and its horizontal diagonal equals `0.6s`. Its vertices relative to the marker position are `(0, ±0.5s)` and `(±0.3s, 0)`. The marker angle rotates these vertices about the marker position.
+
+`GSP-VIS-008`: for disc, square, diamond and thin diamond markers the stroke lies inside the marker outline. `sizes` is the outer painted extent (diameter, side or diagonal) and the stroke covers the outermost `stroke_width` pixels, measured perpendicular to the outline; a fully transparent fill leaves a hollow outline. Stroke placement for triangle and cross markers is not yet specified.
 
 ## Segments and paths
 

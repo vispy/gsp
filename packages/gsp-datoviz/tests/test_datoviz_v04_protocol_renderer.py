@@ -4375,6 +4375,55 @@ def test_add_marker_visual_uses_dvz_marker_attributes_shape_angle_and_style():
     assert add_visual_call[:3] == ("add_visual", "panel", "marker-visual")
 
 
+def _thin_diamond_markers():
+    return MarkerVisual(
+        id="visual:diamonds",
+        positions=np.zeros((2, 2), dtype=np.float32),
+        shape=(MarkerShape.DIAMOND, MarkerShape.THIN_DIAMOND),
+        fill_colors=np.full((2, 4), 255, dtype=np.uint8),
+        sizes=np.array([10, 20], dtype=np.float32),
+        angle=np.array([0, 0.5], dtype=np.float32),
+    )
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_thin_diamond_uploads_native_shape_diameter_and_angle(nested):
+    fake = FakeDatovizV04WithQueryCapabilities()
+    fake.dvz_symbol_builtin_supported = lambda code: code == 21
+    if nested:
+        fake.DvzMarkerShape = SimpleNamespace(
+            DVZ_MARKER_SHAPE_DIAMOND=3, DVZ_MARKER_SHAPE_THIN_DIAMOND=21
+        )
+    else:
+        fake.DVZ_MARKER_SHAPE_THIN_DIAMOND = 21
+    renderer = DatovizV04ProtocolRenderer(dvz=fake, width=320, height=240)
+    renderer.add_marker_visual(_thin_diamond_markers())
+    data = {call[2]: call[3] for call in _calls(fake, "set_data")}
+    assert data["shape"].dtype == np.uint32
+    np.testing.assert_array_equal(data["shape"], [3, 21])
+    np.testing.assert_array_equal(data["diameter_px"], [10, 20])
+    np.testing.assert_array_equal(data["angle"], [0, 0.5])
+
+
+@pytest.mark.parametrize(
+    "facade", ["missing", "old_enum", "wrong_value", "old_library", "unsupported"]
+)
+def test_thin_diamond_requires_native_support_before_allocation(facade):
+    fake = FakeDatovizV04WithQueryCapabilities()
+    if facade == "old_enum":
+        fake.DvzMarkerShape = SimpleNamespace(DVZ_MARKER_SHAPE_DIAMOND=3)
+    elif facade == "wrong_value":
+        fake.DVZ_MARKER_SHAPE_THIN_DIAMOND = 3
+    elif facade in {"old_library", "unsupported"}:
+        fake.DVZ_MARKER_SHAPE_THIN_DIAMOND = 21
+        if facade == "unsupported":
+            fake.dvz_symbol_builtin_supported = lambda code: False
+    renderer = DatovizV04ProtocolRenderer(dvz=fake, width=320, height=240)
+    with pytest.raises(DatovizV04Unsupported, match="DVZ_MARKER_SHAPE_THIN_DIAMOND = 21"):
+        renderer.add_marker_visual(_thin_diamond_markers())
+    assert not _calls(fake, "marker")
+
+
 def test_add_marker_visual_cpu_premaps_scalar_fill_to_canonical_rgba8():
     scale = _test_color_scale(colormap_id=ColorMapId.GRAY)
     fake = FakeDatovizV04WithQueryCapabilities()
