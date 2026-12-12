@@ -30,6 +30,7 @@ from gsp_datoviz._panel_msaa import (
     panel_msaa_unavailable_reason,
     plan_panel_msaa,
     realize_panel_msaa,
+    view3d_msaa_pass_problem,
 )
 from gsp_datoviz._state import DatovizV04Unsupported
 from gsp_datoviz.capabilities import gsp_capability_snapshot_from_datoviz
@@ -240,7 +241,7 @@ def test_realize_ignores_renderers_without_panel_msaa_state():
 def test_older_runtimes_report_a_quality_adaptation(kwargs, reason):
     dvz, calls = _fake_dvz(**kwargs)
     assert panel_msaa_unavailable_reason(dvz) == reason
-    assert not panel_msaa_ready(dvz)
+    assert panel_msaa_ready(dvz) == (kwargs.get("scopes") == 1)
     adaptation = _apply(dvz)
     assert adaptation is not None
     assert adaptation.startswith(f"{PANEL_MSAA_ADAPTATION}: panel 'panel:main'")
@@ -261,12 +262,43 @@ def test_device_sample_limit_is_respected():
     assert panel_msaa_ready(dvz, {"max_color_sample_count": 8})
 
 
-def test_view3d_and_phased_panels_are_left_single_sample():
+def test_view3d_uses_opaque_scope_without_requiring_source_paint_order():
+    dvz, calls = _fake_dvz(scopes=1, order=0)
+    assert _apply(dvz, has_view3d=True) is None
+    renderer = _renderer(dvz)
+    realize_panel_msaa(renderer, "view:off", "offscreen")
+    assert calls == [("native-panel", True, 4, False)]
+    assert renderer.panel_msaa_effective == {"offscreen": {"panel:main": 4}}
+    assert "source_paint_scope_missing" in _apply(dvz)
+    source_only, _ = _fake_dvz(scopes=2)
+    assert "opaque_scope_missing" in _apply(source_only, has_view3d=True)
+
+
+def test_2d_phased_panels_are_left_single_sample():
+    dvz, calls = _fake_dvz(order=0)
+    assert "not in SOURCE paint order" in _apply(dvz)
+    assert calls == []
+
+
+def test_declined_panel_records_single_sample_for_each_view_without_query():
     dvz, calls = _fake_dvz()
-    assert "View3D" in _apply(dvz, has_view3d=True)
-    phased, phased_calls = _fake_dvz(order=0)
-    assert "not in SOURCE paint order" in _apply(phased)
-    assert calls == phased_calls == []
+    renderer = _renderer(dvz, planned=())
+    renderer.panel_msaa_fallback = {"panel:main"}
+    for label in ("offscreen", "live"):
+        realize_panel_msaa(renderer, "view:" + label, label)
+    assert calls == dvz.queried == []
+    assert renderer.panel_msaa_effective == {
+        "offscreen": {"panel:main": 1},
+        "live": {"panel:main": 1},
+    }
+
+
+@pytest.mark.parametrize("alpha", [255, 128])
+def test_view3d_authored_opacity_check_is_panel_scoped(alpha):
+    fill = _fill("visual:triangle", [[[0, 0], [1, 0], [0, 1]]], (30, 90, 200, alpha))
+    scene = _scene([fill], 4)
+    assert (view3d_msaa_pass_problem(scene, "panel:main") is None) == (alpha == 255)
+    assert view3d_msaa_pass_problem(scene, "another-panel") is None
 
 
 def test_native_errors_are_not_ignored():
@@ -285,8 +317,13 @@ def test_capability_follows_the_runtime_scopes(monkeypatch):
     assert caps.supports_extension(PANEL_MSAA_CAPABILITY) == panel_msaa_ready(datoviz, raw_fields)
     if not callable(getattr(datoviz, "dvz_msaa_supported_scopes", None)):
         return
-    # Same binding, opaque-only scope: the setter is still there but the extension goes.
+    # Opaque-only support advertises the hint for 3D; 2D still needs SOURCE scope.
     monkeypatch.setattr(datoviz, "dvz_msaa_supported_scopes", lambda: 1)
+    caps = gsp_capability_snapshot_from_datoviz(raw, dvz=datoviz)
+    assert caps.supports_extension(PANEL_MSAA_CAPABILITY)
+    assert "source_paint_scope_missing" in panel_msaa_unavailable_reason(datoviz)
+    assert panel_msaa_unavailable_reason(datoviz, has_view3d=True) is None
+    monkeypatch.setattr(datoviz, "dvz_msaa_supported_scopes", lambda: 0)
     caps = gsp_capability_snapshot_from_datoviz(raw, dvz=datoviz)
     assert not caps.supports_extension(PANEL_MSAA_CAPABILITY)
 
@@ -465,8 +502,69 @@ def _wedges(cx=0.5, cy=0.5, r=0.42, count=5, n=120):
 def _require_native():
     import datoviz
 
-    if not panel_msaa_ready(datoviz):
+    if panel_msaa_unavailable_reason(datoviz) is not None:
         pytest.skip("Datoviz runtime does not report SOURCE-paint MSAA")
+
+
+@native
+@pytest.mark.parametrize(("alpha", "view_limit"), [(255, None), (128, None), (255, 2)])
+def test_view3d_mesh_frame_samples_match_reported_effective_count(alpha, view_limit, monkeypatch):
+    from dataclasses import replace
+    import datoviz
+    from PIL import Image
+    from gsp.backends import SessionRequest
+    from gsp.protocol import (
+        Camera3D,
+        CoordinateSpace,
+        MeshVisual,
+        OrthographicProjection3D,
+        View3D,
+        QueryStatus,
+        View3DMeshTrianglePickRequest,
+    )
+    from gsp_datoviz.session import DatovizSession
+
+    if view_limit is not None:
+        _patch_view_query(monkeypatch, _limit_to(view_limit))
+    visual = MeshVisual(
+        "visual:triangle",
+        np.asarray([[-0.8, -0.6, 0], [0.7, -0.4, 0], [0.1, 0.8, 0]], dtype=np.float32),
+        np.asarray([[0, 1, 2]], dtype=np.uint32),
+        CoordinateSpace.DATA,
+        color=np.asarray([30, 90, 200, alpha], dtype=np.uint8),
+    )
+    view = View3D(
+        "view:main",
+        "panel:main",
+        Camera3D(eye=(0, 0, 3), target=(0, 0, 0), up=(0, 1, 0)),
+        OrthographicProjection3D(xlim=(-1, 1), ylim=(-1, 1), near_far=(0.1, 10)),
+    )
+    scene = replace(
+        _scene([], 4),
+        visuals=(visual,),
+        views2d=(),
+        views3d=(view,),
+        attachments=(VisualAttachment(visual.id, "panel:main", view.id),),
+    )
+    with DatovizSession(request=SessionRequest()) as session:
+        renderer = session.render(scene)
+        png = renderer.capture_png_bytes()
+        image = np.asarray(Image.open(io.BytesIO(png)).convert("RGB")).astype(int)
+        assert np.any(image[..., 2] > image[..., 0] + 30)
+        frame = _frame_plan_samples(datoviz, renderer)
+        expected = 4 if alpha == 255 and view_limit is None else 1
+        assert renderer.panel_msaa_effective == {"offscreen": {"panel:main": expected}}
+        assert (4 in frame["texture_samples"]) == (expected == 4)
+        assert any(n == expected for n, _ in frame["pipelines"])
+        assert not any(a2c for _, a2c in frame["pipelines"])
+        adaptations = [d for d in session.diagnostics if d.startswith(PANEL_MSAA_ADAPTATION)]
+        assert bool(adaptations) == (expected == 1)
+        if alpha == 255:
+            request = View3DMeshTrianglePickRequest(view.id, (W / 2, H / 2), panel_id=view.panel_id)
+            picked = session.pick_mesh(request)
+            assert picked.status is QueryStatus.HIT
+            assert picked.visual_id == visual.id
+            assert picked.extension_payload.primitive_index == 0
 
 
 @native

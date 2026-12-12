@@ -996,6 +996,7 @@ class DatovizV04ProtocolRenderer:
     # GSP-SCENE-060: native panels whose 4-sample hint passed the runtime checks; the
     # request waits for a view's device limits (``_panel_msaa.realize_panel_msaa``).
     panel_msaa_planned: dict[str, Any] = field(default_factory=dict, init=False)
+    panel_msaa_fallback: set[str] = field(default_factory=set, init=False)
     # Sample count actually requested with dvz_panel_set_msaa per panel id (absent: none).
     panel_msaa_samples: dict[str, int] = field(default_factory=dict, init=False)
     # Realized sample count per view label ("offscreen", "live") and panel id.

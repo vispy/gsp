@@ -5,9 +5,15 @@ A 2D panel draws its visuals in the ordered SOURCE paint pass (GSP-SCENE-031,
 ``dvz_msaa_supported_scopes()`` reports ``DVZ_MSAA_SCOPE_SOURCE_PAINT``; older runtimes
 expose the same setter but multisample only the opaque phased pass, so the setter
 symbol alone proves nothing. ``panel.msaa.v1`` is advertised when the runtime reports
-the SOURCE scope, the generated ``DvzMsaaDesc`` factory has the expected ABI and the
-static capability defaults allow four colour samples. That is runtime support only: the
+SOURCE or OPAQUE scope, the generated ``DvzMsaaDesc`` factory has the expected ABI and
+the static capability defaults allow four colour samples. Each panel still needs its own
+scope: opaque-only runtime support cannot honour a 2D painter-order request. That is runtime support only: the
 static snapshot is not the device.
+
+Opaque View3D panels instead require ``DVZ_MSAA_SCOPE_OPAQUE`` and do not require
+SOURCE paint order. Authored translucent colours (including WBOIT meshes) or scalar
+colour opacity not yet resolved by this check get a named single-sample adaptation.
+Their per-view effective count is recorded as one. This does not change stroke depth.
 
 The sample count a figure actually gets depends on the device behind the view that draws
 it, and views are created lazily (capture or ``show()``). So the lowering runs in two
@@ -27,24 +33,33 @@ turns it on; 2D painter content must not use it).
 from __future__ import annotations
 
 import ctypes
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+
+if TYPE_CHECKING:
+    from gsp.scene import Scene
 
 from gsp.protocol import PANEL_MSAA_ADAPTATION
 
 from ._paint_order import panel_uses_source_paint_order, paint_order_ready
 from .native_api import _ctypes_pointer_arg, _require_datoviz_success
+from .colors import _rgba8
 
 _MSAA_SYMBOLS = ("dvz_msaa_supported_scopes", "dvz_msaa_desc", "dvz_panel_set_msaa")
+_SCOPE_OPAQUE_FALLBACK = 0x1  # DVZ_MSAA_SCOPE_OPAQUE
 _SCOPE_SOURCE_PAINT_FALLBACK = 0x2  # DVZ_MSAA_SCOPE_SOURCE_PAINT in the f2 headers
 _DESC_FIELDS = ("struct_size", "enabled", "sample_count", "alpha_to_coverage")
 PANEL_MSAA_SAMPLES = 4
 
 
-def panel_msaa_unavailable_reason(dvz: Any, raw_fields: dict[str, Any] | None = None) -> str | None:
-    """Return why this runtime cannot multisample SOURCE 2D panels, or None when it can."""
+def panel_msaa_unavailable_reason(
+    dvz: Any, raw_fields: dict[str, Any] | None = None, *, has_view3d: bool = False
+) -> str | None:
+    """Check SOURCE scope for 2D or OPAQUE scope for View3D, plus the shared ABI/limits."""
     if dvz is None:
         return "datoviz_not_importable"
-    if not paint_order_ready(dvz):
+    if not has_view3d and not paint_order_ready(dvz):
         return "panel_paint_order_missing"
     missing = [name for name in _MSAA_SYMBOLS if not callable(getattr(dvz, name, None))]
     if missing:
@@ -53,9 +68,11 @@ def panel_msaa_unavailable_reason(dvz: Any, raw_fields: dict[str, Any] | None = 
         scopes = int(dvz.dvz_msaa_supported_scopes())
     except Exception:  # A broken binding is reported, never guessed.
         return "dvz_msaa_supported_scopes_failed"
-    bit = int(getattr(dvz, "DVZ_MSAA_SCOPE_SOURCE_PAINT", _SCOPE_SOURCE_PAINT_FALLBACK))
+    scope = "OPAQUE" if has_view3d else "SOURCE_PAINT"
+    fallback = _SCOPE_OPAQUE_FALLBACK if has_view3d else _SCOPE_SOURCE_PAINT_FALLBACK
+    bit = int(getattr(dvz, f"DVZ_MSAA_SCOPE_{scope}", fallback))
     if not scopes & bit:
-        return f"source_paint_scope_missing(scopes={scopes})"
+        return f"{scope.lower()}_scope_missing(scopes={scopes})"
     abi = _desc_abi_problem(dvz)
     if abi is not None:
         return abi
@@ -68,7 +85,10 @@ def panel_msaa_unavailable_reason(dvz: Any, raw_fields: dict[str, Any] | None = 
 
 def panel_msaa_ready(dvz: Any, raw_fields: dict[str, Any] | None = None) -> bool:
     """Whether gsp-datoviz may advertise ``panel.msaa.v1`` for this runtime."""
-    return panel_msaa_unavailable_reason(dvz, raw_fields) is None
+    return (
+        panel_msaa_unavailable_reason(dvz, raw_fields) is None
+        or panel_msaa_unavailable_reason(dvz, raw_fields, has_view3d=True) is None
+    )
 
 
 def _desc_abi_problem(dvz: Any) -> str | None:
@@ -99,22 +119,47 @@ def plan_panel_msaa(
     samples: int,
     has_view3d: bool,
     raw_fields: dict[str, Any] | None = None,
+    pass_problem: str | None = None,
 ) -> str | None:
     """Check one panel's hint against the runtime; return an adaptation when it cannot run.
 
     Makes no native MSAA call: ``None`` only means the panel may ask for 4 samples once a
     view exists and ``realize_panel_msaa`` has read that view's device limits.
-    ``samples == 1`` (the default) returns before any lookup. 3D panels are left alone:
-    the hint covers the 2D painter-order pass and 3D defaults do not change.
+    ``samples == 1`` (the default) returns before any lookup. View3D uses the opaque
+    pass; 2D requires SOURCE paint order. Unsupported passes remain single-sample.
     """
     if samples <= 1:
         return None
-    if has_view3d:
-        return _adaptation(panel_id, "View3D panels are outside the 2D hint")
-    reason = panel_msaa_unavailable_reason(dvz, raw_fields)
-    if reason is None and not panel_uses_source_paint_order(dvz, native_panel):
+    if pass_problem is not None:
+        return _adaptation(panel_id, pass_problem)
+    reason = panel_msaa_unavailable_reason(dvz, raw_fields, has_view3d=has_view3d)
+    if reason is None and not has_view3d and not panel_uses_source_paint_order(dvz, native_panel):
         reason = "panel is not in SOURCE paint order"
     return None if reason is None else _adaptation(panel_id, reason)
+
+
+def view3d_msaa_pass_problem(scene: Scene, panel_id: str) -> str | None:
+    """Certify authored colour opacity before requesting the opaque 3D MSAA pass.
+
+    Weighted transparency and depth-tested blending downgrade native MSAA. Scalar
+    colours need a separate resolved-alpha check, so retain single-sample for now.
+    Analytic edge coverage of an opaque stroke is not authored transparency.
+    """
+    ids = {a.visual_id for a in scene.attachments if a.panel_id == panel_id}
+    for visual in scene.visuals:
+        if visual.id not in ids:
+            continue
+        for field in ("color_encoding", "fill_color_encoding", "face_color_encoding"):
+            if getattr(visual, field, None) is not None:
+                return f"View3D scalar colour opacity is not certified ({visual.id})"
+        for field in ("color", "colors", "fill_colors", "edge_colors", "stroke_color", "image"):
+            value = getattr(visual, field, None)
+            if value is None:
+                continue
+            colors = np.asarray(value)
+            if colors.ndim and colors.shape[-1] == 4 and np.any(_rgba8(colors)[..., 3] < 255):
+                return f"View3D translucent colours require a single-sample pass ({visual.id})"
+    return None
 
 
 def view_color_sample_problem(dvz: Any, view: Any) -> str | None:
@@ -154,10 +199,14 @@ def realize_panel_msaa(renderer: Any, view: Any, view_label: str) -> None:
     single-sample with the adaptation.
     """
     planned: dict[str, Any] | None = getattr(renderer, "panel_msaa_planned", None)
+    fallback = getattr(renderer, "panel_msaa_fallback", set())
+    if not planned and not fallback:
+        return
+    effective = renderer.panel_msaa_effective.setdefault(view_label, {})
+    effective.update(dict.fromkeys(fallback, 1))
     if not planned:
         return
     dvz = renderer.dvz
-    effective = renderer.panel_msaa_effective.setdefault(view_label, {})
     requested_before = bool(renderer.panel_msaa_samples)
     if renderer.panel_msaa_declined:
         effective.update(dict.fromkeys(planned, 1))  # No panel was ever asked.

@@ -88,7 +88,7 @@ from ._consumed_axes import (
 )
 from ._figure_title import FIGURE_TITLE_ADAPTATION, add_figure_title
 from ._fixed_aspect import FIXED_ASPECT_ADAPTATION, apply_fixed_aspect
-from ._panel_msaa import plan_panel_msaa
+from ._panel_msaa import plan_panel_msaa, view3d_msaa_pass_problem
 from ._polar_guides import (
     configure_polar_guide_panel,
     polar_guide_diagnostics,
@@ -933,7 +933,7 @@ class DatovizSession:
         self._interactive_view3d_renderers.add(renderer_id)
 
     def _apply_panel_msaa(
-        self, renderer: DatovizV04ProtocolRenderer, panel: Panel, view: object
+        self, renderer: DatovizV04ProtocolRenderer, panel: Panel, view: object, scene: Scene
     ) -> None:
         """GSP-SCENE-060: plan the panel MSAA hint or report the quality adaptation.
 
@@ -950,11 +950,16 @@ class DatovizSession:
             samples=panel.msaa_samples,
             has_view3d=isinstance(view, View3D),
             raw_fields=raw_fields if isinstance(raw_fields, dict) else None,
+            pass_problem=(
+                view3d_msaa_pass_problem(scene, panel.id) if isinstance(view, View3D) else None
+            ),
         )
         if adaptation is None:
             renderer.panel_msaa_planned[panel.id] = renderer.panel
-        elif adaptation not in self._diagnostics:
-            self._diagnostics.append(adaptation)
+        else:
+            renderer.panel_msaa_fallback.add(panel.id)
+            if adaptation not in self._diagnostics:
+                self._diagnostics.append(adaptation)
 
     def _build_renderer(
         self,
@@ -1015,7 +1020,7 @@ class DatovizSession:
                         consumed_layout_snapshot=panel_layout,
                         consumed_axes=panel_layout is not None and _panel_has_axes(scene, panel.id),
                     )
-                self._apply_panel_msaa(renderer, panel, view)
+                self._apply_panel_msaa(renderer, panel, view, scene)
                 for item in configure_axes3d_panel(renderer, scene, panel.id):
                     if item not in self._diagnostics:
                         self._diagnostics.append(item)

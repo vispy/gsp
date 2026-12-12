@@ -59,8 +59,8 @@ class Panel:
     """Scene-scoped semantic panel identity.
 
     ``msaa_samples`` (GSP-SCENE-060) is an optional quality hint: 1 (the default, also
-    what an absent field means) or 4 samples per pixel for the panel's 2D painter-order
-    content. It never changes which visuals draw, their order or their colours.
+    what an absent field means) or 4 samples per pixel for 2D painter-order or opaque
+    View3D content. It never changes which visuals draw, their order or their colours.
     """
 
     id: str
