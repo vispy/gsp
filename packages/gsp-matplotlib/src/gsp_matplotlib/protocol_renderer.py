@@ -992,6 +992,7 @@ def _create_protocol_visual(
         return render_primitive_visual(
             axes,
             visual,
+            color_scales=color_scales,
             view=view,
             view3d=view3d,
             transform_resources=transform_resources,
@@ -1328,6 +1329,7 @@ def render_primitive_visual(
     axes: matplotlib.axes.Axes,
     visual: PrimitiveVisual,
     *,
+    color_scales: Mapping[str, ColorScale] | None = None,
     view: View2D | None = None,
     view3d: View3D | None = None,
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
@@ -1371,7 +1373,14 @@ def render_primitive_visual(
         )
         depths = np.zeros((offsets.shape[0],), dtype=np.float64)
 
-    colors = _rgba_for_matplotlib(visual.colors)
+    encoding = visual.color_encoding
+    if encoding is not None:
+        scale = resolve_color_scale(color_scales, encoding.color_scale_id)
+        colors = map_scalar_values(encoding.values, scale, alpha=encoding.alpha)
+    elif visual.colors is None:
+        raise ValueError("PrimitiveVisual requires colors or color_encoding")
+    else:
+        colors = _rgba_for_matplotlib(visual.colors)
     if colors.ndim == 1:
         colors = np.broadcast_to(colors, (visual.positions.shape[0], 4))
     indices = visual.resolved_vertex_indices()
@@ -1431,10 +1440,33 @@ def render_primitive_visual(
                 ],
                 dtype=np.intp,
             )
-        triangles = ordered_offsets[triangle_indices]
-        triangle_colors = ordered_colors[triangle_indices].mean(axis=1)
+        vertex_colors = ordered_colors[triangle_indices]
         triangle_depths = ordered_depths[triangle_indices].mean(axis=1)
-        order = np.argsort(triangle_depths, kind="stable")[::-1]
+        if encoding is not None:
+            # Scalar triangles are 2D only. Keep the public triangle order and
+            # interpolate mapped vertex colours, never the source scalar or a mean.
+            if not np.all(vertex_colors == vertex_colors[:, :1]):
+                from matplotlib.tri import Triangulation
+
+                if not transform.is_affine:
+                    raise NotImplementedError(
+                        "primitivevisual.scalar_color.v1 Gouraud triangles require an affine transform"
+                    )
+                mesh = Triangulation(
+                    offsets[:, 0], offsets[:, 1], triangles=indices[triangle_indices]
+                )
+                collection = matplotlib.collections.TriMesh(
+                    mesh, facecolors=colors, edgecolors="none", linewidths=0.0, transform=transform
+                )
+                collection.set_gid(visual.id)
+                axes.add_collection(collection)
+                return (collection,)
+            triangle_colors = vertex_colors[:, 0]
+            order = np.arange(len(triangle_indices))
+        else:
+            triangle_colors = vertex_colors.mean(axis=1)
+            order = np.argsort(triangle_depths, kind="stable")[::-1]
+        triangles = ordered_offsets[triangle_indices]
         element_depths = triangle_depths[order]
         item_indices = order
         merged_paths: tuple[list[npt.NDArray[np.float64]], list[npt.NDArray[np.uint8]]] | None = (

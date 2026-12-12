@@ -8001,12 +8001,52 @@ def test_datoviz_primitive_uses_public_topology_and_optional_indices(
         assert index_calls[0][3] == count
 
 
+def test_datoviz_primitive_color_mapping_precedes_indices_and_matches_colorbar():
+    from gsp.protocol import ScalarColorDomain
+    from gsp.protocol.color_mapping import map_scalar_values
+
+    class Fake(FakeDatovizV04WithPrimitive, FakeDatovizV04WithColorbar):
+        pass
+
+    fake = Fake()
+    scale = _test_color_scale()
+    values = np.array([-1.0, 0.5, 1.0, 2.0])
+    visual = PrimitiveVisual(
+        "primitive:scalar",
+        PrimitiveTopology.TRIANGLE_STRIP,
+        np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]]),
+        None,
+        np.array([3, 2, 1, 0], np.uint32),
+        color_encoding=ScalarColorEncoding(
+            ScalarColorSlot.COLOR, values, scale.id, alpha=0.5, domain=ScalarColorDomain.VERTEX
+        ),
+    )
+    renderer = DatovizV04ProtocolRenderer(
+        dvz=fake, view=View2D("view:main", "panel:main"), color_scales={scale.id: scale}
+    )
+    renderer.add_primitive_visual(visual)
+    renderer.add_colorbar_guide(ColorbarGuide("guide", "panel:main", scale.id, (visual.id,)))
+    actual = next(c[3] for c in _calls(fake, "set_data") if c[2] == "color")
+    expected = np.rint(map_scalar_values(values, scale, alpha=0.5) * 255).astype(np.uint8)
+    np.testing.assert_array_equal(actual, expected)
+    np.testing.assert_array_equal(_calls(fake, "set_index_data")[0][2], [3, 2, 1, 0])
+    assert _calls(fake, "scale_set_domain") == [("scale_set_domain", "scale", 0.0, 1.0)]
+    assert visual.id not in renderer.scalar_visuals  # No point-style scalar query claim.
+
+    missing = Fake()
+    renderer = DatovizV04ProtocolRenderer(dvz=missing, view=View2D("view:main", "panel:main"))
+    with pytest.raises(ValueError, match="missing color scale"):
+        renderer.add_primitive_visual(visual)
+    assert not _calls(missing, "primitive")
+
+
 def test_datoviz_primitive_capabilities_are_gated_on_complete_public_abi() -> None:
     ready = gsp_capability_snapshot_from_datoviz(None, dvz=FakeDatovizV04WithPrimitive())
     assert ready.supports_visual("primitive")
     for capability in (
         "primitivevisual.v1",
         "primitivevisual.indexed.v1",
+        "primitivevisual.scalar_color.v1",
         "primitivevisual.point_list",
         "primitivevisual.line_list",
         "primitivevisual.line_strip",
@@ -8057,6 +8097,7 @@ def test_datoviz_primitive_rejects_incomplete_base_abi_before_allocation(
     assert not any(call[0] == "primitive" for call in fake.calls)
     capabilities = gsp_capability_snapshot_from_datoviz(None, dvz=fake)
     assert not capabilities.supports_visual("primitive")
+    assert not capabilities.supports_view3d_capability("primitivevisual.scalar_color.v1")
     assert any(
         missing in diagnostic
         for diagnostic in capabilities.metadata["datoviz_primitivevisual_diagnostics"]

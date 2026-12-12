@@ -156,6 +156,7 @@ def test_matplotlib_projects_3d_primitives_and_declares_explicit_adaptation() ->
     for capability in (
         "primitivevisual.v1",
         "primitivevisual.indexed.v1",
+        "primitivevisual.scalar_color.v1",
         "primitivevisual.point_list",
         "primitivevisual.line_list",
         "primitivevisual.line_strip",
@@ -206,3 +207,87 @@ def test_matplotlib_primitive_view_and_transform_capability_rejection() -> None:
             ),
         )
     plt.close(figure)
+
+
+@pytest.mark.parametrize("flat", [True, False])
+def test_scalar_triangles_map_before_interpolation_and_keep_colorbar(flat):
+    from gsp.protocol import (
+        ColorbarGuide,
+        ColorMapId,
+        ColorMapRef,
+        ColorScale,
+        LinearNormalize,
+        ScalarColorDomain,
+        ScalarColorEncoding,
+        ScalarColorSlot,
+    )
+    from gsp.protocol.color_mapping import map_scalar_values
+    from gsp_matplotlib.protocol_renderer import render_protocol_scene_with_layout
+
+    view = View2D("view", "panel", (0, 1), (0, 1))
+    scale = ColorScale("scale", ColorMapRef(ColorMapId.VIRIDIS), LinearNormalize(0, 1))
+    values = np.array([0, 0, 0, 1, 1, 1] if flat else [0, 0.2, 1, 0, 0.2, 1], np.float64)
+    visual = PrimitiveVisual(
+        "triangles",
+        PrimitiveTopology.TRIANGLE_LIST,
+        np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]),
+        None,
+        np.array([3, 4, 5, 0, 1, 2], np.uint32),
+        color_encoding=ScalarColorEncoding(
+            ScalarColorSlot.COLOR, values, scale.id, alpha=0.75, domain=ScalarColorDomain.VERTEX
+        ),
+    )
+    result = render_protocol_scene_with_layout(
+        visuals=(visual,),
+        view=view,
+        panel_id=view.panel_id,
+        color_scales={scale.id: scale},
+        colorbar_guides=(ColorbarGuide("bar", view.panel_id, scale.id, (visual.id,)),),
+    )
+    try:
+        result.figure.canvas.draw()
+        (artist,) = [a for a in result.axes.collections if a.get_gid() == visual.id]
+        expected = map_scalar_values(values, scale, alpha=0.75)
+        assert len(result.figure.axes) == 2
+        if flat:
+            assert isinstance(artist, matplotlib.collections.PolyCollection)
+            np.testing.assert_allclose(artist.get_facecolors(), expected[[3, 0]])
+        else:
+            assert isinstance(artist, matplotlib.collections.TriMesh)
+            np.testing.assert_allclose(artist.get_facecolors(), expected)
+            np.testing.assert_array_equal(artist.get_paths()[0].vertices, visual.positions[3:6])
+    finally:
+        plt.close(result.figure)
+
+
+def test_scalar_strip_refuses_missing_scale_and_non_affine_gouraud_before_drawing():
+    from gsp.protocol import (
+        ColorMapId,
+        ColorMapRef,
+        ColorScale,
+        LinearNormalize,
+        ScalarColorDomain,
+        ScalarColorEncoding,
+        ScalarColorSlot,
+    )
+
+    scale = ColorScale("scale", ColorMapRef(ColorMapId.GRAY), LinearNormalize(0, 1))
+    visual = PrimitiveVisual(
+        "strip",
+        PrimitiveTopology.TRIANGLE_STRIP,
+        np.array([[1.0, 0.0], [2.0, 0.0], [1.0, 1.0], [2.0, 1.0]]),
+        color_encoding=ScalarColorEncoding(
+            ScalarColorSlot.COLOR, np.linspace(0, 1, 4), scale.id, domain=ScalarColorDomain.VERTEX
+        ),
+    )
+    fig, axes = plt.subplots()
+    view = View2D("view", "panel")
+    try:
+        with pytest.raises(ValueError, match="missing color scale"):
+            render_primitive_visual(axes, visual, view=view)
+        axes.set_xscale("log")
+        with pytest.raises(NotImplementedError, match="affine transform"):
+            render_primitive_visual(axes, visual, view=view, color_scales={scale.id: scale})
+        assert not axes.collections
+    finally:
+        plt.close(fig)

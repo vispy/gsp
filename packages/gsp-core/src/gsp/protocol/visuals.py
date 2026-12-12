@@ -240,6 +240,7 @@ VECTOR_VISUAL_POSITIONS3D_DATA_VIEW3D_CAPABILITY = "vectorvisual.positions3d.dat
 VECTOR_VISUAL_TRIANGLE_HEAD_CAPABILITY = "vectorvisual.triangle_head.v1"
 PRIMITIVE_VISUAL_CAPABILITY = "primitivevisual.v1"
 PRIMITIVE_VISUAL_INDEXED_CAPABILITY = "primitivevisual.indexed.v1"
+PRIMITIVE_VISUAL_SCALAR_COLOR_CAPABILITY = "primitivevisual.scalar_color.v1"
 PRIMITIVE_VISUAL_POINT_LIST_CAPABILITY = "primitivevisual.point_list"
 PRIMITIVE_VISUAL_LINE_LIST_CAPABILITY = "primitivevisual.line_list"
 PRIMITIVE_VISUAL_LINE_STRIP_CAPABILITY = "primitivevisual.line_strip"
@@ -452,21 +453,47 @@ class VectorVisual:
 
 @dataclass(frozen=True, slots=True)
 class PrimitiveVisual:
-    """Bounded point, line, or triangle geometry without backend draw state."""
+    """Bounded point, line, or triangle geometry without backend draw state.
+
+    A 2D triangle list or strip may replace direct colors with a scalar
+    encoding. Each public vertex has a value before optional indexing.
+    """
 
     id: str
     topology: PrimitiveTopology
     positions: FloatArray
-    colors: ColorArray
+    colors: ColorArray | None = None
     indices: IndexArray | None = None
     coordinate_space: CoordinateSpace = CoordinateSpace.DATA
     transform: VisualTransformBinding | None = None
+    color_encoding: ScalarColorEncoding | None = None
 
     def __post_init__(self) -> None:
         validate_id(self.id)
         _validate_visual_transform(self.transform)
         vertex_count = _validate_positions(self.positions)
-        _validate_rgba_values(self.colors, vertex_count, field_name="colors")
+        if self.color_encoding is None:
+            if self.colors is None:
+                raise ValueError("PrimitiveVisual requires colors or color_encoding")
+            _validate_rgba_values(self.colors, vertex_count, field_name="colors")
+        else:
+            if self.colors is not None:
+                raise ValueError("colors and color_encoding are mutually exclusive")
+            if not isinstance(self.color_encoding, ScalarColorEncoding):
+                raise TypeError("color_encoding must be a ScalarColorEncoding")
+            if self.color_encoding.domain is not ScalarColorDomain.VERTEX:
+                raise ValueError("primitive scalar encoding domain must be vertex")
+            validate_scalar_encoding_shape(
+                self.color_encoding,
+                slot=ScalarColorSlot.COLOR,
+                shape=(vertex_count,),
+                domain=ScalarColorDomain.VERTEX,
+            )
+            if self.positions.shape[1] != 2 or self.topology not in (
+                PrimitiveTopology.TRIANGLE_LIST,
+                PrimitiveTopology.TRIANGLE_STRIP,
+            ):
+                raise ValueError("primitivevisual.scalar_color.v1 requires 2D triangles")
         if not isinstance(self.topology, PrimitiveTopology):
             raise TypeError(
                 "primitivevisual_invalid_topology: topology must be a PrimitiveTopology"

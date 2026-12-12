@@ -194,6 +194,7 @@ def test_primitive_visual_public_surface_has_no_raw_gpu_fields() -> None:
         "indices",
         "coordinate_space",
         "transform",
+        "color_encoding",
     }
     assert {field.name for field in fields(PrimitiveVisual)} == expected
     assert set(inspect.signature(PrimitiveVisual).parameters) == expected
@@ -233,3 +234,45 @@ def _scene(**kwargs: object) -> Scene:
         ),
         **kwargs,  # type: ignore[arg-type]
     )
+
+
+def test_primitive_scalar_slot_domain_cardinality_and_exclusivity() -> None:
+    from dataclasses import replace
+    from gsp.protocol import ScalarColorDomain, ScalarColorEncoding, ScalarColorSlot
+
+    values = np.array([0, 0.25, 1], np.float64)
+    encoding = ScalarColorEncoding(
+        ScalarColorSlot.COLOR, values, "scale:test", domain=ScalarColorDomain.VERTEX
+    )
+    visual = _primitive(
+        colors=None, color_encoding=encoding, indices=np.array([2, 1, 0, 2, 0, 1], np.uint32)
+    )
+    values[:] = 99
+    np.testing.assert_array_equal(encoding.values, [0, 0.25, 1])
+    assert visual.colors is None and not encoding.values.flags.writeable
+    with pytest.raises(ValueError, match="requires colors"):
+        _primitive(colors=None)
+    with pytest.raises(ValueError, match="mutually exclusive"):
+        _primitive(color_encoding=encoding)
+    with pytest.raises(ValueError, match="slot"):
+        replace(visual, color_encoding=replace(encoding, slot=ScalarColorSlot.FILL))
+    for domain in (None, ScalarColorDomain.ITEM, ScalarColorDomain.FACE):
+        with pytest.raises(ValueError, match="domain"):
+            replace(visual, color_encoding=replace(encoding, domain=domain))
+    for dims in ((6,), (3, 1)):
+        with pytest.raises(ValueError, match="shape"):
+            replace(visual, color_encoding=replace(encoding, values=np.ones(dims)))
+    with pytest.raises(ValueError, match="2D triangles"):
+        replace(visual, positions=np.ones((3, 3)))
+    with pytest.raises(ValueError, match="2D triangles"):
+        replace(visual, topology=PrimitiveTopology.LINE_LIST)
+
+
+def test_masked_vertex_scalars_fail_before_freezing() -> None:
+    from gsp.protocol import ScalarColorDomain, ScalarColorEncoding, ScalarColorSlot
+
+    values = np.ma.array([1.0, 3.0, 9.0], mask=[False, True, False])
+    with pytest.raises(ValueError, match="masked values"):
+        ScalarColorEncoding(
+            ScalarColorSlot.COLOR, values, "scale:test", domain=ScalarColorDomain.VERTEX
+        )

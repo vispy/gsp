@@ -31,6 +31,7 @@ from gsp.protocol import (
     PRIMITIVE_VISUAL_LINE_LIST_CAPABILITY,
     PRIMITIVE_VISUAL_LINE_STRIP_CAPABILITY,
     PRIMITIVE_VISUAL_POINT_LIST_CAPABILITY,
+    PRIMITIVE_VISUAL_SCALAR_COLOR_CAPABILITY,
     PRIMITIVE_VISUAL_TRIANGLE_LIST_CAPABILITY,
     PRIMITIVE_VISUAL_TRIANGLE_STRIP_CAPABILITY,
     SPHERE_VISUAL_CAPABILITY,
@@ -191,6 +192,7 @@ def capability_snapshot() -> CapabilitySnapshot:
             PRIMITIVE_VISUAL_CAPABILITY,
             PRIMITIVE_VISUAL_INDEXED_CAPABILITY,
             PRIMITIVE_VISUAL_POINT_LIST_CAPABILITY,
+            PRIMITIVE_VISUAL_SCALAR_COLOR_CAPABILITY,
             PRIMITIVE_VISUAL_LINE_LIST_CAPABILITY,
             PRIMITIVE_VISUAL_LINE_STRIP_CAPABILITY,
             PRIMITIVE_VISUAL_TRIANGLE_LIST_CAPABILITY,
@@ -252,7 +254,8 @@ def capability_snapshot() -> CapabilitySnapshot:
             "primitivevisual": (
                 "deterministic point/line/triangle collection adaptation; indexed vertex order "
                 "is preserved, while point rasterization, line width/depth, triangle depth, and "
-                "per-vertex color interpolation differ from GPU rendering"
+                "per-vertex color interpolation differ from GPU rendering. Scalar 2D "
+                "triangles use mapped vertex colors and require affine transforms for Gouraud shading"
             ),
             "textvisual_billboard3d": (
                 "projected screen-facing overlay text preserving DATA anchors, logical-pixel "

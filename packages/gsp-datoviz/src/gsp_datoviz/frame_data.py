@@ -16,7 +16,7 @@ from gsp.protocol import (
     View2D,
 )
 from . import path_lines
-from .colors import _marker_fill_colors, _point_colors, _rgba8_broadcast
+from .colors import _marker_fill_colors, _point_colors, _primitive_colors
 from .geometry import (
     _adapt_visual_positions,
     _diameters_from_pixel_diameters,
@@ -132,8 +132,11 @@ def prepare(scene: Scene, old: Scene, renderer: Any, canvas: ResolvedCanvas) -> 
                         ),
                     )
                 )
-            colors = _rgba8_broadcast(visual.colors, visual.positions.shape[0])
-            if visual.colors is not prior.colors:
+            colors = _primitive_colors(visual, renderer.color_scales)
+            if (
+                visual.colors is not prior.colors
+                or visual.color_encoding is not prior.color_encoding
+            ):
                 attrs.append(("color", colors))
             alpha = bool(np.any(colors[:, 3] < 255))
             payload = None

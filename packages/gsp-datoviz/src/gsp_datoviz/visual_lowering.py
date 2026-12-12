@@ -77,6 +77,7 @@ from ._state import (
 from .colors import (
     _marker_fill_colors,
     _point_colors,
+    _primitive_colors,
     _rgba8,
     _rgba8_broadcast,
 )
@@ -445,7 +446,7 @@ def add_primitive_visual(self: DatovizV04ProtocolRenderer, visual: PrimitiveVisu
             data_offset=active_data_offset(self),
         )
     )
-    colors = _rgba8_broadcast(visual.colors, positions.shape[0])
+    colors = _primitive_colors(visual, self.color_scales)
     dvz_visual = self.dvz.dvz_primitive(self.scene, int(getattr(self.dvz, topology_name)), 0)
     if _is_null_handle(dvz_visual):
         raise DatovizV04Unavailable("Datoviz dvz_primitive() failed")

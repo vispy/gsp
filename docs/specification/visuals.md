@@ -82,12 +82,17 @@ The default `legacy` shading preserves existing v1 backend appearance and does n
 |---|---|---|
 | `topology` | bounded topology enum | required
 | `positions` | finite float array | `(N,2)` or `(N,3)`
-| `colors` | RGBA | uniform `(4,)` or per-vertex `(N,4)`
+| `colors` | RGBA or null | uniform `(4,)` or per-vertex `(N,4)` when no encoding is present
 | `indices` | non-negative integer array or null | flat public vertex indices; default null
 | `coordinate_space` | `data` or `ndc` | default `data`
 | `transform` | transform binding or null | default null; 2D only |
+| `color_encoding` | `ScalarColorEncoding` or null | optional vertex scalars for 2D triangle lists and strips |
 
 `GSP-VIS-018`: the effective vertex stream is the position order when `indices` is null and the exact indexed order otherwise. Indices are finite integers, non-negative, and strictly less than the position count `N`. Point lists contain at least one element. Line-list length is an even value of at least two; line strips have at least two elements; triangle-list length is a multiple of three; triangle strips have at least three elements. `primitivevisual.v1` covers the five bounded unindexed topologies and their topology-specific capability IDs. Indexed realization additionally requires `primitivevisual.indexed.v1`.
+
+The additional `primitivevisual.scalar_color.v1` capability uses the same capability lookup as `primitivevisual.v1`. Set `colors=None` and supply a `ScalarColorEncoding` with slot `COLOR`, explicit domain `VERTEX` and exactly one finite scalar for each of the N public vertices. Direct RGBA and scalar encoding are mutually exclusive. The scene must supply exactly one matching color scale. Any colorbar linked to this primitive must use that scale and panel.
+
+Both adapters map scalars through the canonical color scale with the encoding alpha before applying indices. Repeat the scalar at all three vertices for a flat triangle. Otherwise the renderer interpolates mapped vertex colors across the triangle (Gouraud shading). The Matplotlib adapter requires an affine transform for Gouraud shading. Backend rasterization and color interpolation can differ. This capability excludes scalar queries, 3D geometry, points and lines. Retained position changes preserve the encoding. Changing the encoding, its values or the shared scale requires a new scene.
 
 ### MarkerVisual
 

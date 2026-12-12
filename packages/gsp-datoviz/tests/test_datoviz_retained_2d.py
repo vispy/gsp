@@ -123,7 +123,7 @@ def test_retained_path_updates_preserve_native_resource_and_preflight_batch(reta
 
 
 @pytest.fixture
-def retained_bars(monkeypatch):
+def retained_bars(monkeypatch, request):
     from gsp import Scene
     from gsp.protocol import (
         CoordinateSpace,
@@ -156,9 +156,36 @@ def retained_bars(monkeypatch):
         views2d=(View2D("view:main", "panel:main", (-1, 2), (-1, 4)),),
         attachments=(VisualAttachment(bars.id, "panel:main", "view:main"),),
     )
+    if getattr(request, "param", None) == "scalar":
+        from gsp.protocol import ScalarColorDomain, ScalarColorEncoding, ScalarColorSlot
+        from test_datoviz_v04_protocol_renderer import _test_color_scale
+
+        scale = _test_color_scale()
+        encoding = ScalarColorEncoding(
+            ScalarColorSlot.COLOR,
+            np.arange(6, dtype=float),
+            scale.id,
+            domain=ScalarColorDomain.VERTEX,
+        )
+        bars = replace(bars, colors=None, color_encoding=encoding)
+        scene = replace(scene, visuals=(bars,), color_scales=(scale,))
     renderer = session.render(scene)
     yield session, scene, bars, renderer, dvz
     session.close()
+
+
+@pytest.mark.parametrize("retained_bars", ["scalar"], indirect=True)
+def test_retained_primitive_scalar_positions_preserve_mapping(retained_bars):
+    session, scene, bars, renderer, dvz = retained_bars
+    before = len(dvz.calls)
+    changed = replace(bars, color_encoding=replace(bars.color_encoding, values=np.zeros(6)))
+    with pytest.raises(ValueError, match="color_encoding"):
+        session.update_scene_2d(replace(scene, visuals=(changed,)), expected_revision=0)
+    assert len(dvz.calls) == before
+    moved = replace(bars, positions=bars.positions + 1)
+    assert session.update_scene_2d(replace(scene, visuals=(moved,)), expected_revision=0) == 1
+    assert not any(c[0] == "set_data" and c[2] == "color" for c in dvz.calls[before:])
+    assert session._scene_renderers[scene.id][0].visuals[0].color_encoding is bars.color_encoding
 
 
 def test_retained_primitive_updates_keep_native_handle_and_upload_only_changes(retained_bars):

@@ -300,6 +300,18 @@ class Scene:
                 raise ValueError(
                     f"panel text guide references unknown panel_id {text_guide.panel_id!r}"
                 )
+        primitive_scales = {
+            v.id: v.color_encoding.color_scale_id
+            for v in self.visuals
+            if isinstance(v, PrimitiveVisual) and v.color_encoding is not None
+        }
+        if primitive_scales:
+            scale_ids = [scale.id for scale in self.color_scales]
+            for scale_id in set(primitive_scales.values()):
+                if scale_id not in scale_ids:
+                    raise ValueError(f"missing color scale: {scale_id}")
+                if scale_ids.count(scale_id) > 1:
+                    raise ValueError(f"ambiguous primitive color scale: {scale_id}")
         for colorbar_guide in self.colorbar_guides:
             if colorbar_guide.panel_id not in panel_ids:
                 raise ValueError(
@@ -308,6 +320,13 @@ class Scene:
             for visual_id in colorbar_guide.linked_visual_ids:
                 if visual_id not in set(visual_ids):
                     raise ValueError(f"colorbar guide references unknown visual_id {visual_id!r}")
+                if visual_id in primitive_scales and (
+                    primitive_scales[visual_id] != colorbar_guide.color_scale_id
+                    or attachments_by_visual[visual_id].panel_id != colorbar_guide.panel_id
+                ):
+                    raise ValueError(
+                        f"colorbar guide must match primitive {visual_id!r} panel and color scale"
+                    )
         object.__setattr__(self, "legend_guides", tuple(self.legend_guides))
         legend_ids = [guide.id for guide in self.legend_guides]
         if len(set(legend_ids)) != len(legend_ids):

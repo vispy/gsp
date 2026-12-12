@@ -42,6 +42,7 @@ from gsp.protocol import (
     PRIMITIVE_VISUAL_LINE_LIST_CAPABILITY,
     PRIMITIVE_VISUAL_LINE_STRIP_CAPABILITY,
     PRIMITIVE_VISUAL_POINT_LIST_CAPABILITY,
+    PRIMITIVE_VISUAL_SCALAR_COLOR_CAPABILITY,
     PRIMITIVE_VISUAL_TRIANGLE_LIST_CAPABILITY,
     PRIMITIVE_VISUAL_TRIANGLE_STRIP_CAPABILITY,
     QUERY_VIEW3D_MESH_TRIANGLE_PICK_CAPABILITY,
@@ -696,6 +697,7 @@ def gsp_capability_snapshot_from_datoviz(
             (
                 PRIMITIVE_VISUAL_CAPABILITY,
                 PRIMITIVE_VISUAL_POINT_LIST_CAPABILITY,
+                PRIMITIVE_VISUAL_SCALAR_COLOR_CAPABILITY,
                 PRIMITIVE_VISUAL_LINE_LIST_CAPABILITY,
                 PRIMITIVE_VISUAL_LINE_STRIP_CAPABILITY,
                 PRIMITIVE_VISUAL_TRIANGLE_LIST_CAPABILITY,
@@ -721,6 +723,10 @@ def gsp_capability_snapshot_from_datoviz(
     else:
         metadata["datoviz_vectorvisual_diagnostics"] = vector_diagnostics
     if primitive_ready:
+        metadata["primitivevisual.scalar_color.v1"] = (
+            "2D triangle vertex values are CPU pre-mapped through the canonical color scale "
+            "before indexed or unindexed drawing; no scalar query payload"
+        )
         metadata["s065_primitivevisual"] = (
             "public dvz_primitive construction for five exact bounded topologies with "
             "dense position/color attributes"

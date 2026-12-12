@@ -11,6 +11,7 @@ from gsp.protocol import (
     ColorScale,
     MarkerVisual,
     PointVisual,
+    PrimitiveVisual,
     QueryResult,
     ScalarColorQueryPayload,
 )
@@ -84,6 +85,19 @@ def _point_colors(
     if visual.colors is None:
         raise ValueError("PointVisual requires colors or color_encoding")
     return _rgba8(visual.colors)
+
+
+def _primitive_colors(
+    visual: PrimitiveVisual, color_scales: Mapping[str, ColorScale] | None
+) -> npt.NDArray[np.uint8]:
+    """Resolve the public vertices before applying the optional index stream."""
+    encoding = visual.color_encoding
+    if encoding is not None:
+        scale = resolve_color_scale(color_scales, encoding.color_scale_id)
+        return _rgba8_scalar_values(encoding.values, scale, alpha=float(encoding.alpha))
+    if visual.colors is None:
+        raise ValueError("PrimitiveVisual requires colors or color_encoding")
+    return _rgba8_broadcast(visual.colors, len(visual.positions))
 
 
 def _marker_fill_colors(

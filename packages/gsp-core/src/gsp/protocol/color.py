@@ -54,6 +54,7 @@ class ScalarColorDomain(str, Enum):
 
     TEXEL = "texel"
     ITEM = "item"
+    VERTEX = "vertex"
     FACE = "face"
 
 
@@ -234,6 +235,8 @@ class ColorbarGuide:
 
 
 def _validate_scalar_values(values: ScalarArray, *, field_name: str) -> None:
+    if np.ma.is_masked(values):
+        raise ValueError(f"{field_name} must not contain masked values")
     if values.dtype not in (np.dtype(np.float32), np.dtype(np.float64)):
         raise TypeError(f"{field_name} must be float32 or float64")
     if values.ndim < 1:
