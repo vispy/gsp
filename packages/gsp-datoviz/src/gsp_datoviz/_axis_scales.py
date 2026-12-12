@@ -31,6 +31,7 @@ from gsp.protocol import (
     View2D,
 )
 
+from ._probe_runtime import probe_runtime
 from ._state import DatovizV04Unsupported
 from .native_api import _require_datoviz_success
 
@@ -296,6 +297,7 @@ def anchor_families_ready(dvz: Any) -> bool:
     """Whether log/symlog panels draw TEXT and VECTOR anchors (cached per runtime module)."""
     if dvz is None or not hasattr(dvz, "dvz_panel_visual_coord_supported"):
         return False
+    dvz = probe_runtime(dvz)
     cached = _ANCHOR_FAMILY_PROBES.get(id(dvz))
     if cached is not None and cached[0] is dvz:
         return cached[1]

@@ -54,6 +54,7 @@ from gsp.protocol import (
 
 from ._grid_order import apply_grid_paint, native_grid_cuts
 from ._text_markup import set_axis_label_markup
+from ._probe_runtime import probe_runtime
 from ._state import DatovizV04Unsupported
 from .native_api import _ctypes_pointer_arg, _is_null_handle, _require_datoviz_success
 
@@ -212,6 +213,7 @@ _TWIN_TEXT_PROBES: dict[int, tuple[Any, tuple[str, ...]]] = {}
 
 def _cached_twin_text_probe(dvz: Any) -> tuple[str, ...]:
     """The behaviour probe, once per runtime module (it builds and destroys a native scene)."""
+    dvz = probe_runtime(dvz)
     cached = _TWIN_TEXT_PROBES.get(id(dvz))
     if cached is not None and cached[0] is dvz:
         return cached[1]

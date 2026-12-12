@@ -32,6 +32,7 @@ _DECLARED_CAPABILITIES = frozenset(
         "query.panel",
         "scene.update.points.v1",
         "query.mesh.single.v1",
+        "output.scene_calls.v1",
     }
 )
 
@@ -88,6 +89,8 @@ class DatovizProvider:
             capabilities.discard("visual.text")
         if not getattr(snapshot, "supports_query_mode", lambda _mode: False)("panel-query"):
             capabilities.discard("query.panel")
+        if "output.scene_calls.v1" not in getattr(snapshot, "extensions", ()):
+            capabilities.discard("output.scene_calls.v1")
         return BackendInfo(
             name="datoviz",
             installed=True,

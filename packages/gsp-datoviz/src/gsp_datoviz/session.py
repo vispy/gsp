@@ -182,13 +182,21 @@ class DatovizSession:
     backend_name = "datoviz"
     _path_rendering = PathRenderingOptions()
 
-    def __init__(self, *, request: SessionRequest) -> None:
+    def __init__(self, *, request: SessionRequest, dvz_facade: Any | None = None) -> None:
+        """Open a session; ``dvz_facade`` replaces the Datoviz facade every renderer uses.
+
+        The runtime is still resolved and checked first (path policy, capabilities). A
+        facade must expose the Datoviz v0.4 names the renderers call, e.g. a scene-call
+        recorder that runs and records each call.
+        """
         self._host_owner = get_ident()
         self.request = request
         self._path_rendering = request.path_rendering
         self._dvz = import_datoviz_v04()
         path_lines.require_policy(self._dvz, request.path_rendering)
         self.capabilities = datoviz_v04_capability_snapshot(self._dvz)
+        if dvz_facade is not None:
+            self._dvz = dvz_facade
         self._diagnostics: list[str] = []
         self._renderers: list[DatovizV04ProtocolRenderer] = []
         self._renderer_scenes: dict[int, Scene] = {}
@@ -1145,7 +1153,8 @@ class DatovizSession:
         # Bands span every placed grid of the panel, extra (twin/secondary) guides included.
         cuts = native_grid_cuts(renderer.dvz, scene, panel_id)
         for guide, dim in ((x_guide, "DVZ_DIM_X"), (y_guide, "DVZ_DIM_Y")):
-            if placed_guides((guide,)):
+            # No cuts (no placement, or an equivalent one without the API): nothing to place.
+            if cuts and placed_guides((guide,)):
                 axis = renderer.dvz.dvz_panel_axis(
                     renderer.panel, getattr(renderer.dvz, dim, 0 if dim == "DVZ_DIM_X" else 1)
                 )

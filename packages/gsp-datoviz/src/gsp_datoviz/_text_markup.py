@@ -81,6 +81,7 @@ from gsp.protocol import (
     scene_uses_text_markup,
 )
 
+from ._probe_runtime import probe_runtime
 from ._state import DatovizV04Unsupported
 
 if TYPE_CHECKING:
@@ -220,6 +221,7 @@ def datoviz_text_markup_probe(dvz: Any) -> tuple[str, ...]:
 
 def datoviz_text_markup_diagnostics(dvz: Any) -> tuple[str, ...]:
     """Why this runtime does not advertise ``text.markup.mathtext.v1`` (empty when it does)."""
+    dvz = probe_runtime(dvz)
     probe = datoviz_text_markup_probe(dvz)
     if probe:
         return probe
@@ -493,8 +495,10 @@ def _refuse_unmeasurable_formulas(dvz: Any, formulas: list[MarkupItem]) -> None:
 
     ``dvz_text_measure_check`` reports the actual native code, construct and byte offset; the
     whole item is refused with its owner and size. Without it the formulas are refused by
-    name: a blind ``dvz_text_measure`` result has no construct to report.
+    name: a blind ``dvz_text_measure`` result has no construct to report. Measuring uses a
+    throwaway scene on the runtime itself, never a recording facade.
     """
+    dvz = probe_runtime(dvz)
     unavailable = measure_check_diagnostic(dvz)
     if unavailable is not None:
         unsupported = TextMarkupDiagnosticCode.UNSUPPORTED.value

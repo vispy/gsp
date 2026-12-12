@@ -289,6 +289,13 @@ def datoviz_single_mesh_pick_ready(dvz: Any) -> bool:
         return False
 
 
+def _scene_calls_extensions(dvz: ModuleType | Any | None) -> tuple[str, ...]:
+    """Advertise output.scene_calls.v1 only for a Datoviz module with reviewed scene calls."""
+    from .scene_calls import scene_calls_capability_extensions
+
+    return scene_calls_capability_extensions(dvz)
+
+
 def datoviz_v04_capability_snapshot(
     dvz: ModuleType | Any | None = None,
 ) -> CapabilitySnapshot:
@@ -961,6 +968,7 @@ def gsp_capability_snapshot_from_datoviz(
             # GSP-SCENE-060: only when MSAA reaches the SOURCE paint pass, not on symbols.
             *((PANEL_MSAA_CAPABILITY,) if _panel_msaa_ready(dvz, raw_fields) else ()),
             *((LAYOUT_ALIGNED_RESERVES_CAPABILITY,) if _aligned_grid_ready(dvz) else ()),
+            *_scene_calls_extensions(dvz),
         ),
         supported_data_source_localities=(),
         supported_credential_policies=("none",),

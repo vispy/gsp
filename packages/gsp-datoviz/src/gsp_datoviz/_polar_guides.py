@@ -62,6 +62,7 @@ from gsp.protocol import (
     projected_region_contains,
 )
 
+from ._probe_runtime import probe_runtime
 from ._state import DatovizV04Unsupported
 from .native_api import _require_datoviz_success, _stroke_cap_value, fill_stroke_dash
 
@@ -239,6 +240,8 @@ def _style_prefix_gaps(dvz: Any) -> list[str]:
 def _behaviour_gaps(dvz: Any) -> list[str]:
     """CPU-only behavioural checks of the native polar axes the lowering relies on."""
     from ._xform import _silenced_native_log
+
+    dvz = probe_runtime(dvz)
 
     try:
         gaps: list[str] = _silenced_native_log(lambda: _polar_axes_behave(dvz))

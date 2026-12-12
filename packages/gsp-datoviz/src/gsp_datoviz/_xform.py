@@ -52,6 +52,7 @@ from gsp.protocol import (
     scene_uses_projection,
 )
 
+from ._probe_runtime import probe_runtime
 from ._state import DatovizV04Unsupported
 from .native_api import _require_datoviz_success
 
@@ -159,6 +160,7 @@ def _probe(dvz: Any) -> tuple[str, ...]:
             out.append(f"datoviz_xform_record_fields:{record}:{','.join(absent)}")
     if out:
         return tuple(out)
+    dvz = probe_runtime(dvz)
     try:
         if not _polar_entry_matches(dvz):
             return ("datoviz_xform_polar_mismatch: native forward/inverse differ from GSP",)
