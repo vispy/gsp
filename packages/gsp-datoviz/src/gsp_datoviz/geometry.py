@@ -149,7 +149,15 @@ def _record_transform_adaptation(
     )
 
 
-def _validate_datoviz_mesh3d_visual(visual: MeshVisual, view3d: View3D | None) -> None:
+def _validate_datoviz_mesh3d_visual(
+    visual: MeshVisual, view3d: View3D | None, *, translucent_wboit: bool = False
+) -> None:
+    """Refuse 3D meshes the Datoviz depth path cannot realize.
+
+    ``translucent_wboit`` is true only when the caller has established the bounded
+    ARCH-3D-1 translucent route (retained DATA View3D, view3d.depth_order.v1, unlit RGBA,
+    depth tested); translucent colours are refused otherwise.
+    """
     if visual.canonical_shading() is MeshShading.FLAT_LAMBERT:
         try:
             validate_mesh_visual_flat_lambert(visual, view3d=view3d)
@@ -170,7 +178,7 @@ def _validate_datoviz_mesh3d_visual(visual: MeshVisual, view3d: View3D | None) -
             f"{View3DDiagnosticCode.MESH3D_COORDINATE_SPACE_UNSUPPORTED.value}: "
             f"unsupported MeshVisual 3D coordinate_space {visual.coordinate_space!r}"
         )
-    if visual.color is None:
+    if visual.color is None or translucent_wboit:
         return
     colors = _rgba8(np.asarray(visual.color))
     if bool(np.any(colors.reshape(-1, 4)[:, 3] < 255)):

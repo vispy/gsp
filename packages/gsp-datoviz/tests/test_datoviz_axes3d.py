@@ -104,9 +104,11 @@ def test_matched_wheel_bindings_pass_the_probes_without_a_device():
     if not hasattr(datoviz, "dvz_panel_axes3d"):
         pytest.skip("installed Datoviz predates the native 3D axes contract")
     assert _axes3d.datoviz_axes3d_diagnostics(datoviz) == ()
+    # The matched wheel also has the weighted alpha mode, so it advertises the pass order.
     assert _axes3d.datoviz_axes3d_capabilities(datoviz) == (
         DATA_BOX3D_CAPABILITY,
         AXES3D_GUIDE_CAPABILITY,
+        "view3d.depth_order.v1",
     )
 
 

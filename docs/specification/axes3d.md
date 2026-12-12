@@ -73,6 +73,13 @@ Adapters advertise `guide.axes3d.v1` and refuse a guide scene without it (`axes3
 - data depth-tested;
 - axis lines, ticks and labels after all data.
 
+Translucent data under that capability:
+
+- A `MeshVisual` in DATA space on a `View3D`, with `unlit_rgba` shading, depth testing on and any face or vertex alpha below one, keeps its RGBA colours, positions, faces and ids.
+- Datoviz draws it with native weighted blended order-independent transparency. Translucent fragments are hidden by nearer opaque data and do not write depth.
+- Where translucent surfaces overlap, the colour is a weighted average and does not depend on attachment order. It can differ from a back-to-front painter sort such as Matplotlib's, so the session reports the adaptation `view3d.depth_order.v1: translucent_weighted_blended`.
+- Without the capability, translucent View3D meshes are refused before any native resource with `mesh3d_alpha_not_strict`. Lit, textured, NDC and depth-disabled translucent meshes are still refused, as are translucent lines and markers.
+
 ## Rendering
 
 `GSP-SCENE-051`: Guides are drawn by the backend, never as adapter-projected 2D geometry. The draw order is:

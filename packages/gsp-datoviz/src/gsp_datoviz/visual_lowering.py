@@ -52,6 +52,7 @@ from ._lighting import configure_sphere_panel_lights, configure_sphere_material
 from ._state import (
     _PRIMITIVE_TOPOLOGY_NAMES,
     DVZ_ALPHA_BLENDED,
+    DVZ_ALPHA_WBOIT,
     DVZ_COLOR_ROLE_LINEAR_COLOR,
     DVZ_COLOR_ROLE_SRGB_COLOR,
     DVZ_FIELD_DIM_2D,
@@ -92,9 +93,15 @@ from .geometry import (
 from .layout import (
     _panel_pixel_size,
 )
-from ._axes3d import active_data_offset, shift_data_positions
+from ._axes3d import (
+    active_data_offset,
+    datoviz_depth_order_diagnostics,
+    mesh_is_translucent,
+    shift_data_positions,
+)
 from .native_api import (
     _add_visual_to_panel,
+    _alpha_mode_value,
     apply_text_placement_domains,
     _ctypes_pointer_arg,
     _datoviz_marker_diagnostics,
@@ -847,8 +854,20 @@ def add_mesh_visual(self: DatovizV04ProtocolRenderer, visual: MeshVisual) -> Any
             )
         validate_mesh_visual_texture2d_unlit(visual, texture_resources=self.texture_resources or {})
     is_3d_mesh = visual.positions.shape[1] == 3
+    # ARCH-3D-1 section D: a translucent unlit DATA mesh on the retained View3D path uses
+    # native weighted blended transparency, tested against opaque depth (session preflight
+    # reports the adaptation). Every other translucent 3D mesh keeps the strict refusal.
+    translucent_wboit = (
+        is_3d_mesh
+        and mesh_is_translucent(visual)
+        and visual.coordinate_space is CoordinateSpace.DATA
+        and visual.canonical_shading() is MeshShading.UNLIT_RGBA
+        and visual.depth_test is not DepthMode.DISABLED
+        and datoviz_v04_view3d_retained_data_ready(self.dvz)
+        and not datoviz_depth_order_diagnostics(self.dvz)
+    )
     if is_3d_mesh:
-        _validate_datoviz_mesh3d_visual(visual, self.view3d)
+        _validate_datoviz_mesh3d_visual(visual, self.view3d, translucent_wboit=translucent_wboit)
     diagnostics = datoviz_v04_mesh_diagnostics(self.dvz)
     if diagnostics:
         raise DatovizV04Unsupported(
@@ -913,7 +932,10 @@ def add_mesh_visual(self: DatovizV04ProtocolRenderer, visual: MeshVisual) -> Any
         self.retained_view3d_update_stats.index_uploads += 1
         self.retained_view3d_update_stats.visual_rebuilds += 1
     native_depth_test = (
-        visual.depth_test is not DepthMode.DISABLED and visual.depth_write is not DepthMode.DISABLED
+        True
+        if translucent_wboit
+        else visual.depth_test is not DepthMode.DISABLED
+        and visual.depth_write is not DepthMode.DISABLED
         if retained_view3d_data_path
         else False
         if is_3d_mesh
@@ -923,7 +945,15 @@ def add_mesh_visual(self: DatovizV04ProtocolRenderer, visual: MeshVisual) -> Any
         self.dvz.dvz_visual_set_depth_test(dvz_visual, native_depth_test),
         "Datoviz mesh depth-test configuration failed",
     )
-    _set_alpha_mode_if_translucent(self.dvz, dvz_visual, colors)
+    if translucent_wboit:
+        _require_datoviz_success(
+            self.dvz.dvz_visual_set_alpha_mode(
+                dvz_visual, _alpha_mode_value(self.dvz, "DVZ_ALPHA_WBOIT", DVZ_ALPHA_WBOIT)
+            ),
+            "Datoviz weighted-transparency configuration failed",
+        )
+    else:
+        _set_alpha_mode_if_translucent(self.dvz, dvz_visual, colors)
     query_capabilities = DVZ_QUERY_CAPABILITY_ITEM
     if is_3d_mesh and visual.coordinate_space is CoordinateSpace.DATA:
         query_capabilities |= getattr(

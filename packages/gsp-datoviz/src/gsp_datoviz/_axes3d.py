@@ -28,13 +28,19 @@ from gsp.protocol import (
     AXES3D_GUIDE_CAPABILITY,
     DATA_BOX3D_CAPABILITY,
     DATA_BOX3D_FLOAT32_MAX_OFFSET_RATIO,
+    VIEW3D_DEPTH_ORDER_CAPABILITY,
     Axes3DDiagnosticCode,
     Axes3DGuide,
     Axis3DSpec,
+    CoordinateSpace,
     DataBox3D,
     DataBox3DDiagnosticCode,
+    DepthMode,
+    MeshShading,
+    MeshVisual,
     TickSpecKind,
     View3D,
+    View3DDiagnosticCode,
     resolve_axes3d_axis_ticks,
     resolve_view3d_axes3d_selection,
 )
@@ -91,6 +97,19 @@ AXES3D_PANE_PREBLEND_ADAPTATION = (
     f"{Axes3DDiagnosticCode.AXES3D_ADAPTED.value}: pane_color_preblended"
 )
 
+# ARCH-3D-1 section D, translucent data: the native alpha mode that realizes it. The native
+# 3D-1 to 3D-3 contract draws axis lines, ticks and labels after the weighted-blended resolve
+# (native axes3d_gpu ``axg_translucent_overlay``), so the probe is symbol-only, like the axes.
+DEPTH_ORDER_FUNCTIONS = ("dvz_visual_set_alpha_mode",)
+DEPTH_ORDER_CONSTANTS = ("DVZ_ALPHA_WBOIT",)
+VIEW3D_TRANSLUCENT_WBOIT_ADAPTATION = (
+    f"{VIEW3D_DEPTH_ORDER_CAPABILITY}: translucent_weighted_blended: translucent View3D "
+    "meshes use native weighted blended order-independent transparency. They test depth "
+    "against opaque data and do not write it; where translucent surfaces overlap, colours "
+    "are a weighted average rather than a back-to-front sort, so overlaps can differ from "
+    "Matplotlib's painter order. Axis lines, ticks and labels draw after the transparent pass."
+)
+
 
 def _record_diagnostics(dvz: Any, records: dict[str, int]) -> list[str]:
     out = []
@@ -120,6 +139,18 @@ def datoviz_axes3d_diagnostics(dvz: Any) -> tuple[str, ...]:
     return tuple(out)
 
 
+def datoviz_depth_order_diagnostics(dvz: Any) -> tuple[str, ...]:
+    """Missing pieces of the ARCH-3D-1 translucent pass order (empty when ready)."""
+    out = list(datoviz_axes3d_diagnostics(dvz))
+    out += [
+        f"missing callable {name}" for name in DEPTH_ORDER_FUNCTIONS if not _callable(dvz, name)
+    ]
+    out += [
+        f"missing constant {name}" for name in DEPTH_ORDER_CONSTANTS if not _has_alpha(dvz, name)
+    ]
+    return tuple(out)
+
+
 def datoviz_axes3d_capabilities(dvz: Any) -> tuple[str, ...]:
     """Stage-3D-5 View3D capabilities this runtime realizes, from the probes only."""
     caps = []
@@ -127,7 +158,16 @@ def datoviz_axes3d_capabilities(dvz: Any) -> tuple[str, ...]:
         caps.append(DATA_BOX3D_CAPABILITY)
         if not datoviz_axes3d_diagnostics(dvz):
             caps.append(AXES3D_GUIDE_CAPABILITY)
+            if not datoviz_depth_order_diagnostics(dvz):
+                caps.append(VIEW3D_DEPTH_ORDER_CAPABILITY)
     return tuple(caps)
+
+
+def _has_alpha(dvz: Any, name: str) -> bool:
+    if hasattr(dvz, name):
+        return True
+    enum_type = getattr(dvz, "DvzAlphaMode", None)
+    return enum_type is not None and hasattr(enum_type, name)
 
 
 def _callable(dvz: Any, name: str) -> bool:
@@ -137,6 +177,74 @@ def _callable(dvz: Any, name: str) -> bool:
 # ---------------------------------------------------------------------------------------------
 # Scene preflight
 # ---------------------------------------------------------------------------------------------
+
+
+def mesh_is_translucent(visual: MeshVisual) -> bool:
+    """Whether a mesh carries any face or vertex alpha below one (uint8 255 or float 1.0)."""
+    if visual.color is None:
+        return False
+    colors = np.asarray(visual.color)
+    alpha = colors.reshape(-1, 4)[:, 3]
+    if colors.dtype == np.dtype(np.uint8):
+        return bool(np.any(alpha < 255))
+    return bool(np.any(np.rint(np.clip(alpha, 0.0, 1.0) * 255.0) < 255))
+
+
+def translucent_view3d_meshes(scene: Scene, panel_id: str | None = None) -> tuple[str, ...]:
+    """Ids of translucent 3D MeshVisuals attached to a View3D (optionally on one panel)."""
+    views = {view.id for view in scene.views3d}
+    by_id = {visual.id: visual for visual in scene.visuals}
+    out: list[str] = []
+    for attachment in scene.attachments:
+        visual = by_id.get(attachment.visual_id)
+        if (
+            attachment.view_id in views
+            and (panel_id is None or attachment.panel_id == panel_id)
+            and isinstance(visual, MeshVisual)
+            and visual.positions.ndim == 2
+            and visual.positions.shape[1] == 3
+            and mesh_is_translucent(visual)
+            and visual.id not in out
+        ):
+            out.append(visual.id)
+    return tuple(out)
+
+
+def refuse_unrealized_translucent_view3d(scene: Scene, advertised: tuple[str, ...]) -> None:
+    """Translucent View3D meshes need view3d.depth_order.v1 and the bounded WBOIT material.
+
+    Refused by name before any native resource. Only untextured, unlit RGBA, depth-tested
+    DATA meshes take the weighted-blended path; lit, textured, NDC or no-depth translucent
+    meshes keep the strict-opacity refusal.
+    """
+    ids = translucent_view3d_meshes(scene)
+    if not ids:
+        return
+    code = View3DDiagnosticCode.MESH3D_ALPHA_NOT_STRICT.value
+    if VIEW3D_DEPTH_ORDER_CAPABILITY not in advertised:
+        raise DatovizV04Unsupported(
+            f"{code}: translucent View3D meshes {list(ids)!r} need "
+            f"{VIEW3D_DEPTH_ORDER_CAPABILITY}, which this Datoviz runtime does not advertise"
+        )
+    by_id = {visual.id: visual for visual in scene.visuals}
+    for visual_id in ids:
+        visual = by_id[visual_id]
+        assert isinstance(visual, MeshVisual)
+        if visual.canonical_shading() is not MeshShading.UNLIT_RGBA:
+            raise DatovizV04Unsupported(
+                f"{code}: translucent View3D mesh {visual_id!r} uses "
+                f"{visual.canonical_shading().value}; weighted transparency is bounded to "
+                "unlit RGBA meshes"
+            )
+        if visual.coordinate_space is not CoordinateSpace.DATA:
+            raise DatovizV04Unsupported(
+                f"{code}: translucent View3D mesh {visual_id!r} must use DATA positions"
+            )
+        if visual.depth_test is DepthMode.DISABLED:
+            raise DatovizV04Unsupported(
+                f"{code}: translucent View3D mesh {visual_id!r} disables depth testing; "
+                "weighted transparency needs depth against opaque data"
+            )
 
 
 def refuse_unrealized_axes3d(scene: Scene, advertised: tuple[str, ...]) -> None:

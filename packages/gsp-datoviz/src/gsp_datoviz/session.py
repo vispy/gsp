@@ -25,7 +25,13 @@ from ._axes2 import (
     primary_axis_guides,
     refuse_unrealized_axes2,
 )
-from ._axes3d import configure_axes3d_panel, refuse_unrealized_axes3d
+from ._axes3d import (
+    VIEW3D_TRANSLUCENT_WBOIT_ADAPTATION,
+    configure_axes3d_panel,
+    refuse_unrealized_axes3d,
+    refuse_unrealized_translucent_view3d,
+    translucent_view3d_meshes,
+)
 from ._text_markup import refuse_unrealized_text_markup
 from .figure_layers import frame_updates_ready
 from gsp.backends import SessionRequest
@@ -265,6 +271,9 @@ class DatovizSession:
             )
         self._refuse_unrealized_view2d_scales(scene.views2d)
         refuse_unrealized_axes3d(scene, getattr(self.capabilities, "view3d_capabilities", ()))
+        refuse_unrealized_translucent_view3d(
+            scene, getattr(self.capabilities, "view3d_capabilities", ())
+        )
         refuse_unrealized_axes2(
             scene,
             getattr(getattr(self.capabilities, "layout_capability", None), "view2d_axes", ()),
@@ -1010,6 +1019,11 @@ class DatovizSession:
                 for item in configure_axes3d_panel(renderer, scene, panel.id):
                     if item not in self._diagnostics:
                         self._diagnostics.append(item)
+                if (
+                    translucent_view3d_meshes(scene, panel.id)
+                    and VIEW3D_TRANSLUCENT_WBOIT_ADAPTATION not in self._diagnostics
+                ):
+                    self._diagnostics.append(VIEW3D_TRANSLUCENT_WBOIT_ADAPTATION)
                 self._configure_guides(renderer, scene, panel.id)
                 # ARCH-POLAR-1 P6: the native polar axes, after the projection.
                 configure_polar_guide_panel(renderer, scene, panel.id)

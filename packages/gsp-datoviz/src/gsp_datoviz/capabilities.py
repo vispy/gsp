@@ -59,6 +59,7 @@ from gsp.protocol import (
     VIEW3D_LIGHT_DIRECTIONAL_CAPABILITY,
     VIEW3D_NAVIGATION_ORBIT_PAN_ZOOM_CAPABILITY,
     VIEW3D_RETAINED_DATA_SPACE_VISUALS_CAPABILITY,
+    VIEW3D_DEPTH_ORDER_CAPABILITY,
     VIEW3D_STATIC_ORTHOGRAPHIC_CAPABILITY,
     VIEW3D_STATIC_PERSPECTIVE_CAPABILITY,
     AxisProviderCapability,
@@ -828,6 +829,13 @@ def gsp_capability_snapshot_from_datoviz(
                     "native DvzPanelDataBox3D and DvzAxes3D (axes3d_far_panes_v1 with the "
                     "perspective eye-slab amendment); large-offset axes pre-normalised in "
                     "float64 with explicit ticks; guides are drawn natively"
+                )
+            if VIEW3D_DEPTH_ORDER_CAPABILITY in axes3d_capabilities:
+                metadata["view3d_depth_order"] = (
+                    "ARCH-3D-1 pass order: panes and grids before data, opaque data with "
+                    "depth, translucent unlit DATA meshes with native weighted blended "
+                    "transparency (approximate where they overlap), then axis lines, ticks "
+                    "and labels"
                 )
             axes3d_missing = datoviz_axes3d_diagnostics(dvz)
             if axes3d_missing:
