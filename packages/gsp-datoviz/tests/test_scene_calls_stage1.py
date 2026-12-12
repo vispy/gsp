@@ -263,8 +263,8 @@ def test_formula_text_is_refused_by_name() -> None:
     )
     error = _refusal(single_panel_scene(id="scene:math", visuals=(math,)))
     assert isinstance(error, export.SceneCallsExportUnsupported)
-    assert error.code in {SceneCallsCode.ADAPTER_UNSUPPORTED, SceneCallsCode.UNSUPPORTED_CALL}
-    assert "visual:math" in error.detail or "dvz_" in error.detail
+    assert error.code is SceneCallsCode.UNSUPPORTED_SCENE_FEATURE
+    assert "MATHTEXT text_visual 'visual:math'" in error.detail
 
 
 # -------------------------------------------------------------------------------------------------

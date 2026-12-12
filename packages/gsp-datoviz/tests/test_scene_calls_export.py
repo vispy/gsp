@@ -97,6 +97,98 @@ def _rgba(color: tuple[float, ...], n: int = 1) -> np.ndarray:
     return np.repeat(np.asarray([[round(v * 255) for v in color]], np.uint8), n, axis=0)
 
 
+@pytest.mark.parametrize("native_math_qualified", [False, True])
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "text_visual",
+        "axis_label",
+        "panel_text",
+        "figure_title",
+        "colorbar_label",
+        "legend_title",
+        "legend_entry",
+    ],
+)
+def test_mathtext_is_outside_stage_one_before_loading_native(
+    monkeypatch, kind: str, native_math_qualified: bool
+) -> None:
+    from conformance.text_markup_support import math_scene
+    from gsp.protocol import TextMarkup, scene_markup_items
+    from gsp_datoviz import _text_markup
+
+    scene = math_scene(TextMarkup.PLAIN)
+    scene = replace(scene, canvas_size=CanvasSize.pixel_exact(800, 600))
+    math = TextMarkup.MATHTEXT
+    if kind == "text_visual":
+        scene = replace(
+            scene,
+            visuals=(
+                *scene.visuals[:2],
+                replace(scene.visuals[2], markup=math),
+                *scene.visuals[3:],
+            ),
+        )
+    elif kind == "axis_label":
+        scene = replace(scene, axis_guides=(replace(scene.axis_guides[0], label_markup=math),))
+    elif kind == "panel_text":
+        scene = replace(
+            scene, panel_text_guides=(replace(scene.panel_text_guides[0], markup=math),)
+        )
+    elif kind == "figure_title":
+        scene = replace(
+            scene, figure_title_guides=(replace(scene.figure_title_guides[0], markup=math),)
+        )
+    elif kind == "colorbar_label":
+        scene = replace(
+            scene, colorbar_guides=(replace(scene.colorbar_guides[0], label_markup=math),)
+        )
+    elif kind == "legend_title":
+        scene = replace(scene, legend_guides=(replace(scene.legend_guides[0], title_markup=math),))
+    else:
+        legend = scene.legend_guides[0]
+        scene = replace(
+            scene,
+            legend_guides=(replace(legend, entries=(replace(legend.entries[0], markup=math),)),),
+        )
+    if kind != "colorbar_label":
+        scene = replace(scene, colorbar_guides=())
+    (item,) = tuple(scene_markup_items(scene))
+    assert item.kind == kind
+    monkeypatch.setattr(_text_markup, "NATIVE_MATHTEXT_QUALIFIED", native_math_qualified)
+
+    def no_native(_dvz):
+        pytest.fail("out-of-scope formula must be refused before loading the native runtime")
+
+    monkeypatch.setattr(export, "_load_scene_calls", no_native)
+    with pytest.raises(export.SceneCallsExportUnsupported) as error:
+        export.export_scene_calls(scene)
+    assert error.value.code is SceneCallsCode.UNSUPPORTED_SCENE_FEATURE
+    assert "MATHTEXT" in error.value.detail and item.owner_id in error.value.detail
+
+
+def test_plain_dollar_text_is_not_refused_as_browser_math(monkeypatch) -> None:
+    from gsp.protocol import TextMarkup
+
+    text = TextVisual(
+        "text:plain-dollars",
+        (r"literal $x^2$",),
+        np.array([[0.5, 0.5]]),
+        CoordinateSpace.NDC,
+        markup=TextMarkup.PLAIN,
+    )
+
+    class ReachedNativeLoader(Exception):
+        pass
+
+    def reached_native(_dvz):
+        raise ReachedNativeLoader
+
+    monkeypatch.setattr(export, "_load_scene_calls", reached_native)
+    with pytest.raises(ReachedNativeLoader):
+        export.export_scene_calls(_scene(text))
+
+
 def _full_scene(labels: tuple[str, ...] = ("peak", "trough")) -> Scene:
     """Title, axes with labels, points, markers, segments, paths, text and a legend."""
     view = _view()

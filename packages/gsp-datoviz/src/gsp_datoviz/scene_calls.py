@@ -20,6 +20,8 @@ Boundaries:
   catches or rewraps still fails the export: no partial packet is returned.
 - File fonts are not available to the player and GSP text font roles other than the default
   sans face are refused, never mapped to another face.
+- MATHTEXT is outside stage 1, even when the native session supports formulas. Every formula
+  site is refused before loading Datoviz; ordinary PLAIN strings keep their literal dollars.
 
 This module does not advertise the capability by itself; the capability snapshot can include
 ``scene_calls_capability_extensions(dvz)``.
@@ -382,6 +384,7 @@ def _preflight(scene: Scene) -> None:
         PrimitiveVisual,
         SegmentVisual,
         TextVisual,
+        scene_markup_items,
     )
 
     unsupported = SceneCallsExportUnsupported
@@ -389,6 +392,13 @@ def _preflight(scene: Scene) -> None:
         raise unsupported(
             SceneCallsCode.UNSUPPORTED_VIEW3D,
             f"View3D {[v.id for v in scene.views3d]!r}: stage 1 covers 2D panels only",
+        )
+    formula = next(scene_markup_items(scene), None)
+    if formula is not None:
+        raise unsupported(
+            SceneCallsCode.UNSUPPORTED_SCENE_FEATURE,
+            f"MATHTEXT {formula.kind} {formula.owner_id!r} is outside the stage-1 subset; "
+            "native formula support does not enable a browser scene-call route",
         )
     for name in ("figure_layers", "textures", "colorbar_guides"):
         items = getattr(scene, name)
