@@ -569,6 +569,7 @@ class ScalarColorQueryV2:
     representative_value: float | None = None
     bin_index: int | None = None
     band_id: str | None = None
+    band_ordinal: int | None = None
     item_id: int | None = None
     texel: tuple[int, int] | None = None
     face_index: int | None = None
@@ -650,6 +651,12 @@ class ScalarColorQueryV2:
                 raise ValueError(f"{name} must be a nonnegative integer")
         if self.band_id is not None:
             validate_id(self.band_id)
+            if type(self.band_ordinal) is not int or self.band_ordinal < -1:
+                raise ValueError("contour query requires a bounded band ordinal")
+            if self.representative_value is None:
+                raise ValueError("contour query requires its representative")
+        elif self.band_ordinal is not None:
+            raise ValueError("band ordinal requires contour resource identity")
         if self.texel is not None and (
             not isinstance(self.texel, tuple)
             or len(self.texel) != 2

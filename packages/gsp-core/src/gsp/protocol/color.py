@@ -45,6 +45,32 @@ class NormalizeKind(str, Enum):
     """S026 normalization kind."""
 
     LINEAR = "linear"
+    BOUNDARY = "boundary"
+
+
+class ColorbarExtend(str, Enum):
+    """Independent normalization or guide extension sides."""
+
+    NEITHER = "neither"
+    MIN = "min"
+    MAX = "max"
+    BOTH = "both"
+
+
+class ColorbarBodyKind(str, Enum):
+    CONTINUOUS = "continuous"
+    BINS = "bins"
+    BANDS = "bands"
+
+
+class ColorbarSpacing(str, Enum):
+    UNIFORM = "uniform"
+    PROPORTIONAL = "proportional"
+
+
+class ColorbarAxisTransform(str, Enum):
+    LINEAR = "linear"
+    LOG = "log"
 
 
 class ScalarColorSlot(str, Enum):
@@ -193,13 +219,163 @@ class LinearNormalize:
             raise TypeError("clip must be a bool")
 
 
+def _validate_edges(edges: ScalarArray) -> None:
+    _validate_scalar_values(edges, field_name="edges")
+    if edges.ndim != 1 or not 2 <= len(edges) <= MAX_LISTED_PALETTE_ROWS + 1:
+        raise ValueError("edges must be a bounded 1D array with at least two values")
+    if np.any(edges[1:] <= edges[:-1]):
+        raise ValueError("edges must be strictly increasing")
+    if not np.isfinite(float(edges[-1]) - float(edges[0])):
+        raise ValueError("edge span must be finite in binary64")
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class BoundaryNormalize:
+    """Half-open scalar bins with source-resolved per-bin table indices."""
+
+    edges: ScalarArray
+    indices: npt.NDArray[np.int64]
+    clip: bool = False
+    extend: ColorbarExtend = ColorbarExtend.NEITHER
+    kind: NormalizeKind = NormalizeKind.BOUNDARY
+
+    def __post_init__(self) -> None:
+        _validate_edges(self.edges)
+        if not isinstance(self.indices, np.ndarray) or self.indices.dtype.kind not in "iu":
+            raise TypeError("indices must be an integer array")
+        if self.indices.ndim != 1 or len(self.indices) != len(self.edges) - 1:
+            raise ValueError("one index is required per bin")
+        if np.any(self.indices < 0) or np.any(self.indices >= MAX_LISTED_PALETTE_ROWS):
+            raise ValueError("bin indices must be bounded and nonnegative")
+        if type(self.clip) is not bool:
+            raise TypeError("clip must be a bool")
+        if not isinstance(self.extend, ColorbarExtend) or self.kind is not NormalizeKind.BOUNDARY:
+            raise TypeError("invalid boundary normalization variant")
+        if self.clip and self.extend is not ColorbarExtend.NEITHER:
+            raise ValueError("clipping cannot be combined with normalization extensions")
+        freeze_array_fields(self)
+
+    @property
+    def vmin(self) -> float:
+        return float(self.edges[0])
+
+    @property
+    def vmax(self) -> float:
+        return float(self.edges[-1])
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, BoundaryNormalize) and self._key() == other._key()
+
+    def _key(self) -> tuple[object, ...]:
+        return (tuple(self.edges.tolist()), tuple(self.indices.tolist()), self.clip, self.extend)
+
+    def __hash__(self) -> int:
+        return hash(self._key())
+
+
+@dataclass(frozen=True, slots=True)
+class ContourBandEnd:
+    side: str
+    representative: float
+
+    def __post_init__(self) -> None:
+        if (
+            self.side not in ("low", "high")
+            or not isinstance(self.representative, Real)
+            or isinstance(self.representative, (bool, np.bool_))
+            or not np.isfinite(self.representative)
+        ):
+            raise ValueError("contour end requires low/high side and a finite representative")
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class ContourBands:
+    """Original contour intervals, shared independently of a scale's domain."""
+
+    id: str
+    edges: ScalarArray
+    representatives: ScalarArray
+    low: ContourBandEnd | None = None
+    high: ContourBandEnd | None = None
+
+    def __post_init__(self) -> None:
+        validate_id(self.id)
+        _validate_edges(self.edges)
+        _validate_scalar_values(self.representatives, field_name="representatives")
+        if self.representatives.ndim != 1 or len(self.representatives) != len(self.edges) - 1:
+            raise ValueError("one representative required per contour interval")
+        if np.any(self.representatives < self.edges[:-1]) or np.any(
+            self.representatives > self.edges[1:]
+        ):
+            raise ValueError("representatives must lie inside their original intervals")
+        for side, endpoint, direction in (("low", self.edges[0], -1), ("high", self.edges[-1], 1)):
+            end = getattr(self, side)
+            if end is not None and (
+                not isinstance(end, ContourBandEnd)
+                or end.side != side
+                or direction * (end.representative - endpoint) <= 0
+            ):
+                raise ValueError("contour end must match its side and lie outside the body")
+        freeze_array_fields(self)
+
+    def representative(self, ordinal: int) -> float:
+        count = len(self.representatives)
+        if ordinal == -1 and self.low is not None:
+            return self.low.representative
+        if ordinal == count and self.high is not None:
+            return self.high.representative
+        if type(ordinal) is not int or not 0 <= ordinal < count:
+            raise ValueError("unknown contour band ordinal")
+        return float(self.representatives[ordinal])
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, ContourBands) and self._key() == other._key()
+
+    def _key(self) -> tuple[object, ...]:
+        return (
+            self.id,
+            tuple(self.edges.tolist()),
+            tuple(self.representatives.tolist()),
+            self.low,
+            self.high,
+        )
+
+    def __hash__(self) -> int:
+        return hash(self._key())
+
+    def to_dict(self) -> dict[str, object]:
+        from .color_codec import contour_bands_to_dict
+
+        return contour_bands_to_dict(self)
+
+    @classmethod
+    def from_dict(cls, payload: object) -> ContourBands:
+        from .color_codec import contour_bands_from_dict
+
+        return contour_bands_from_dict(payload)
+
+
+@dataclass(frozen=True, slots=True)
+class ColorbarBody:
+    kind: ColorbarBodyKind = ColorbarBodyKind.CONTINUOUS
+    bands_id: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.kind, ColorbarBodyKind):
+            raise TypeError("kind must be ColorbarBodyKind")
+        if self.kind is ColorbarBodyKind.BANDS:
+            validate_id(self.bands_id)
+        elif self.bands_id is not None:
+            raise ValueError("only a contour body references bands")
+
+
 @dataclass(frozen=True, slots=True)
 class ColorScale:
     """Shared scalar-to-color mapping resource."""
 
     id: str
     colormap: ColorMapRef | ListedPalette
-    normalize: LinearNormalize
+    normalize: LinearNormalize | BoundaryNormalize
     description: str | None = None
     extremes: ExtremeColors = field(default_factory=ExtremeColors)
 
@@ -207,8 +383,18 @@ class ColorScale:
         validate_id(self.id)
         if not isinstance(self.colormap, (ColorMapRef, ListedPalette)):
             raise TypeError("colormap must be a ColorMapRef or ListedPalette")
-        if not isinstance(self.normalize, LinearNormalize):
-            raise TypeError("normalize must be a LinearNormalize")
+        if not isinstance(self.normalize, (LinearNormalize, BoundaryNormalize)):
+            raise TypeError("normalize must be LinearNormalize or BoundaryNormalize")
+        if isinstance(self.normalize, BoundaryNormalize):
+            count = len(self.colormap.rgba8) if isinstance(self.colormap, ListedPalette) else 256
+            reserved = int(
+                self.normalize.extend in (ColorbarExtend.MIN, ColorbarExtend.BOTH)
+            ) + int(self.normalize.extend in (ColorbarExtend.MAX, ColorbarExtend.BOTH))
+            if (
+                np.any(self.normalize.indices >= count)
+                or len(self.normalize.indices) + reserved > count
+            ):
+                raise ValueError("boundary regions or indices exceed palette size")
         if self.description is not None and not isinstance(self.description, str):
             raise TypeError("description must be a string")
         if not isinstance(self.extremes, ExtremeColors):
@@ -242,6 +428,8 @@ class ScalarColorEncoding:
     color_scale_id: str
     alpha: float = 1.0
     domain: ScalarColorDomain | None = None
+    bands_id: str | None = None
+    band_ordinals: npt.NDArray[np.int64] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.slot, ScalarColorSlot):
@@ -254,6 +442,17 @@ class ScalarColorEncoding:
             raise ValueError("alpha must be in [0, 1]")
         if self.domain is not None and not isinstance(self.domain, ScalarColorDomain):
             raise TypeError("domain must be a ScalarColorDomain")
+        if (self.bands_id is None) != (self.band_ordinals is None):
+            raise ValueError("bands_id and band_ordinals must be supplied together")
+        if self.bands_id is not None:
+            validate_id(self.bands_id)
+            if (
+                not isinstance(self.band_ordinals, np.ndarray)
+                or self.band_ordinals.dtype.kind not in "iu"
+            ):
+                raise TypeError("band_ordinals must be an integer array")
+            if self.band_ordinals.ndim != 1 or len(self.band_ordinals) == 0:
+                raise ValueError("band_ordinals must be a nonempty 1D array")
         freeze_array_fields(self)
 
 
@@ -295,8 +494,16 @@ class ColorbarGuide:
     # stay plain.
     label_markup: TextMarkup = TextMarkup.PLAIN
     label_position: GuideLabelPosition = GuideLabelPosition.CENTER
+    body: ColorbarBody = field(default_factory=ColorbarBody)
+    spacing: ColorbarSpacing = ColorbarSpacing.UNIFORM
+    axis_transform: ColorbarAxisTransform = ColorbarAxisTransform.LINEAR
+    inverted: bool = False
 
     def __post_init__(self) -> None:
+        for name in ("linked_visual_ids", "ticks", "tick_labels"):
+            value = getattr(self, name)
+            if value is not None:
+                object.__setattr__(self, name, tuple(value))
         validate_id(self.id)
         validate_id(self.panel_id)
         validate_id(self.color_scale_id)
@@ -319,16 +526,44 @@ class ColorbarGuide:
         )
         if not isinstance(self.style, ColorbarGuideStyle):
             raise TypeError("style must be a ColorbarGuideStyle")
+        if not isinstance(self.body, ColorbarBody):
+            raise TypeError("body must be ColorbarBody")
+        if not isinstance(self.spacing, ColorbarSpacing):
+            raise TypeError("spacing must be ColorbarSpacing")
+        if not isinstance(self.axis_transform, ColorbarAxisTransform):
+            raise TypeError("axis_transform must be ColorbarAxisTransform")
+        if type(self.inverted) is not bool:
+            raise TypeError("inverted must be a bool")
         if any(not np.isfinite(tick) for tick in self.ticks):
             raise ValueError("ticks must be finite")
+        if len(self.ticks) > MAX_LISTED_PALETTE_ROWS:
+            raise ValueError("too many colorbar ticks")
         if self.tick_labels is not None:
             if len(self.tick_labels) != len(self.ticks):
                 raise ValueError("tick_labels length must match ticks")
             if any(not isinstance(label, str) for label in self.tick_labels):
                 raise TypeError("tick_labels entries must be strings")
 
+    def to_dict(self) -> dict[str, object]:
+        from .color_codec import colorbar_to_dict
+
+        return colorbar_to_dict(self)
+
+    @classmethod
+    def from_dict(
+        cls,
+        payload: object,
+        *,
+        supported_schemas: tuple[str, ...] = ("gsp.colorbar@0.1", "gsp.colorbar@0.2"),
+    ) -> ColorbarGuide:
+        from .color_codec import colorbar_from_dict
+
+        return colorbar_from_dict(payload, supported_schemas=supported_schemas)
+
 
 def _validate_scalar_values(values: ScalarArray, *, field_name: str) -> None:
+    if not isinstance(values, np.ndarray):
+        raise TypeError(f"{field_name} must be a NumPy array")
     if np.ma.is_masked(values):
         raise ValueError(f"{field_name} must not contain masked values")
     if values.dtype not in (np.dtype(np.float32), np.dtype(np.float64)):

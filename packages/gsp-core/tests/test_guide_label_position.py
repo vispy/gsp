@@ -39,6 +39,11 @@ def _decode_guide(cls, payload):
         data["linked_visual_ids"] = tuple(data["linked_visual_ids"])
         data["ticks"] = tuple(data["ticks"])
         data["style"] = gp.ColorbarGuideStyle(**data["style"])
+        if "body" in data:
+            body = data["body"]
+            data["body"] = gp.ColorbarBody(gp.ColorbarBodyKind(body["kind"]), body["bands_id"])
+            data["spacing"] = gp.ColorbarSpacing(data["spacing"])
+            data["axis_transform"] = gp.ColorbarAxisTransform(data["axis_transform"])
     return cls(**data)
 
 
@@ -53,7 +58,9 @@ def test_legacy_json_without_position(guide):
 @pytest.mark.parametrize("position", list(GuideLabelPosition))
 def test_position_json(guide, position):
     assert guide.label_position is GuideLabelPosition.CENTER
-    assert fields(guide)[-1].name == "label_position"
+    # Additive color-plan fields follow the original positional record layout.
+    legacy_fields = fields(guide) if isinstance(guide, AxisGuide) else fields(guide)[:12]
+    assert legacy_fields[-1].name == "label_position"
     authored = replace(guide, label_position=position.value)
     assert authored.label_position is position
     payload = json.loads(json.dumps(asdict(authored)))

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+
 from dataclasses import dataclass
 
 from .protocol import (
@@ -12,6 +14,9 @@ from .protocol import (
     AxisScaleKind,
     CanvasSize,
     ColorScale,
+    ContourBands,
+    ColorbarBodyKind,
+    PrimitiveTopology,
     ColorbarGuide,
     CoordinateSpace,
     ExplicitPanelLayoutV1,
@@ -96,6 +101,8 @@ class Scene:
     axis_domains: tuple[AxisDomain, ...] = ()
     # ARCH-POLAR-1 P6 (GSP-SCENE-059): at most one PolarAxisGuide per polar projected View2D.
     polar_axis_guides: tuple[PolarAxisGuide, ...] = ()
+
+    contour_bands: tuple[ContourBands, ...] = ()
 
     def __post_init__(self) -> None:
         """Reject ambiguous panel, view, visual, attachment, and guide relationships."""
@@ -300,6 +307,7 @@ class Scene:
                 raise ValueError(
                     f"panel text guide references unknown panel_id {text_guide.panel_id!r}"
                 )
+        _validate_color_bands(self)
         primitive_scales = {
             v.id: v.color_encoding.color_scale_id
             for v in self.visuals
@@ -508,3 +516,79 @@ def _visual_dimension(visual: SceneVisual) -> int:
     if isinstance(visual, SegmentVisual):
         return int(visual.start_positions.shape[1])
     return int(visual.positions.shape[1])
+
+
+def _validate_color_bands(scene: Scene) -> None:
+    from .protocol.color_mapping import map_scalar_values
+    from .protocol.color_guides import guide_plan
+
+    object.__setattr__(scene, "contour_bands", tuple(scene.contour_bands))
+    if any(not isinstance(bands, ContourBands) for bands in scene.contour_bands):
+        raise TypeError("Scene.contour_bands requires ContourBands resources")
+    resources = {bands.id: bands for bands in scene.contour_bands}
+    if len(resources) != len(scene.contour_bands):
+        raise ValueError("contour bands must have unique ids")
+    scales = {scale.id: scale for scale in scene.color_scales}
+    if resources.keys() & scales.keys():
+        raise ValueError("contour bands and color scales must have distinct resource ids")
+    for visual in scene.visuals:
+        for name in ("color_encoding", "fill_color_encoding", "face_color_encoding"):
+            encoding = getattr(visual, name, None)
+            if encoding is None or encoding.bands_id is None:
+                continue
+            if (
+                not isinstance(visual, PrimitiveVisual)
+                or visual.topology is not PrimitiveTopology.TRIANGLE_LIST
+            ):
+                raise ValueError("contour bands require a flat triangle-list PrimitiveVisual")
+            if encoding.bands_id not in resources:
+                raise ValueError("unknown contour bands resource")
+            if encoding.color_scale_id not in scales:
+                raise ValueError("missing contour color scale")
+            bands = resources[encoding.bands_id]
+            vertices = (
+                np.arange(len(visual.positions)) if visual.indices is None else visual.indices
+            )
+            triangles = vertices.reshape(-1, 3)
+            ordinals = encoding.band_ordinals
+            if len(ordinals) != len(triangles):
+                raise ValueError("one contour band ordinal required per triangle")
+            representatives = np.asarray(
+                [bands.representative(int(ordinal)) for ordinal in ordinals], dtype=np.float64
+            )
+            actual = encoding.values[triangles]
+            if not np.array_equal(
+                actual, np.repeat(representatives.astype(encoding.values.dtype)[:, None], 3, axis=1)
+            ):
+                raise ValueError(
+                    "contour triangle vertices must repeat the original representative"
+                )
+            # Quantized payloads must still select exactly the source representative's row.
+            scale = scales[encoding.color_scale_id]
+            if not np.array_equal(
+                map_scalar_values(actual[:, 0], scale), map_scalar_values(representatives, scale)
+            ):
+                raise ValueError("contour representative precision changes its mapped color")
+            vertex_bands: dict[int, int] = {}
+            for triangle, ordinal in zip(triangles, ordinals):
+                for vertex in triangle:
+                    old = vertex_bands.setdefault(int(vertex), int(ordinal))
+                    if old != ordinal:
+                        raise ValueError("indexed contour vertices cannot alias two bands")
+    for guide in scene.colorbar_guides:
+        if guide.body.kind is not ColorbarBodyKind.BANDS:
+            continue
+        bands = resources.get(guide.body.bands_id)
+        if bands is None or guide.color_scale_id not in scales:
+            raise ValueError("unknown guide bands or color scale")
+        for visual in scene.visuals:
+            if visual.id not in guide.linked_visual_ids:
+                continue
+            encoding = getattr(visual, "color_encoding", None)
+            if (
+                encoding is None
+                or encoding.bands_id != bands.id
+                or encoding.color_scale_id != guide.color_scale_id
+            ):
+                raise ValueError("contour guide links must share band and scale identity")
+        guide_plan(scales[guide.color_scale_id], guide, bands=bands)

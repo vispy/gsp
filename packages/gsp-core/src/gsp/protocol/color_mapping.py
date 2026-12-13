@@ -11,6 +11,7 @@ import numpy as np
 import numpy.typing as npt
 
 from .color import (
+    BoundaryNormalize,
     ColorMapId,
     ColorMapRef,
     ColorScale,
@@ -29,12 +30,13 @@ class ScalarColorResult:
     """One canonical scalar-to-RGBA mapping result."""
 
     source_value: float
-    normalized_value_raw: float
-    normalized_value_clipped: float
+    normalized_value_raw: float | None
+    normalized_value_clipped: float | None
     range_class: ScalarRangeClass
     lut_index: int | None
     displayed_rgba: tuple[float, float, float, float]
     special_color: str | None = None
+    bin_index: int | None = None
 
 
 def resolve_color_scale(
@@ -74,13 +76,14 @@ def palette_id(scale: ColorScale) -> str:
 def color_scale_key(scale: ColorScale) -> tuple[object, ...]:
     """Hashable mapping cache key including normalization and extreme colors."""
     norm = scale.normalize
-    return (palette_id(scale), norm.kind, norm.vmin, norm.vmax, norm.clip, scale.extremes)
+    return (palette_id(scale), norm, scale.extremes)
 
 
 def requires_color_plan(scale: ColorScale) -> bool:
     """Whether a legacy S026 reader must reject this scale before allocation."""
     return (
         not isinstance(scale.colormap, ColorMapRef)
+        or isinstance(scale.normalize, BoundaryNormalize)
         or not scale.normalize.clip
         or scale.extremes != ExtremeColors()
     )
@@ -98,6 +101,8 @@ def map_scalar_value(value: float, scale: ColorScale, *, alpha: float = 1.0) -> 
     if not np.isfinite(source):
         raise ValueError("scalar must be finite")
     normalize = scale.normalize
+    if isinstance(normalize, BoundaryNormalize):
+        return _map_boundary_value(source, scale, alpha=alpha)
     raw = (source - normalize.vmin) / (normalize.vmax - normalize.vmin)
     if not np.isfinite(raw):
         raise ValueError("normalized coordinate must be finite in binary64")
@@ -140,6 +145,8 @@ def map_scalar_values(
     if not np.isfinite(array).all():
         raise ValueError("scalar values must be finite")
     normalize = scale.normalize
+    if isinstance(normalize, BoundaryNormalize):
+        return _map_boundary_values(array, scale, alpha=alpha)
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         raw = (array - normalize.vmin) / (normalize.vmax - normalize.vmin)
     if not np.isfinite(raw).all():
@@ -169,6 +176,9 @@ def scalar_query_payload(
     texel: tuple[int, int] | None = None,
     face_index: int | None = None,
     scene_revision: int = 0,
+    bands_id: str | None = None,
+    band_ordinal: int | None = None,
+    representative_value: float | None = None,
 ) -> ScalarColorQueryPayload | ScalarColorQueryV2:
     """Build the compatible query revision from the same semantic mapping result."""
     from .query import ScalarColorQueryPayload, ScalarColorQueryV2
@@ -178,7 +188,7 @@ def scalar_query_payload(
         item_kind=item_kind,
         color_slot=color_slot,
         color_scale_id=scale.id,
-        source_value=mapped.source_value,
+        source_value=None if bands_id is not None else mapped.source_value,
         normalized_value_raw=mapped.normalized_value_raw,
         normalized_value_clipped=mapped.normalized_value_clipped,
         range_class=mapped.range_class,
@@ -188,13 +198,17 @@ def scalar_query_payload(
         texel=texel,
         face_index=face_index,
     )
-    if requires_color_plan(scale):
+    if requires_color_plan(scale) or bands_id is not None:
         return ScalarColorQueryV2(
             **common,
             palette_id=palette_id(scale),
             palette_size=len(palette_lut(scale)),
             scene_revision=scene_revision,
             special_color=mapped.special_color,
+            bin_index=mapped.bin_index,
+            band_id=bands_id,
+            band_ordinal=band_ordinal,
+            representative_value=representative_value,
         )
     return ScalarColorQueryPayload(**common, colormap_id=palette_id(scale))
 
@@ -215,3 +229,177 @@ def scalar_query_kind(payload: object) -> str | None:
     if isinstance(payload, ScalarColorQueryPayload):
         return SCALAR_COLOR_QUERY_PAYLOAD_KIND
     raise TypeError("unrecognized scalar color query payload")
+
+
+def _map_boundary_value(source: float, scale: ColorScale, *, alpha: float) -> ScalarColorResult:
+    norm = scale.normalize
+    assert isinstance(norm, BoundaryNormalize)
+    lut = palette_lut(scale)
+    ordinal = int(np.searchsorted(norm.edges, source, side="right")) - 1
+    cls = (
+        ScalarRangeClass.UNDER
+        if source < norm.vmin
+        else ScalarRangeClass.OVER
+        if source >= norm.vmax
+        else ScalarRangeClass.IN_RANGE
+    )
+    special = None
+    if cls is not ScalarRangeClass.IN_RANGE and not norm.clip:
+        special = cls.value
+        color = getattr(scale.extremes, special)
+        if color is None:
+            color = lut[0 if cls is ScalarRangeClass.UNDER else -1]
+        index = None
+        band = None
+    else:
+        # Matplotlib clipped final edges select the final palette row, independently
+        # of the ordinary band's resolved index (notably for a single region).
+        band = min(len(norm.indices) - 1, max(0, ordinal))
+        index = len(lut) - 1 if cls is ScalarRangeClass.OVER else int(norm.indices[band])
+        color = lut[index]
+    rgba = np.asarray(color, dtype=np.float64) / 255
+    rgba[3] *= alpha
+    return ScalarColorResult(source, None, None, cls, index, tuple(map(float, rgba)), special, band)
+
+
+def _map_boundary_values(
+    array: npt.NDArray[np.float64], scale: ColorScale, *, alpha: float
+) -> npt.NDArray[np.float64]:
+    norm = scale.normalize
+    assert isinstance(norm, BoundaryNormalize)
+    lut = palette_lut(scale)
+    ordinals = np.searchsorted(norm.edges, array, side="right") - 1
+    bands = np.clip(ordinals, 0, len(norm.indices) - 1)
+    indices = norm.indices[bands].astype(np.intp)
+    under, over = array < norm.vmin, array >= norm.vmax
+    if norm.clip:
+        indices = np.where(over, len(lut) - 1, indices)
+    rgba = lut[indices].astype(np.float64)
+    if not norm.clip:
+        rgba = np.where(
+            under[..., None],
+            scale.extremes.under if scale.extremes.under is not None else lut[0],
+            rgba,
+        )
+        rgba = np.where(
+            over[..., None],
+            scale.extremes.over if scale.extremes.over is not None else lut[-1],
+            rgba,
+        )
+    rgba /= 255
+    rgba[..., 3] *= alpha
+    return rgba
+
+
+def guide_plan(scale: ColorScale, guide, *, bands=None):
+    """Resolve the shared immutable guide plan (lazy import avoids a module cycle)."""
+    from .color_guides import guide_plan as resolve
+
+    return resolve(scale, guide, bands=bands)
+
+
+def inspect_scalar_color(
+    visual,
+    color_scales: Mapping[str, ColorScale],
+    *,
+    index: int | tuple[int, int],
+    bands=None,
+    scene_revision: int = 0,
+):
+    """Inspect an explicit source address; this performs no coordinate picking.
+
+    Image addresses are (row, column), matching existing scalar texel query IDs.
+    Paths and points use original item ordinals; flat triangle lists use triangle
+    ordinals after indexing, retaining the original public triangle identity.
+    """
+    from .visuals import (
+        ImageVisual,
+        PrimitiveVisual,
+        PrimitiveTopology,
+        PathVisual,
+        PointVisual,
+        MarkerVisual,
+        MeshVisual,
+    )
+
+    if isinstance(visual, ImageVisual):
+        if visual.color_scale_id is None or visual.image.ndim != 2:
+            raise ValueError("inspection requires a linked scalar image")
+        if (
+            not isinstance(index, tuple)
+            or len(index) != 2
+            or any(type(i) is not int or i < 0 for i in index)
+        ):
+            raise ValueError("image index must be a nonnegative (row, column) pair")
+        if index[0] >= visual.image.shape[0] or index[1] >= visual.image.shape[1]:
+            raise ValueError("image source address outside image")
+        scale = resolve_color_scale(color_scales, visual.color_scale_id)
+        return scalar_query_payload(
+            scale,
+            map_scalar_value(float(visual.image[index]), scale),
+            visual_id=visual.id,
+            item_kind="texel",
+            color_slot="image",
+            texel=index,
+            scene_revision=scene_revision,
+        )
+    if type(index) is not int or index < 0:
+        raise ValueError("source index must be a nonnegative integer")
+    encoding = getattr(visual, "color_encoding", None)
+    if isinstance(visual, MarkerVisual):
+        encoding = visual.fill_color_encoding
+    elif isinstance(visual, MeshVisual):
+        encoding = visual.face_color_encoding
+    if encoding is None or not isinstance(
+        visual, (PathVisual, PointVisual, MarkerVisual, MeshVisual, PrimitiveVisual)
+    ):
+        raise ValueError("visual has no inspectable scalar encoding")
+    scale = resolve_color_scale(color_scales, encoding.color_scale_id)
+    kwargs = {}
+    item_kind = "path" if isinstance(visual, PathVisual) else "item"
+    if isinstance(visual, PrimitiveVisual):
+        if visual.topology is not PrimitiveTopology.TRIANGLE_LIST:
+            raise ValueError("inspection requires flat triangle-list geometry")
+        triangles = visual.resolved_vertex_indices().reshape(-1, 3)
+        if index >= len(triangles):
+            raise ValueError("triangle source address outside geometry")
+        triple = encoding.values[triangles[index]]
+        if not np.all(triple == triple[0]):
+            raise ValueError("triangle source inspection cannot invent an interpolated field value")
+        source = float(triple[0])
+        item_kind = "triangle"
+        kwargs["face_index"] = index
+        if encoding.bands_id is not None:
+            if bands is None or encoding.bands_id not in bands:
+                raise ValueError("missing contour bands for inspection")
+            if bands[encoding.bands_id].id != encoding.bands_id or index >= len(
+                encoding.band_ordinals
+            ):
+                raise ValueError("inconsistent contour resource or triangle ordinals")
+            ordinal = int(encoding.band_ordinals[index])
+            representative = bands[encoding.bands_id].representative(ordinal)
+            if source != float(np.asarray(representative, dtype=encoding.values.dtype)):
+                raise ValueError("triangle does not repeat its contour representative")
+            source = representative
+            kwargs.update(
+                bands_id=encoding.bands_id,
+                band_ordinal=ordinal,
+                representative_value=representative,
+            )
+    else:
+        if index >= len(encoding.values):
+            raise ValueError("source address outside scalar encoding")
+        source = float(encoding.values[index])
+        if isinstance(visual, MeshVisual):
+            item_kind = "face"
+            kwargs["face_index"] = index
+    return scalar_query_payload(
+        scale,
+        map_scalar_value(source, scale, alpha=encoding.alpha),
+        visual_id=visual.id,
+        item_kind=item_kind,
+        color_slot=encoding.slot,
+        item_id=index,
+        scene_revision=scene_revision,
+        **kwargs,
+    )

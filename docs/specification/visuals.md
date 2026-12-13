@@ -258,3 +258,21 @@ silently dropped by an old reader. `requires_color_plan` identifies scales needi
 before adapter allocation. `ScalarColorQueryV2` uses `gsp.scalar-color-query@0.2` with palette-sized
 index bounds and no invented ordinary index for a special color; it records semantic RGBA and a
 scene revision. Existing named, clipped linear scenes and query payload `@0.1` stay compatible.
+
+`BoundaryNormalize(edges, indices, clip=False, extend=NEITHER)` owns finite increasing edges and
+one resolved palette index per ordinary half-open bin. Equality at an interior edge selects the
+upper bin; equality at the final edge selects over. Clipped under values use the first bin index;
+at/above the final edge clipped values use the final palette row, even when a one-bin ordinary
+region uses the middle row. Normalizer extension regions reserve palette capacity independently
+of guide end geometry. Clipping and normalizer extensions are incompatible. Indexed queries have
+no continuous raw/clipped coordinate.
+
+`ContourBands` is a separate scene resource with original edges, representatives and typed optional
+end representatives. Triangle encodings reference it by ID and one ordinal per emitted triangle;
+all three vertices must repeat the original representative, and indexed vertices cannot alias two
+bands. Empty intervals remain present. Guide bodies explicitly select continuous, bins, or a shared
+bands resource. A contour guide can span different bounds from its scale. Guide spacing and axis
+transform are independent of scalar normalization; inversion applies once after canonical fractions.
+`guide_plan` supplies immutable flat colors/cell fractions, deterministic ticks and labels; source
+address inspection preserves point/path ordinals, (row, column) texels and original flat triangles.
+It performs no pointer picking or synthetic interpolation inside a contour face.

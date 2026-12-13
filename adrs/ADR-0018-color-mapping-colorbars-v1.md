@@ -68,3 +68,10 @@ fields and capabilities fail closed, and v1 cannot encode listed tables or uncli
 No existing full-scene transport is replaced. Query `gsp.scalar-color-query@0.2` carries palette size,
 content identity, scene revision, nullable row/special selection and semantic provenance; the
 original `@0.1` record is unchanged.
+
+The second core milestone adds half-open `BoundaryNormalize` bins and independent shared
+`ContourBands` geometry metadata. Guide bodies, spacing, coordinate transform and inversion are
+explicit. The common guide plan and source-address inspection retain exact band/bin identity;
+continuous query coordinates are absent for bins. Standalone band and guide codecs reject unknown
+versions/fields; old guide defaults and positional fields remain intact. Drawn ends, validity and
+log scalar normalization remain subsequent milestones, not inferred from these records.

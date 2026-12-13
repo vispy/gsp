@@ -11,6 +11,8 @@ from .color import (
     COLOR_SCALE_SCHEMA_V1,
     COLOR_SCALE_SCHEMA_V2,
     MAX_LISTED_PALETTE_ROWS,
+    BoundaryNormalize,
+    ColorbarExtend,
     ColorMapId,
     ColorMapRef,
     ColorScale,
@@ -47,12 +49,7 @@ def color_scale_to_dict(scale: ColorScale) -> dict[str, object]:
         "schema": COLOR_SCALE_SCHEMA_V2 if extended else COLOR_SCALE_SCHEMA_V1,
         "id": scale.id,
         "colormap": palette,
-        "normalize": {
-            "kind": scale.normalize.kind.value,
-            "vmin": scale.normalize.vmin,
-            "vmax": scale.normalize.vmax,
-            "clip": scale.normalize.clip,
-        },
+        "normalize": _normalize_to_dict(scale),
         "description": scale.description,
     }
     if extended:
@@ -102,15 +99,7 @@ def color_scale_from_dict(payload: object, *, supported_schemas: tuple[str, ...]
         palette = ListedPalette(np.asarray(rows, dtype=np.uint8), cmap.get("label"))
     else:
         raise ValueError("unsupported colormap kind for color scale schema")
-    norm = _record(data["normalize"], {"vmin", "vmax"}, {"kind", "clip"})
-    if norm.get("kind", "linear") != "linear":
-        raise ValueError("unsupported normalization kind")
-    for key in ("vmin", "vmax"):
-        if type(norm[key]) not in (float, int):
-            raise TypeError("normalization limits must be numbers")
-    if schema == COLOR_SCALE_SCHEMA_V1 and norm.get("clip", True) is not True:
-        raise ValueError("legacy color scale requires clip=True")
-    normalize = LinearNormalize(norm["vmin"], norm["vmax"], clip=norm.get("clip", True))
+    normalize = _normalize_from_dict(data["normalize"], schema)
     extremes = ExtremeColors()
     if schema == COLOR_SCALE_SCHEMA_V2:
         colors = _record(data["extremes"], {"under", "over", "bad"})
@@ -121,3 +110,216 @@ def color_scale_from_dict(payload: object, *, supported_schemas: tuple[str, ...]
             **{k: tuple(v) if v is not None else None for k, v in colors.items()}
         )
     return ColorScale(data["id"], palette, normalize, data.get("description"), extremes)
+
+
+def _normalize_to_dict(scale: ColorScale) -> dict[str, object]:
+    norm = scale.normalize
+    if isinstance(norm, BoundaryNormalize):
+        return dict(
+            kind="boundary",
+            edges=norm.edges.tolist(),
+            indices=norm.indices.tolist(),
+            clip=norm.clip,
+            extend=norm.extend.value,
+        )
+    return dict(kind="linear", vmin=norm.vmin, vmax=norm.vmax, clip=norm.clip)
+
+
+def _normalize_from_dict(payload: object, schema: str) -> LinearNormalize | BoundaryNormalize:
+    if isinstance(payload, dict) and payload.get("kind") == "boundary":
+        if schema != COLOR_SCALE_SCHEMA_V2:
+            raise ValueError("boundary normalization requires v2")
+        norm = _record(payload, {"kind", "edges", "indices", "clip", "extend"})
+        edges, indices = norm["edges"], norm["indices"]
+        if (
+            not isinstance(edges, list)
+            or not 2 <= len(edges) <= MAX_LISTED_PALETTE_ROWS + 1
+            or any(type(value) not in (int, float) for value in edges)
+        ):
+            raise ValueError("invalid serialized boundary edges")
+        if (
+            not isinstance(indices, list)
+            or len(indices) != len(edges) - 1
+            or any(
+                type(value) is not int or not 0 <= value < MAX_LISTED_PALETTE_ROWS
+                for value in indices
+            )
+        ):
+            raise ValueError("invalid serialized boundary indices")
+        return BoundaryNormalize(
+            np.asarray(edges, dtype=np.float64),
+            np.asarray(indices, dtype=np.int64),
+            norm["clip"],
+            ColorbarExtend(norm["extend"]),
+        )
+    norm = _record(payload, {"vmin", "vmax"}, {"kind", "clip"})
+    if norm.get("kind", "linear") != "linear":
+        raise ValueError("unsupported normalization kind")
+    for key in ("vmin", "vmax"):
+        if type(norm[key]) not in (float, int):
+            raise TypeError("normalization limits must be numbers")
+    if schema == COLOR_SCALE_SCHEMA_V1 and norm.get("clip", True) is not True:
+        raise ValueError("legacy color scale requires clip=True")
+    return LinearNormalize(norm["vmin"], norm["vmax"], clip=norm.get("clip", True))
+
+
+def contour_bands_to_dict(bands) -> dict[str, object]:
+    return dict(
+        schema="gsp.contour-bands@0.1",
+        id=bands.id,
+        edges=bands.edges.tolist(),
+        representatives=bands.representatives.tolist(),
+        low=None
+        if bands.low is None
+        else dict(side=bands.low.side, representative=bands.low.representative),
+        high=None
+        if bands.high is None
+        else dict(side=bands.high.side, representative=bands.high.representative),
+    )
+
+
+def contour_bands_from_dict(payload: object):
+    from .color import ContourBands, ContourBandEnd
+
+    data = _record(payload, {"schema", "id", "edges", "representatives", "low", "high"})
+    if data["schema"] != "gsp.contour-bands@0.1":
+        raise ValueError("unsupported contour bands schema")
+    arrays = []
+    for key in ("edges", "representatives"):
+        values = data[key]
+        if (
+            not isinstance(values, list)
+            or not 1 <= len(values) <= MAX_LISTED_PALETTE_ROWS + 1
+            or any(type(value) not in (int, float) for value in values)
+        ):
+            raise ValueError("invalid serialized contour arrays")
+        arrays.append(np.asarray(values, dtype=np.float64))
+    ends = []
+    for key in ("low", "high"):
+        end = data[key]
+        if end is not None:
+            end = _record(end, {"side", "representative"})
+            end = ContourBandEnd(end["side"], end["representative"])
+        ends.append(end)
+    return ContourBands(data["id"], *arrays, *ends)
+
+
+def colorbar_to_dict(guide) -> dict[str, object]:
+    from dataclasses import asdict
+    from .color import ColorbarBody, ColorbarSpacing, ColorbarAxisTransform
+
+    extended = (
+        guide.body != ColorbarBody()
+        or guide.spacing is not ColorbarSpacing.UNIFORM
+        or guide.axis_transform is not ColorbarAxisTransform.LINEAR
+        or guide.inverted
+    )
+    result = dict(
+        schema="gsp.colorbar@0.2" if extended else "gsp.colorbar@0.1",
+        id=guide.id,
+        panel_id=guide.panel_id,
+        color_scale_id=guide.color_scale_id,
+        linked_visual_ids=list(guide.linked_visual_ids),
+        orientation=guide.orientation.value,
+        placement=guide.placement.value,
+        label=guide.label,
+        ticks=list(guide.ticks),
+        tick_labels=None if guide.tick_labels is None else list(guide.tick_labels),
+        style=asdict(guide.style),
+        label_markup=guide.label_markup.value,
+        label_position=guide.label_position.value,
+    )
+    if extended:
+        result.update(
+            required_capabilities=[COLOR_PLAN_CAPABILITY],
+            body=dict(kind=guide.body.kind.value, bands_id=guide.body.bands_id),
+            spacing=guide.spacing.value,
+            axis_transform=guide.axis_transform.value,
+            inverted=guide.inverted,
+        )
+    return result
+
+
+def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]):
+    from .color import (
+        ColorbarGuide,
+        ColorbarGuideStyle,
+        ColorbarOrientation,
+        ColorbarPlacement,
+        ColorbarBody,
+        ColorbarBodyKind,
+        ColorbarSpacing,
+        ColorbarAxisTransform,
+    )
+
+    if (
+        not isinstance(payload, dict)
+        or payload.get("schema") not in ("gsp.colorbar@0.1", "gsp.colorbar@0.2")
+        or payload.get("schema") not in supported_schemas
+    ):
+        raise ValueError("unsupported colorbar schema")
+    extended = payload["schema"] == "gsp.colorbar@0.2"
+    required = {"schema", "id", "panel_id", "color_scale_id"}
+    optional = {
+        "linked_visual_ids",
+        "orientation",
+        "placement",
+        "label",
+        "ticks",
+        "tick_labels",
+        "style",
+        "label_markup",
+        "label_position",
+    }
+    if extended:
+        required |= {"required_capabilities", "body", "spacing", "axis_transform", "inverted"}
+    checked = _record(payload, required, optional)
+    data = dict(
+        linked_visual_ids=[],
+        orientation="vertical",
+        placement=None,
+        label="",
+        ticks=[],
+        tick_labels=None,
+        style={},
+        label_markup="plain",
+        label_position="center",
+    )
+    data.update(checked)
+    if extended and data["required_capabilities"] != [COLOR_PLAN_CAPABILITY]:
+        raise ValueError("unsupported colorbar capabilities")
+    style = _record(
+        data["style"],
+        set(),
+        {"ramp_width_px", "tick_length_px", "label_gap_px", "min_length_px", "length_fraction"},
+    )
+    for name in ("linked_visual_ids", "ticks", "tick_labels"):
+        values = data[name]
+        if values is None and name == "tick_labels":
+            continue
+        if not isinstance(values, list) or len(values) > MAX_LISTED_PALETTE_ROWS:
+            raise ValueError("invalid serialized colorbar array")
+    extra = {}
+    if extended:
+        body = _record(data["body"], {"kind", "bands_id"})
+        extra = dict(
+            body=ColorbarBody(ColorbarBodyKind(body["kind"]), body["bands_id"]),
+            spacing=ColorbarSpacing(data["spacing"]),
+            axis_transform=ColorbarAxisTransform(data["axis_transform"]),
+            inverted=data["inverted"],
+        )
+    return ColorbarGuide(
+        id=data["id"],
+        panel_id=data["panel_id"],
+        color_scale_id=data["color_scale_id"],
+        linked_visual_ids=tuple(data["linked_visual_ids"]),
+        orientation=ColorbarOrientation(data["orientation"]),
+        placement=None if data["placement"] is None else ColorbarPlacement(data["placement"]),
+        label=data["label"],
+        ticks=tuple(data["ticks"]),
+        tick_labels=None if data["tick_labels"] is None else tuple(data["tick_labels"]),
+        style=ColorbarGuideStyle(**style),
+        label_markup=data["label_markup"],
+        label_position=data["label_position"],
+        **extra,
+    )
