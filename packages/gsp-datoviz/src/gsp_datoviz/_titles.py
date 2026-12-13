@@ -131,6 +131,13 @@ def _consumed_title_geometry(guide: PanelTextGuide, layout: ResolvedLayoutSnapsh
     y = box.y
     if target.pixel_origin.value != "top-left":
         y = target.logical_height_px - box.y - box.height
+    # The source snapshot rounds the 3D viewport to whole logical pixels after
+    # measuring its title. A title touching the top edge may then overhang by
+    # half a pixel. Pin this auxiliary panel without moving the shared viewport.
+    if -0.5 <= y < 0:
+        y = 0.0
+    if y < 0 or y + height > target.logical_height_px:
+        raise DatovizV04Unsupported("consumed title panel extends outside the canvas")
     return (
         x / target.logical_width_px,
         y / target.logical_height_px,

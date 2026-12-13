@@ -91,3 +91,26 @@ def test_title_capability_is_adapted_without_query_or_strict_layout_claims() -> 
     assert caps.guide_layout_capability.panel_text_title == "adapted"
     assert not caps.guide_layout_capability.panel_text_query
     assert not caps.layout_capability.layout_strict
+
+
+@pytest.mark.parametrize("origin", [PixelOrigin.TOP_LEFT, PixelOrigin.BOTTOM_LEFT])
+@pytest.mark.parametrize("y", [-0.15625, -0.5, -0.6])
+def test_consumed_title_snap_only_for_subpixel_top_overhang(origin, y):
+    renderer = _renderer()
+    layout = resolved_single_panel_fixture(
+        snapshot_id="layout:rounded",
+        render_target=RenderTarget(800, 600, pixel_origin=origin),
+        panel_rect_px=LogicalPixelRect(0, 0, 800, 600),
+        plot_rect_px=LogicalPixelRect(100, 72, 620, 462),
+    )
+    box_y = y if origin is PixelOrigin.TOP_LEFT else 600 - 16 - y
+    box = ResolvedGuideBox("guide:title", "title", LogicalPixelRect(300, box_y, 200, 16))
+    layout = replace(layout, panels=(replace(layout.only_panel(), title_boxes=(box,)),))
+    if y < -0.5:
+        with pytest.raises(DatovizV04Unsupported, match="outside the canvas"):
+            add_panel_title(renderer, _guide(), layout)
+        return
+    add_panel_title(renderer, _guide(), layout)
+    panel, _ = renderer.panel_title_handles["guide:title"]
+    assert panel.y == 0
+    assert layout.only_panel().plot_rect_px == LogicalPixelRect(100, 72, 620, 462)
