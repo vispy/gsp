@@ -82,6 +82,8 @@ TEXT_QUERY_PAYLOAD_KIND = "gsp.text-query@0.1"
 MESH_QUERY_PAYLOAD_KIND = "gsp.mesh-query@0.1"
 SCALAR_COLOR_QUERY_PAYLOAD_KIND = "gsp.scalar-color-query@0.1"
 SCALAR_COLOR_QUERY_V2_KIND = "gsp.scalar-color-query@0.2"
+COLORBAR_QUERY_V2_KIND = "gsp.colorbar-query@0.2"
+COLORBAR_QUERY_V2_CAPABILITY = "query.colorbar.color_plan.v1"
 TRANSFORM_QUERY_PAYLOAD_KIND = "gsp.transform-query@0.1"
 VIEW3D_QUERY_PAYLOAD_KIND = "gsp.view3d-query@0.1"
 VIEW3D_MESH_TRIANGLE_PICK_QUERY_KIND = "query.view3d.mesh_triangle_pick.v1"
@@ -940,7 +942,8 @@ class QueryResult:
 def _query_hit_from_result_fields(result: QueryResult) -> QueryHit:
     contribution_kind = (
         QueryContributionKind.GUIDE
-        if result.extension_payload_kind == GUIDE_QUERY_PAYLOAD_KIND
+        if result.extension_payload_kind
+        in (GUIDE_QUERY_PAYLOAD_KIND, COLORBAR_QUERY_V2_KIND, "gsp.colorbar-query@0.1")
         else QueryContributionKind.DATA
     )
     return QueryHit(

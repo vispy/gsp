@@ -309,3 +309,24 @@ restricted mathtext capability; dollar characters never infer markup. Minor tick
 style are explicit and use the same body-coordinate function as majors. Core plans preserve all
 requested items; adapters must advertise and enforce their own labeled/unlabeled tick limits before
 allocation. Legacy guide JSON omits new fields and keeps its original style defaults.
+
+Expanded flat triangle encodings can retain owned `source_cell_ids`, one nonnegative integer per
+triangle. An explicit source-address query returns the original cell as item ID and the emitted
+triangle as face index, including paired triangles sharing one cell. New metadata forces scalar
+query revision 2 even when the linked palette/normalizer uses legacy defaults.
+
+`gsp.color_updates.prepare_color_scene_update` validates complete immutable color replacement and
+returns affected scale/visual/guide identities, semantic scene fingerprints and a revision. It
+supports palette-size/domain changes, validity/labels added or removed, and 2D flat contour geometry
+replacement. It preserves unrelated scene fields and visual identity/order. A no-op keeps its old
+revision. The backend must allocate a candidate, recheck `validate_color_scene_update` immediately
+before publication, swap once and own rollback/teardown; this core descriptor publishes nothing.
+Legacy point/frame APIs refuse new color-plan metadata and retain their original bounded contract.
+
+`required_color_capabilities` and `validate_color_capabilities` audit rendering requirements and
+explicit backend palette/tick limits. Rendering support does not imply query/update support.
+`guide_query_result` separately requires GUIDES scope, PANEL logical coordinates and FRONTMOST
+policy, checks measured body rectangles plus triangular/rectangular end containment, and follows
+reverse guide paint order. The adapter validates snapshot freshness before calling it. It returns
+explicit hit/miss/unsupported/invalid status with `gsp.colorbar-query@0.2`; the query capability is
+`query.colorbar.color_plan.v1`. Color scene replacement is `scene.update.color_plan.v1`.

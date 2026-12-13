@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
 
 import numpy as np
 import numpy.typing as npt
@@ -22,6 +24,23 @@ from .color import (
 )
 from .color_mapping import map_scalar_values, palette_lut
 from .ownership import freeze_array_fields
+from .query import COLORBAR_QUERY_V2_KIND, COLORBAR_QUERY_V2_CAPABILITY, QueryRequest, QueryResult
+
+if TYPE_CHECKING:
+    from gsp.scene import Scene
+
+__all__ = [
+    "ColorGuidePlan",
+    "ColorGuideQueryV2",
+    "COLORBAR_QUERY_V2_KIND",
+    "COLORBAR_QUERY_V2_CAPABILITY",
+    "guide_fraction",
+    "guide_value",
+    "guide_plan",
+    "guide_hit",
+    "guide_query_result",
+    "resolved_guide_ends",
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -101,7 +120,7 @@ class ColorGuideQueryV2:
 
         data = asdict(self)
         data["displayed_rgba"] = list(self.displayed_rgba)
-        return {"kind": "gsp.colorbar-query@0.2", **data}
+        return {"kind": COLORBAR_QUERY_V2_KIND, **data}
 
     @classmethod
     def from_dict(cls, payload: object):
@@ -111,7 +130,7 @@ class ColorGuideQueryV2:
         if (
             not isinstance(payload, dict)
             or set(payload) != names | {"kind"}
-            or payload["kind"] != "gsp.colorbar-query@0.2"
+            or payload["kind"] != COLORBAR_QUERY_V2_KIND
         ):
             raise ValueError("unsupported guide query fields or kind")
         data = {name: payload[name] for name in names}
@@ -310,11 +329,13 @@ def guide_value(
         result = np.interp(t, np.linspace(0, 1, len(edges)), transformed)
     else:
         result = transformed[0] + t * (transformed[-1] - transformed[0])
-    return (
-        np.power(10.0, result)
-        if guide.axis_transform is ColorbarAxisTransform.LOG
-        else np.asarray(result)
-    )
+    if guide.axis_transform is ColorbarAxisTransform.LOG:
+        with np.errstate(over="ignore", invalid="ignore"):
+            result = np.power(10.0, result)
+    result = np.where(t == 0, edges[0], np.where(t == 1, edges[-1], result))
+    if not np.isfinite(result).all():
+        raise ValueError("guide inverse is not representable in binary64")
+    return np.asarray(result)
 
 
 def resolved_guide_ends(
@@ -385,3 +406,148 @@ def guide_hit(
         guide.body.bands_id,
         tuple(float(c) / 255 for c in color),
     )
+
+
+def guide_query_result(
+    scene: Scene,
+    request: QueryRequest,
+    *,
+    body_rects: Mapping[str, tuple[float, float, float, float]],
+    scene_revision: int = 0,
+) -> QueryResult:
+    """Query measured panel-local guide bodies after adapter snapshot validation.
+
+    Rectangles are top-left logical-pixel (x,y,width,height), excluding ends.
+    Scene order is paint order, so the final containing guide is frontmost.
+    This helper does not establish freshness of an adapter's measured rectangles.
+    """
+    from .query import (
+        QueryResult,
+        QueryStatus,
+        QueryScope,
+        QueryCoordinateSpace,
+        QueryHitPolicy,
+        QueryHit,
+        QueryContributionKind,
+        QueryPayload,
+    )
+
+    coordinate = request.coordinate
+    if not isinstance(coordinate, (tuple, list, np.ndarray)):
+        return QueryResult(
+            request.id,
+            QueryStatus.INVALID,
+            False,
+            (0.0, 0.0),
+            diagnostic="colorbar query requires a finite panel point",
+        )
+
+    def result(status, diagnostic=None, **kwargs):
+        return QueryResult(
+            request.id,
+            status,
+            status is QueryStatus.HIT,
+            tuple(coordinate),
+            diagnostic=diagnostic,
+            layout_snapshot_id=request.layout_snapshot_id,
+            view_snapshot_id=request.view_snapshot_id,
+            **kwargs,
+        )
+
+    if len(coordinate) != 2 or not all(
+        isinstance(v, (int, float, np.integer, np.floating))
+        and not isinstance(v, (bool, np.bool_))
+        and np.isfinite(v)
+        for v in coordinate
+    ):
+        return result(QueryStatus.INVALID, "colorbar query requires a finite panel point")
+    if request.panel_id not in {panel.id for panel in scene.panels}:
+        return result(QueryStatus.INVALID, "colorbar query references an unknown panel")
+    if not isinstance(body_rects, Mapping):
+        return result(QueryStatus.UNSUPPORTED, "colorbar query requires measured body rectangles")
+    if (
+        request.scope is not QueryScope.GUIDES
+        or request.coordinate_space is not QueryCoordinateSpace.PANEL
+        or request.hit_policy is not QueryHitPolicy.FRONTMOST
+    ):
+        return result(
+            QueryStatus.UNSUPPORTED,
+            "colorbar queries require GUIDES scope, PANEL coordinates and FRONTMOST policy",
+        )
+    if any(payload not in tuple(QueryPayload) for payload in request.requested_payload):
+        return result(QueryStatus.UNSUPPORTED, "unsupported colorbar query standard payload")
+    if any(kind != COLORBAR_QUERY_V2_KIND for kind in request.requested_extension_payload_kinds):
+        return result(QueryStatus.UNSUPPORTED, "unsupported colorbar query extension kind")
+    if type(scene_revision) is not int or scene_revision < 0:
+        return result(QueryStatus.INVALID, "colorbar query requires a nonnegative scene revision")
+    scales = {scale.id: scale for scale in scene.color_scales}
+    bands = {band.id: band for band in scene.contour_bands}
+    guides = [guide for guide in scene.colorbar_guides if guide.panel_id == request.panel_id]
+    for guide in guides:
+        rect = body_rects.get(guide.id)
+        if (
+            not isinstance(rect, (tuple, list))
+            or len(rect) != 4
+            or not all(
+                isinstance(v, (int, float, np.integer, np.floating)) and np.isfinite(v)
+                for v in rect
+            )
+            or rect[2] <= 0
+            or rect[3] <= 0
+        ):
+            return result(
+                QueryStatus.UNSUPPORTED, "colorbar query requires measured positive body rectangles"
+            )
+    for guide in reversed(guides):
+        if guide.color_scale_id not in scales:
+            return result(QueryStatus.UNSUPPORTED, "colorbar query cannot resolve its scale")
+        resource = bands.get(guide.body.bands_id)
+        try:
+            plan = guide_plan(scales[guide.color_scale_id], guide, bands=resource)
+        except (ValueError, TypeError) as error:
+            return result(QueryStatus.UNSUPPORTED, str(error))
+        x, y, width, height = body_rects[guide.id]
+        if guide.orientation.value == "horizontal":
+            fraction = (coordinate[0] - x) / width
+            cross = (coordinate[1] - y) / height
+        else:
+            fraction = 1 - (coordinate[1] - y) / height
+            cross = (coordinate[0] - x) / width
+        if not 0 <= cross <= 1:
+            continue
+        canonical = 1 - fraction if guide.inverted else fraction
+        end_length = (
+            plan.low_fraction if canonical < 0 else plan.high_fraction if canonical > 1 else None
+        )
+        if end_length is not None:
+            distance = -canonical if canonical < 0 else canonical - 1
+            if not end_length or distance > end_length:
+                continue
+            if not plan.rectangular and abs(cross - 0.5) > 0.5 * (1 - distance / end_length):
+                continue
+        payload = guide_hit(
+            scales[guide.color_scale_id],
+            guide,
+            float(fraction),
+            bands=resource,
+            scene_revision=scene_revision,
+        )
+        if payload is None:
+            continue
+        hit = QueryHit(
+            QueryContributionKind.GUIDE,
+            item_id=payload.interval_index
+            if QueryPayload.IDENTITY in request.requested_payload
+            else None,
+            visual_coordinate=(float(fraction), float(cross))
+            if QueryPayload.COORDINATE in request.requested_payload
+            else None,
+            displayed_rgba=payload.displayed_rgba
+            if QueryPayload.COLOR in request.requested_payload
+            else None,
+            value=payload.coordinate if QueryPayload.VALUE in request.requested_payload else None,
+            extension_payload_kind=COLORBAR_QUERY_V2_KIND,
+            extension_payload=payload,
+        )
+        return result(QueryStatus.HIT, hits=(hit,))
+    return result(QueryStatus.MISS)

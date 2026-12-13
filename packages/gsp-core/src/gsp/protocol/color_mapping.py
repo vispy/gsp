@@ -248,10 +248,13 @@ def scalar_query_payload(
     bands_id: str | None = None,
     band_ordinal: int | None = None,
     representative_value: float | None = None,
+    force_v2: bool = False,
 ) -> ScalarColorQueryPayload | ScalarColorQueryV2:
     """Build the compatible query revision from the same semantic mapping result."""
     from .query import ScalarColorQueryPayload, ScalarColorQueryV2
 
+    if type(force_v2) is not bool:
+        raise TypeError("force_v2 must be a bool")
     common = dict(
         visual_id=visual_id,
         item_kind=item_kind,
@@ -267,7 +270,7 @@ def scalar_query_payload(
         texel=texel,
         face_index=face_index,
     )
-    if requires_color_plan(scale) or bands_id is not None or not mapped.valid:
+    if requires_color_plan(scale) or bands_id is not None or not mapped.valid or force_v2:
         return ScalarColorQueryV2(
             **common,
             palette_id=palette_id(scale),
@@ -420,6 +423,7 @@ def inspect_scalar_color(
             color_slot="image",
             texel=index,
             scene_revision=scene_revision,
+            force_v2=image_requires_color_plan(visual),
         )
     if type(index) is not int or index < 0:
         raise ValueError("source index must be a nonnegative integer")
@@ -435,6 +439,7 @@ def inspect_scalar_color(
     scale = resolve_color_scale(color_scales, encoding.color_scale_id)
     kwargs = {}
     source_index = index
+    item_id = index
     item_kind = "path" if isinstance(visual, PathVisual) else "item"
     if isinstance(visual, PrimitiveVisual):
         if visual.topology is not PrimitiveTopology.TRIANGLE_LIST:
@@ -457,6 +462,9 @@ def inspect_scalar_color(
         source = float(triple[0])
         item_kind = "triangle"
         kwargs["face_index"] = index
+        if encoding.source_cell_ids is not None:
+            item_id = int(encoding.source_cell_ids[index])
+            item_kind = "cell"
         if encoding.bands_id is not None:
             if bands is None or encoding.bands_id not in bands:
                 raise ValueError("missing contour bands for inspection")
@@ -495,8 +503,9 @@ def inspect_scalar_color(
         visual_id=visual.id,
         item_kind=item_kind,
         color_slot=encoding.slot,
-        item_id=index,
+        item_id=item_id,
         scene_revision=scene_revision,
+        force_v2=encoding_requires_color_plan(encoding),
         **kwargs,
     )
 
@@ -506,6 +515,7 @@ def encoding_requires_color_plan(encoding) -> bool:
         encoding.bands_id is not None
         or encoding.valid is not None
         or encoding.invalid_reasons is not None
+        or encoding.source_cell_ids is not None
     )
 
 

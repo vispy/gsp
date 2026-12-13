@@ -67,6 +67,23 @@ def prepare_point_update(scene: Scene, visual: PointVisual) -> Scene:
     if not _same_transform(existing.transform, visual.transform):
         raise ValueError("update_point cannot change transform binding")
     a, b = existing.color_encoding, visual.color_encoding
+    from .protocol.color_mapping import (
+        encoding_requires_color_plan,
+        requires_color_plan,
+    )
+
+    scales = {scale.id: scale for scale in scene.color_scales}
+    for encoding in (a, b):
+        if encoding is not None and (
+            encoding_requires_color_plan(encoding)
+            or (
+                encoding.color_scale_id in scales
+                and requires_color_plan(scales[encoding.color_scale_id])
+            )
+        ):
+            raise ValueError(
+                "color-plan values require a complete color scene update; legacy point/frame updates are unsupported"
+            )
     if (a is None) != (b is None) or (
         a is not None
         and b is not None

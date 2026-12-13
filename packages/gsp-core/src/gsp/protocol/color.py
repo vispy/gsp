@@ -497,6 +497,7 @@ class ScalarColorEncoding:
     band_ordinals: npt.NDArray[np.int64] | None = None
     valid: npt.NDArray[np.bool_] | None = None
     invalid_reasons: npt.NDArray[np.uint8] | None = None
+    source_cell_ids: npt.NDArray[np.int64] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.slot, ScalarColorSlot):
@@ -504,6 +505,18 @@ class ScalarColorEncoding:
         validate_id(self.color_scale_id)
         _validate_scalar_values(self.values, field_name="values")
         validate_scalar_validity(self.values, self.valid, self.invalid_reasons)
+        if self.source_cell_ids is not None:
+            if (
+                not isinstance(self.source_cell_ids, np.ndarray)
+                or self.source_cell_ids.dtype.kind not in "iu"
+            ):
+                raise TypeError("source_cell_ids must be an integer array")
+            if (
+                self.source_cell_ids.ndim != 1
+                or len(self.source_cell_ids) == 0
+                or np.any(self.source_cell_ids < 0)
+            ):
+                raise ValueError("source_cell_ids must be nonempty 1D nonnegative ordinals")
         if not np.isfinite(self.alpha):
             raise ValueError("alpha must be finite")
         if self.alpha < 0.0 or self.alpha > 1.0:
@@ -769,3 +782,5 @@ def validate_scalar_encoding_shape(
         raise ValueError(f"scalar encoding values must have shape {shape}")
     if encoding.domain is not None and encoding.domain is not domain:
         raise ValueError(f"scalar encoding domain must be {domain.value}")
+    if encoding.source_cell_ids is not None and domain is not ScalarColorDomain.VERTEX:
+        raise ValueError("source_cell_ids require a triangle vertex encoding")

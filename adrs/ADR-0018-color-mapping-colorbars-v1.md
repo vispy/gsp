@@ -88,3 +88,11 @@ explicitly empty major ticks, and per-label major/minor plain/math modes. This e
 colorbar tick restriction using the existing restricted mathtext capability; axis tick markup remains
 unchanged. Source precision differences at rounded log endpoints are diagnosed by importers rather
 than changing authored GSP source-comparison semantics or failing valid authored scenes.
+
+The fifth core milestone adds source cell identity across triangle expansion, measured guide query
+results, full-scene semantic fingerprints and pure atomic color-replacement descriptors. All new
+array fields and guide policies participate in fingerprints and invalidation. Old frame/point update
+capabilities do not silently acquire this behavior. Complete replacement can add/remove masks and
+labels on otherwise legacy scenes; renderers separately preflight capabilities and retain ownership
+of native allocations, candidate swap, failure rollback and teardown. No core CPU validation result
+establishes backend pixel, lifecycle or original-gallery qualification.

@@ -519,6 +519,12 @@ class PrimitiveVisual:
                 )
             element_count = int(self.indices.shape[0])
         self._validate_cardinality(element_count)
+        if self.color_encoding is not None and self.color_encoding.source_cell_ids is not None:
+            if (
+                self.topology is not PrimitiveTopology.TRIANGLE_LIST
+                or len(self.color_encoding.source_cell_ids) != element_count // 3
+            ):
+                raise ValueError("one source cell ID is required per triangle-list triangle")
         freeze_array_fields(self)
 
     def _validate_cardinality(self, count: int) -> None:
