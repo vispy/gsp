@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from gsp.protocol import ScalarInvalidReason
+
 from collections.abc import Callable
 
 import numpy as np
@@ -60,7 +62,15 @@ def scalar_path_query(
             gc.restore()
             if not np.asarray(renderer.buffer_rgba())[0, 0, 3]:
                 continue
-            mapped = map_scalar_value(encoding.values[index], scale, alpha=encoding.alpha)
+            mapped = map_scalar_value(
+                encoding.values[index],
+                scale,
+                alpha=encoding.alpha,
+                valid=True if encoding.valid is None else bool(encoding.valid[index]),
+                invalid_reason=None
+                if encoding.invalid_reasons is None
+                else ScalarInvalidReason(int(encoding.invalid_reasons[index])),
+            )
             payload = scalar_query_payload(
                 scale,
                 mapped,

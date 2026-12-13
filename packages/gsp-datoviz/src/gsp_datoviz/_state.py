@@ -483,6 +483,8 @@ class _ScalarVisualData:
     alpha: float = 1.0
     edge_ends: tuple[int, ...] = ()
     image: ImageVisual | None = None
+    valid: npt.NDArray[np.bool_] | None = None
+    invalid_reasons: npt.NDArray[np.uint8] | None = None
     triangles: PrimitiveVisual | None = None
     bands: ContourBands | None = None
 

@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
+from gsp.protocol import ScalarInvalidReason
 from gsp.protocol.color_mapping import scalar_query_payload
 import numpy.typing as npt
 from gsp.protocol import (
@@ -84,6 +85,8 @@ def _point_colors(
             visual.color_encoding.values,
             scale,
             alpha=float(visual.color_encoding.alpha),
+            valid=visual.color_encoding.valid,
+            invalid_reasons=visual.color_encoding.invalid_reasons,
         )
     if visual.colors is None:
         raise ValueError("PointVisual requires colors or color_encoding")
@@ -97,7 +100,13 @@ def _primitive_colors(
     encoding = visual.color_encoding
     if encoding is not None:
         scale = resolve_color_scale(color_scales, encoding.color_scale_id)
-        return _rgba8_scalar_values(encoding.values, scale, alpha=float(encoding.alpha))
+        return _rgba8_scalar_values(
+            encoding.values,
+            scale,
+            alpha=float(encoding.alpha),
+            valid=encoding.valid,
+            invalid_reasons=encoding.invalid_reasons,
+        )
     if visual.colors is None:
         raise ValueError("PrimitiveVisual requires colors or color_encoding")
     return _rgba8_broadcast(visual.colors, len(visual.positions))
@@ -112,6 +121,8 @@ def _marker_fill_colors(
             visual.fill_color_encoding.values,
             scale,
             alpha=float(visual.fill_color_encoding.alpha),
+            valid=visual.fill_color_encoding.valid,
+            invalid_reasons=visual.fill_color_encoding.invalid_reasons,
         )
     if visual.fill_colors is None:
         raise ValueError("MarkerVisual requires fill_colors or fill_color_encoding")
@@ -119,9 +130,11 @@ def _marker_fill_colors(
 
 
 def _rgba8_scalar_values(
-    values: npt.ArrayLike, scale: ColorScale, *, alpha: float
+    values: npt.ArrayLike, scale: ColorScale, *, alpha: float, valid=None, invalid_reasons=None
 ) -> npt.NDArray[np.uint8]:
-    mapped = map_scalar_values(values, scale, alpha=alpha)
+    mapped = map_scalar_values(
+        values, scale, alpha=alpha, valid=valid, invalid_reasons=invalid_reasons
+    )
     return np.ascontiguousarray(np.rint(mapped * 255.0).clip(0, 255).astype(np.uint8))
 
 
@@ -167,7 +180,16 @@ def _scalar_payload_for_query_result(
     else:
         return None
 
-    mapped = map_scalar_value(source_value, metadata.color_scale, alpha=metadata.alpha)
+    source_index = texel if texel is not None else item_id
+    mapped = map_scalar_value(
+        source_value,
+        metadata.color_scale,
+        alpha=metadata.alpha,
+        valid=True if metadata.valid is None else bool(metadata.valid[source_index]),
+        invalid_reason=None
+        if metadata.invalid_reasons is None
+        else ScalarInvalidReason(int(metadata.invalid_reasons[source_index])),
+    )
     return scalar_query_payload(
         metadata.color_scale,
         mapped,

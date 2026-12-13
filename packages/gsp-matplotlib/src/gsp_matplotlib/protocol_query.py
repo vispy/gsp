@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from gsp.protocol import ScalarInvalidReason
+
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from math import sqrt
@@ -633,7 +635,7 @@ def _query_image_visual(
         visual_coordinate=(float(u), float(v)),
         data_coordinate=(float(x), float(y)),
         displayed_rgba=rgba,
-        value=_python_value(value),
+        value=payload.source_value if payload is not None else _python_value(value),
         extension_payload_kind=scalar_query_kind(payload),
         extension_payload=payload,
     )
@@ -1303,7 +1305,15 @@ def _point_color_query_payload(
 
     encoding = visual.color_encoding
     scale = resolve_color_scale(color_scales, encoding.color_scale_id)
-    mapped = map_scalar_value(float(encoding.values[item_index]), scale, alpha=encoding.alpha)
+    mapped = map_scalar_value(
+        float(encoding.values[item_index]),
+        scale,
+        alpha=encoding.alpha,
+        valid=True if encoding.valid is None else bool(encoding.valid[item_index]),
+        invalid_reason=None
+        if encoding.invalid_reasons is None
+        else ScalarInvalidReason(int(encoding.invalid_reasons[item_index])),
+    )
     return mapped.displayed_rgba, scalar_query_payload(
         scale,
         mapped,
@@ -1333,7 +1343,15 @@ def _marker_color_query_payload(
 
     encoding = visual.fill_color_encoding
     scale = resolve_color_scale(color_scales, encoding.color_scale_id)
-    mapped = map_scalar_value(float(encoding.values[item_index]), scale, alpha=encoding.alpha)
+    mapped = map_scalar_value(
+        float(encoding.values[item_index]),
+        scale,
+        alpha=encoding.alpha,
+        valid=True if encoding.valid is None else bool(encoding.valid[item_index]),
+        invalid_reason=None
+        if encoding.invalid_reasons is None
+        else ScalarInvalidReason(int(encoding.invalid_reasons[item_index])),
+    )
     return mapped.displayed_rgba, scalar_query_payload(
         scale,
         mapped,
@@ -1356,7 +1374,14 @@ def _image_color_query_payload(
         return _image_value_to_rgba(value), None
 
     scale = resolve_color_scale(color_scales, visual.color_scale_id)
-    mapped = map_scalar_value(float(np.asarray(value).item()), scale)
+    mapped = map_scalar_value(
+        float(np.asarray(value).item()),
+        scale,
+        valid=True if visual.valid is None else bool(visual.valid[row, col]),
+        invalid_reason=None
+        if visual.invalid_reasons is None
+        else ScalarInvalidReason(int(visual.invalid_reasons[row, col])),
+    )
     return mapped.displayed_rgba, scalar_query_payload(
         scale,
         mapped,
@@ -1370,11 +1395,17 @@ def _image_color_query_payload(
 def _point_query_value(visual: PointVisual, item_index: int) -> object | None:
     if visual.color_encoding is None:
         return None
+    reasons = visual.color_encoding.invalid_reasons
+    if reasons is not None and reasons[item_index] == ScalarInvalidReason.NONFINITE:
+        return None
     return float(visual.color_encoding.values[item_index])
 
 
 def _marker_query_value(visual: MarkerVisual, item_index: int) -> object | None:
     if visual.fill_color_encoding is None:
+        return None
+    reasons = visual.fill_color_encoding.invalid_reasons
+    if reasons is not None and reasons[item_index] == ScalarInvalidReason.NONFINITE:
         return None
     return float(visual.fill_color_encoding.values[item_index])
 

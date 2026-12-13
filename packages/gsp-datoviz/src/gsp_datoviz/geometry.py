@@ -346,7 +346,9 @@ def _rgba8_image_visual(
     if image.ndim == 2:
         if visual.color_scale_id is not None:
             scale = resolve_color_scale(color_scales, visual.color_scale_id)
-            return _rgba8_scalar_values(image, scale, alpha=1.0)
+            return _rgba8_scalar_values(
+                image, scale, alpha=1.0, valid=visual.valid, invalid_reasons=visual.invalid_reasons
+            )
         return _rgba8_scalar_image(image, visual.clim)
     return _rgba8_image(image)
 

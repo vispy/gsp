@@ -105,3 +105,52 @@ def test_native_triangle_identity_skips_empty_band():
     assert payload.source_value is None and payload.representative_value == 5.5
     assert payload.face_index == 1 and payload.band_ordinal == 2 and payload.lut_index == 2
     assert hit(2) is None
+
+
+def test_bad_color_and_missing_source_survive_both_adapter_queries():
+    from gsp.protocol import ImageVisual, ExtremeColors
+    from gsp_datoviz.geometry import _rgba8_image_visual
+    from gsp_matplotlib.protocol_query import _image_color_query_payload
+
+    scale, _, _ = _case()
+    scale = replace(scale, extremes=ExtremeColors(bad=(40, 100, 170, 255)))
+    visual = ImageVisual(
+        "image",
+        np.array([[2.0, 0.0]]),
+        extent=(0.0, 2.0, 0.0, 1.0),
+        color_scale_id=scale.id,
+        valid=np.array([[False, False]]),
+        invalid_reasons=np.array([[1, 2]], dtype=np.uint8),
+    )
+    scales = {scale.id: scale}
+    data = _rgba8_image_visual(visual, color_scales=scales)
+    np.testing.assert_array_equal(data, [[[40, 100, 170, 255]] * 2])
+    metadata = _ScalarVisualData(
+        "image",
+        "image",
+        "texel",
+        ScalarColorSlot.IMAGE,
+        visual.image,
+        scale,
+        image=visual,
+        valid=visual.valid,
+        invalid_reasons=visual.invalid_reasons,
+    )
+    for col, reason in enumerate(("masked", "nonfinite")):
+        _, mpl = _image_color_query_payload(
+            visual, visual.image[0, col], 0, col, color_scales=scales
+        )
+        native = _scalar_payload_for_query_result(
+            metadata,
+            QueryResult(
+                "q",
+                QueryStatus.HIT,
+                True,
+                (0.5, 0.5),
+                visual_id="image",
+                visual_family="image",
+                texel=(0, col),
+            ),
+        )
+        assert mpl == native
+        assert mpl.invalid_reason == reason and mpl.source_value == (2 if col == 0 else None)

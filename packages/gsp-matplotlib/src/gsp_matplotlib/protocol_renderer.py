@@ -947,7 +947,9 @@ def _create_protocol_visual(
             mapped = None
             if visual.color_scale_id is not None:
                 scale = resolve_color_scale(color_scales, visual.color_scale_id)
-                mapped = map_scalar_values(visual.image, scale)
+                mapped = map_scalar_values(
+                    visual.image, scale, valid=visual.valid, invalid_reasons=visual.invalid_reasons
+                )
             return render_projected_image(
                 axes, visual, plan, color_scales=color_scales, mapped=mapped
             )
@@ -1397,7 +1399,13 @@ def render_primitive_visual(
     encoding = visual.color_encoding
     if encoding is not None:
         scale = resolve_color_scale(color_scales, encoding.color_scale_id)
-        colors = map_scalar_values(encoding.values, scale, alpha=encoding.alpha)
+        colors = map_scalar_values(
+            encoding.values,
+            scale,
+            alpha=encoding.alpha,
+            valid=encoding.valid,
+            invalid_reasons=encoding.invalid_reasons,
+        )
     elif visual.colors is None:
         raise ValueError("PrimitiveVisual requires colors or color_encoding")
     else:
@@ -1918,7 +1926,11 @@ def render_path_visual(
     if visual.color_encoding is not None:
         scale = resolve_color_scale(color_scales, visual.color_encoding.color_scale_id)
         colors = map_scalar_values(
-            visual.color_encoding.values, scale, alpha=visual.color_encoding.alpha
+            visual.color_encoding.values,
+            scale,
+            alpha=visual.color_encoding.alpha,
+            valid=visual.color_encoding.valid,
+            invalid_reasons=visual.color_encoding.invalid_reasons,
         )
     elif visual.colors is None:
         raise ValueError("PathVisual requires colors or color_encoding")
@@ -2126,7 +2138,9 @@ def render_image_visual(
     cmap = None
     if visual.color_scale_id is not None:
         scale = resolve_color_scale(color_scales, visual.color_scale_id)
-        image_data = map_scalar_values(visual.image, scale)
+        image_data = map_scalar_values(
+            visual.image, scale, valid=visual.valid, invalid_reasons=visual.invalid_reasons
+        )
     else:
         cmap = visual.colormap.value if visual.colormap is not None else None
         if cmap is None and visual.image.ndim == 2:
@@ -2159,17 +2173,39 @@ def render_colorbar_guide(
     scale = resolve_color_scale(color_scales, guide.color_scale_id)
     plan = None
     options = {}
-    if guide.body.kind is ColorbarBodyKind.CONTINUOUS:
+    from gsp.protocol import ColorbarExtend
+
+    if guide.body.kind is ColorbarBodyKind.CONTINUOUS and guide.ends.side is ColorbarExtend.NEITHER:
         norm = matplotlib.colors.Normalize(
             vmin=scale.normalize.vmin, vmax=scale.normalize.vmax, clip=scale.normalize.clip
         )
         cmap = listed_colormap_for_scale(scale)
     else:
         plan = guide_plan(scale, guide, bands=bands)
-        # Coordinates are already resolved. BoundaryNorm assigns one row per cell.
+        # Give each cell a safe lookup centre, independently of its physical width.
+        # This avoids BoundaryNorm's signed 16-bit index limit for large palettes.
         cmap = matplotlib.colors.ListedColormap(plan.colors.astype(np.float64) / 255.0)
-        norm = matplotlib.colors.BoundaryNorm(plan.edges, len(plan.colors))
-        options = dict(boundaries=plan.edges, spacing="proportional")
+        cmap = cmap.with_extremes(
+            under=np.asarray(plan.low_color) / 255, over=np.asarray(plan.high_color) / 255
+        )
+        norm = matplotlib.colors.Normalize(0.0, 1.0)
+        edges = plan.edges
+        samples = (np.arange(len(plan.colors)) + 0.5) / len(plan.colors)
+        fractions = (plan.low_fraction, plan.high_fraction)
+        if plan.low_fraction:
+            edges = np.r_[-1.0, edges]
+            samples = np.r_[-1.0, samples]
+        if plan.high_fraction:
+            edges = np.r_[edges, 2.0]
+            samples = np.r_[samples, 2.0]
+        options = dict(
+            boundaries=edges,
+            values=samples,
+            spacing="proportional",
+            extend=guide.ends.side.value,
+            extendrect=plan.rectangular,
+            extendfrac=fractions[::-1] if guide.inverted else fractions,
+        )
     mappable = matplotlib.cm.ScalarMappable(norm=norm, cmap=cmap)
     cax = axes.figure.add_axes(_colorbar_bounds(axes, guide))
     colorbar = axes.figure.colorbar(
@@ -2217,7 +2253,7 @@ def _colorbar_bounds(
             ),
         )
         gap = guide.style.label_gap_px / canvas_width_px
-        y0 = axes_box.y0 + max(0.0, (axes_box.height - height) / 2.0)
+        y0 = axes_box.y0 + max(0.0, (axes_box.height - height) * guide.anchor_fraction)
         return (
             decorated.x0 - width - gap if guide.placement.value == "left" else decorated.x1 + gap,
             y0,
@@ -2234,7 +2270,7 @@ def _colorbar_bounds(
             ),
         )
         gap = guide.style.label_gap_px / canvas_height_px
-        x0 = axes_box.x0 + max(0.0, (axes_box.width - width) / 2.0)
+        x0 = axes_box.x0 + max(0.0, (axes_box.width - width) * guide.anchor_fraction)
         return (
             x0,
             decorated.y1 + gap if guide.placement.value == "top" else decorated.y0 - gap - height,
@@ -2684,7 +2720,11 @@ def _point_colors(
     if visual.color_encoding is not None:
         scale = resolve_color_scale(color_scales, visual.color_encoding.color_scale_id)
         return map_scalar_values(
-            visual.color_encoding.values, scale, alpha=visual.color_encoding.alpha
+            visual.color_encoding.values,
+            scale,
+            alpha=visual.color_encoding.alpha,
+            valid=visual.color_encoding.valid,
+            invalid_reasons=visual.color_encoding.invalid_reasons,
         )
     if visual.colors is None:
         raise ValueError("PointVisual requires colors or color_encoding")
@@ -2700,6 +2740,8 @@ def _marker_fill_colors(
             visual.fill_color_encoding.values,
             scale,
             alpha=visual.fill_color_encoding.alpha,
+            valid=visual.fill_color_encoding.valid,
+            invalid_reasons=visual.fill_color_encoding.invalid_reasons,
         )
     if visual.fill_colors is None:
         raise ValueError("MarkerVisual requires fill_colors or fill_color_encoding")

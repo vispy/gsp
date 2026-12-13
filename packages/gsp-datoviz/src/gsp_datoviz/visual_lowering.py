@@ -218,6 +218,8 @@ def add_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -> A
             values=np.asarray(visual.color_encoding.values, dtype=np.float64),
             color_scale=scale,
             alpha=float(visual.color_encoding.alpha),
+            valid=visual.color_encoding.valid,
+            invalid_reasons=visual.color_encoding.invalid_reasons,
         )
     return dvz_visual
 
@@ -480,6 +482,8 @@ def add_primitive_visual(self: DatovizV04ProtocolRenderer, visual: PrimitiveVisu
             values=encoding.values,
             color_scale=resolve_color_scale(self.color_scales, encoding.color_scale_id),
             alpha=encoding.alpha,
+            valid=encoding.valid,
+            invalid_reasons=encoding.invalid_reasons,
             triangles=visual,
             bands=(self.contour_bands or {}).get(encoding.bands_id),
         )
@@ -548,6 +552,8 @@ def update_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -
             values=np.asarray(visual.color_encoding.values, dtype=np.float64),
             color_scale=scale,
             alpha=float(visual.color_encoding.alpha),
+            valid=visual.color_encoding.valid,
+            invalid_reasons=visual.color_encoding.invalid_reasons,
         )
 
     for upload in self.retained_view2d_position_uploads:
@@ -634,6 +640,8 @@ def add_marker_visual(self: DatovizV04ProtocolRenderer, visual: MarkerVisual) ->
             values=np.asarray(visual.fill_color_encoding.values, dtype=np.float64),
             color_scale=scale,
             alpha=float(visual.fill_color_encoding.alpha),
+            valid=visual.fill_color_encoding.valid,
+            invalid_reasons=visual.fill_color_encoding.invalid_reasons,
         )
     return dvz_visual
 
@@ -801,6 +809,8 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
             values=np.asarray(encoding.values, dtype=np.float64),
             color_scale=resolve_color_scale(self.color_scales, encoding.color_scale_id),
             alpha=float(encoding.alpha),
+            valid=encoding.valid,
+            invalid_reasons=encoding.invalid_reasons,
             edge_ends=tuple(map(int, edge_ends)),
         )
     self.path_decisions[visual.id] = decision
@@ -869,6 +879,8 @@ def add_image_visual(self: DatovizV04ProtocolRenderer, visual: ImageVisual) -> A
             visual_family=VisualFamily.IMAGE,
             item_kind="texel",
             image=visual,
+            valid=visual.valid,
+            invalid_reasons=visual.invalid_reasons,
             color_slot=ScalarColorSlot.IMAGE,
             values=np.asarray(visual.image, dtype=np.float64),
             color_scale=scale,

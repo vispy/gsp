@@ -7,10 +7,8 @@ from typing import Any
 
 from gsp.protocol import (
     ColorbarGuide,
-    ColorbarBodyKind,
     ColorScale,
     ContourBands,
-    ColorbarAxisTransform,
 )
 from gsp.protocol.color_mapping import guide_plan, requires_color_plan
 
@@ -19,11 +17,13 @@ from .native_api import _require_datoviz_success
 
 
 def needs_plan(scale: ColorScale, guide: ColorbarGuide) -> bool:
+    from gsp.protocol.color_mapping import guide_requires_color_plan
+    from gsp.protocol import ColorbarGuideStyle
+
     return (
         requires_color_plan(scale)
-        or guide.body.kind is not ColorbarBodyKind.CONTINUOUS
-        or guide.inverted
-        or guide.axis_transform is not ColorbarAxisTransform.LINEAR
+        or guide_requires_color_plan(guide)
+        or guide.style != ColorbarGuideStyle()
     )
 
 
@@ -39,7 +39,11 @@ def check_color_plan(
     ):
         raise DatovizV04Unsupported("color_plan_unsupported: missing dvz_colorbar_set_plan API")
     plan = dvz.dvz_colorbar_plan()
-    if not isinstance(plan, dvz.DvzColorbarPlan) or plan.struct_size != ct.sizeof(plan):
+    if (
+        not isinstance(plan, dvz.DvzColorbarPlan)
+        or plan.struct_size != ct.sizeof(plan)
+        or not hasattr(plan, "length_fraction")
+    ):
         raise DatovizV04Unsupported("color_plan_unsupported: incompatible DvzColorbarPlan ABI")
     resolved = guide_plan(scale, guide, bands=bands)
     if (
@@ -54,7 +58,13 @@ def check_color_plan(
 
 
 def set_color_plan(
-    dvz: Any, bar: Any, guide: ColorbarGuide, scale: ColorScale, bands: ContourBands | None = None
+    dvz: Any,
+    bar: Any,
+    guide: ColorbarGuide,
+    scale: ColorScale,
+    bands: ContourBands | None = None,
+    *,
+    canvas_px_scale: float = 1,
 ) -> None:
     """The C setter takes an owned copy, including all strings, before returning."""
     source = guide_plan(scale, guide, bands=bands)
@@ -75,6 +85,9 @@ def set_color_plan(
     plan.high_color = dvz.DvzColor(*source.high_color)
     plan.rectangular = source.rectangular
     plan.inverted = source.inverted
+    plan.length_fraction = guide.style.length_fraction
+    plan.min_length_px = guide.style.min_length_px * canvas_px_scale
+    plan.anchor_fraction = guide.anchor_fraction
     _require_datoviz_success(
         dvz.dvz_colorbar_set_plan(bar, ct.byref(plan)), "Datoviz colorbar plan rejected"
     )

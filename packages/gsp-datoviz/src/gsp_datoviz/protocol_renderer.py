@@ -1382,6 +1382,12 @@ class DatovizV04ProtocolRenderer:
             canvas_px_scale=self._canvas_px_scale(),
             attached=self.consumed_layout_snapshot is None,
         )
+        if needs_plan(scale, guide):
+            # Use measured tick and title lanes instead of the legacy fixed reserve floor.
+            if hasattr(desc, "reserve_px"):
+                desc.reserve_px = 1
+            if hasattr(desc, "edge_offset_px"):
+                desc.edge_offset_px = 1
         if self.consumed_layout_snapshot is None and hasattr(desc, "plot_gap_px"):
             clearance = _colorbar_axis_clearance_px(guide, self.view2d_axis_state, self.view)
             desc.plot_gap_px = max(float(desc.plot_gap_px), clearance * self._canvas_px_scale())
@@ -1404,7 +1410,9 @@ class DatovizV04ProtocolRenderer:
         )
         _configure_colorbar_format(self.dvz, colorbar)
         if needs_plan(scale, guide):
-            set_color_plan(self.dvz, colorbar, guide, scale, bands)
+            set_color_plan(
+                self.dvz, colorbar, guide, scale, bands, canvas_px_scale=self._canvas_px_scale()
+            )
         else:
             _configure_colorbar_ticks(self.dvz, colorbar, guide)
         if guide.label:

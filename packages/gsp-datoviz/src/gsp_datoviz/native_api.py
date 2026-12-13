@@ -1319,7 +1319,11 @@ def _expand_path_colors(
     if visual.color_encoding is not None:
         scale = resolve_color_scale(color_scales, visual.color_encoding.color_scale_id)
         colors = _rgba8_scalar_values(
-            visual.color_encoding.values, scale, alpha=float(visual.color_encoding.alpha)
+            visual.color_encoding.values,
+            scale,
+            alpha=float(visual.color_encoding.alpha),
+            valid=visual.color_encoding.valid,
+            invalid_reasons=visual.color_encoding.invalid_reasons,
         )
     elif visual.colors is None:
         raise ValueError("PathVisual requires colors or color_encoding")
