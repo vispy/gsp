@@ -1382,7 +1382,7 @@ class DatovizV04ProtocolRenderer:
             canvas_px_scale=self._canvas_px_scale(),
             attached=self.consumed_layout_snapshot is None,
         )
-        if needs_plan(scale, guide):
+        if needs_plan(self.dvz, scale, guide):
             # Use measured tick and title lanes instead of the legacy fixed reserve floor.
             if hasattr(desc, "reserve_px"):
                 desc.reserve_px = 1
@@ -1409,7 +1409,7 @@ class DatovizV04ProtocolRenderer:
             "Datoviz colorbar anchor configuration failed",
         )
         _configure_colorbar_format(self.dvz, colorbar)
-        if needs_plan(scale, guide):
+        if needs_plan(self.dvz, scale, guide):
             set_color_plan(
                 self.dvz, colorbar, guide, scale, bands, canvas_px_scale=self._canvas_px_scale()
             )
@@ -1423,7 +1423,7 @@ class DatovizV04ProtocolRenderer:
         return colorbar
 
     def _create_native_colorbar_scale(self, scale: ColorScale, guide: ColorbarGuide) -> Any:
-        key = (scale.id, "plan") if needs_plan(scale, guide) else scale.id
+        key = (scale.id, "plan") if needs_plan(self.dvz, scale, guide) else scale.id
         if key in self.native_scales:
             return self.native_scales[key]
 
@@ -1439,7 +1439,7 @@ class DatovizV04ProtocolRenderer:
             raise DatovizV04Unsupported("Datoviz scale allocation failed")
         self.dvz.dvz_scale_set_domain(native_scale, scale.normalize.vmin, scale.normalize.vmax)
         self.dvz.dvz_scale_set_view_range(native_scale, scale.normalize.vmin, scale.normalize.vmax)
-        if needs_plan(scale, guide):
+        if needs_plan(self.dvz, scale, guide):
             self.native_scales[key] = native_scale
             return native_scale
         colormap = self.dvz.dvz_colormap_builtin(

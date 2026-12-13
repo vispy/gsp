@@ -44,7 +44,6 @@ from gsp.protocol import (
     CanvasSize,
     ColorScale,
     ColorbarGuide,
-    ColorbarBodyKind,
     ContourBands,
     ColorbarOrientation,
     ExplicitPanelLayoutV1,
@@ -2173,9 +2172,11 @@ def render_colorbar_guide(
     scale = resolve_color_scale(color_scales, guide.color_scale_id)
     plan = None
     options = {}
-    from gsp.protocol import ColorbarExtend
+    from gsp.protocol import LogNormalize, TextMarkup
+    from gsp.protocol.color_mapping import guide_requires_color_plan
+    from ._text_markup import apply_markup
 
-    if guide.body.kind is ColorbarBodyKind.CONTINUOUS and guide.ends.side is ColorbarExtend.NEITHER:
+    if not guide_requires_color_plan(guide) and not isinstance(scale.normalize, LogNormalize):
         norm = matplotlib.colors.Normalize(
             vmin=scale.normalize.vmin, vmax=scale.normalize.vmax, clip=scale.normalize.clip
         )
@@ -2223,6 +2224,22 @@ def render_colorbar_guide(
     )
     if plan is not None:
         colorbar.set_ticks(plan.positions, labels=plan.labels)
+        colorbar.set_ticks(plan.minor_positions, labels=plan.minor_labels, minor=True)
+        for minor, modes in ((False, plan.markup), (True, plan.minor_markup)):
+            axis = colorbar.long_axis
+            ticks = axis.get_minor_ticks() if minor else axis.get_major_ticks()
+            if len(ticks) != len(modes):
+                raise ValueError("colorbar tick positions collide after transform")
+            for tick, mode in zip(ticks, modes, strict=True):
+                for label in (tick.label1, tick.label2):
+                    apply_markup(label, TextMarkup.MATHTEXT if mode else TextMarkup.PLAIN)
+        units = 72 / axes.figure.dpi
+        colorbar.ax.tick_params(
+            which="minor",
+            length=guide.style.minor_tick_length_px * units,
+            width=guide.style.minor_tick_width_px * units,
+            labelsize=guide.style.minor_tick_label_size_px * units,
+        )
     elif guide.ticks:
         colorbar.set_ticks(guide.ticks, labels=guide.tick_labels)
     if guide.inverted:

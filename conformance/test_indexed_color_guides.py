@@ -154,3 +154,27 @@ def test_bad_color_and_missing_source_survive_both_adapter_queries():
         )
         assert mpl == native
         assert mpl.invalid_reason == reason and mpl.source_value == (2 if col == 0 else None)
+
+
+def test_log_tick_positions_and_literal_dollar_text():
+    from gsp.protocol import ColorbarAxisTransform, LogNormalize, TextMarkup
+
+    scale, _, _ = _case()
+    scale = replace(scale, normalize=LogNormalize(0.1, 100))
+    guide = ColorbarGuide(
+        "guide",
+        "panel",
+        "scale",
+        axis_transform=ColorbarAxisTransform.LOG,
+        ticks=(0.1, 1.0, 100.0),
+        tick_labels=("$value$", "$10^0$", "100"),
+        tick_label_markups=(TextMarkup.PLAIN, TextMarkup.MATHTEXT, TextMarkup.PLAIN),
+        minor_ticks=(3.0, 10.0, 30.0),
+        minor_tick_labels=("three", "$10^1$", ""),
+        minor_tick_label_markups=(TextMarkup.PLAIN, TextMarkup.MATHTEXT, TextMarkup.PLAIN),
+    )
+    bar = render_colorbar_guide(Figure().subplots(), guide, color_scales={scale.id: scale})
+    np.testing.assert_allclose(bar.get_ticks(), [0, 1 / 3, 1])
+    np.testing.assert_allclose(bar.get_ticks(minor=True), (np.log10(guide.minor_ticks) + 1) / 3)
+    assert [t.get_parse_math() for t in bar.long_axis.get_majorticklabels()] == [False, True, False]
+    assert [t.get_parse_math() for t in bar.long_axis.get_minorticklabels()] == [False, True, False]
