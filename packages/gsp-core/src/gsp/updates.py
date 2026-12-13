@@ -67,18 +67,23 @@ def prepare_point_update(scene: Scene, visual: PointVisual) -> Scene:
     if not _same_transform(existing.transform, visual.transform):
         raise ValueError("update_point cannot change transform binding")
     a, b = existing.color_encoding, visual.color_encoding
-    from .protocol.color_mapping import (
-        encoding_requires_color_plan,
-        requires_color_plan,
-    )
+    from .protocol.color import ColorMapRef, ExtremeColors, LinearNormalize
+    from .protocol.color_mapping import encoding_requires_color_plan
 
     scales = {scale.id: scale for scale in scene.color_scales}
     for encoding in (a, b):
-        if encoding is not None and (
-            encoding_requires_color_plan(encoding)
-            or (
-                encoding.color_scale_id in scales
-                and requires_color_plan(scales[encoding.color_scale_id])
+        if encoding is None:
+            continue
+        scale = scales.get(encoding.color_scale_id)
+        # A value-only update never replaces the scale. With the stock endpoint
+        # colors, a finite named linear scale has the same lookup in either clip
+        # mode. Keep the original clip mode for semantic inspection.
+        if encoding_requires_color_plan(encoding) or (
+            scale is not None
+            and (
+                not isinstance(scale.colormap, ColorMapRef)
+                or not isinstance(scale.normalize, LinearNormalize)
+                or scale.extremes != ExtremeColors()
             )
         ):
             raise ValueError(

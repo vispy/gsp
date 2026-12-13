@@ -439,3 +439,36 @@ def test_continuous_image_with_explicit_guide_bands_keeps_its_source():
     assert hit.source_value == 100
     with pytest.raises(ValueError, match="band and scale"):
         replace(scene, visuals=(replace(scene.visuals[0], color_scale_id="scale:other"),))
+
+
+def test_retained_named_linear_values_preserve_unclipped_semantics_only_with_default_extremes():
+    from gsp.protocol import ExtremeColors
+
+    old = legacy_scene()
+    scale = replace(old.color_scales[0], normalize=LinearNormalize(1.0, 100.0, clip=False))
+    point = PointVisual(
+        "p",
+        np.array([[0.0, 0.0], [1.0, 1.0]]),
+        color_encoding=ScalarColorEncoding(ScalarColorSlot.COLOR, np.array([1.0, 100.0]), scale.id),
+    )
+    scene = replace(
+        old,
+        visuals=(point,),
+        attachments=(VisualAttachment(point.id, "panel:x"),),
+        color_scales=(scale,),
+        colorbar_guides=(),
+    )
+    changed = replace(
+        point, color_encoding=replace(point.color_encoding, values=np.array([-2.0, 150.0]))
+    )
+    updated = prepare_point_update(scene, changed)
+    assert updated.color_scales[0] is scale
+    payload = inspect_scalar_color(updated.visuals[0], {scale.id: scale}, index=0)
+    assert payload.source_value == -2 and payload.special_color == "under"
+    for other in (
+        replace(scale, extremes=ExtremeColors(under=(1, 2, 3, 255))),
+        replace(scale, colormap=ListedPalette(np.array([[0, 0, 0, 255]], dtype=np.uint8))),
+        replace(scale, normalize=LogNormalize(1.0, 100.0)),
+    ):
+        with pytest.raises(ValueError, match="color-plan"):
+            prepare_point_update(replace(scene, color_scales=(other,)), changed)
