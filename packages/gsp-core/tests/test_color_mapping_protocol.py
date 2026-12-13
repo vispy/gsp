@@ -41,15 +41,16 @@ def test_color_scale_accepts_named_colormap_and_linear_normalize():
     assert scale.normalize.clip is True
 
 
-def test_linear_normalize_rejects_invalid_limits_and_unclipped_mode():
+def test_linear_normalize_rejects_invalid_limits_and_nonboolean_clip():
     with pytest.raises(ValueError, match="less than"):
         LinearNormalize(vmin=1.0, vmax=1.0)
 
     with pytest.raises(ValueError, match="finite"):
         LinearNormalize(vmin=0.0, vmax=float("inf"))
 
-    with pytest.raises(ValueError, match="clip=True"):
-        LinearNormalize(vmin=0.0, vmax=1.0, clip=False)
+    assert LinearNormalize(vmin=0.0, vmax=1.0, clip=False).clip is False
+    with pytest.raises(TypeError, match="bool"):
+        LinearNormalize(vmin=0.0, vmax=1.0, clip=0)
 
 
 def test_scalar_color_encoding_validates_values_alpha_and_ids():

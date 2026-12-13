@@ -237,3 +237,24 @@ Mesh rendering does not imply mesh-triangle picking. Identity, geometry, barycen
 A `ColorScale` identifies a canonical colormap and finite normalization domain. Linear normalization maps `(value-vmin)/(vmax-vmin)` before clamping or explicit under/over policy. `vmin < vmax`.
 
 `GSP-VIS-015`: named colormap identity is protocol vocabulary, not a backend registry lookup. Displayed RGBA, normalized scalar, and source scalar query payloads remain separately requested and capability-gated.
+
+### Additive scalar color resource revision
+
+`ListedPalette(rgba8, label=None)` owns 1–65,536 straight RGBA8 rows. Lookup selects
+`min(N-1, floor(N * clamp(u, 0, 1)))`; there is no interpolation between rows. The label is
+descriptive: immutable content identity and equality include shape and all bytes. Mapping cache
+keys also include normalization and extreme colors. Arrays cannot be mutated through retained
+caller memory or by re-enabling NumPy writes.
+
+`LinearNormalize` retains `clip=True` as its default and accepts only a boolean clip flag.
+With `clip=False`, out-of-range values select `ExtremeColors.under/over`; absent colors use the
+first/last palette rows. Exact endpoints remain ordinary rows. Raw range classification is
+preserved when clipped. Apply scalar-encoding alpha once after row/special selection. Finite-only
+mapping rejects nonfinite inputs and unrepresentable binary64 coordinates explicitly.
+
+`ColorScale.to_dict/from_dict` is a strict standalone JSON codec: `gsp.color-scale@0.1` retains
+legacy defaults and fields, while `@0.2` requires `gsp.color-plan@0.2`. New fields must never be
+silently dropped by an old reader. `requires_color_plan` identifies scales needing this capability
+before adapter allocation. `ScalarColorQueryV2` uses `gsp.scalar-color-query@0.2` with palette-sized
+index bounds and no invented ordinary index for a special color; it records semantic RGBA and a
+scene revision. Existing named, clipped linear scenes and query payload `@0.1` stay compatible.

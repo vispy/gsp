@@ -48,3 +48,23 @@ scalar query/readback, visual QA cases, and Datoviz capability diagnostics witho
 backend-specific color architecture. Existing `ImageVisual(gray, clim)` behavior can be treated as a
 compatibility mapping to `ColorScale(gray, LinearNormalize(vmin, vmax))`, while new S026 scenes use
 explicit color scales.
+
+## Accepted additive revision: listed palettes and extremes (13 December 2026)
+
+The maintainer approved the full color-family plan on 13 December 2026. Its first core milestone
+adds an owned `ListedPalette` variant, unclipped linear normalization and `ExtremeColors`. The
+original v1 defaults and query payload remain available. This addendum does not imply adapter
+support: readers must preflight `gsp.color-plan@0.2` and refuse unsupported fields before allocation.
+
+Listed palettes use indexed lookup, preserve every RGBA8 row and alpha, and identify content by
+shape and bytes rather than their descriptive label. Core limits them to 65,536 rows; adapters may
+advertise smaller limits. Special colors apply before encoding alpha, once. Unspecified under/over
+colors resolve to the first/last rows; unspecified bad is transparent black. The finite-only first
+slice reserves bad colors for the subsequent validity milestone.
+
+`ColorScale.to_dict/from_dict` introduces a strict standalone resource codec. Legacy semantics use
+`gsp.color-scale@0.1`; new semantics use `@0.2` with mandatory `gsp.color-plan@0.2`. Unknown versions,
+fields and capabilities fail closed, and v1 cannot encode listed tables or unclipped normalization.
+No existing full-scene transport is replaced. Query `gsp.scalar-color-query@0.2` carries palette size,
+content identity, scene revision, nullable row/special selection and semantic provenance; the
+original `@0.1` record is unchanged.

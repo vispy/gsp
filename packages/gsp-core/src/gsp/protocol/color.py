@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+import hashlib
+from numbers import Real
 
 import numpy as np
 import numpy.typing as npt
@@ -15,6 +17,11 @@ from .text_markup import TextMarkup, markup_field
 
 
 ScalarArray = npt.NDArray[np.float32] | npt.NDArray[np.float64]
+RGBA8 = tuple[int, int, int, int]
+MAX_LISTED_PALETTE_ROWS = 65536
+COLOR_SCALE_SCHEMA_V1 = "gsp.color-scale@0.1"
+COLOR_SCALE_SCHEMA_V2 = "gsp.color-scale@0.2"
+COLOR_PLAN_CAPABILITY = "gsp.color-plan@0.2"
 
 
 class ColorMapKind(str, Enum):
@@ -98,6 +105,65 @@ class ColorMapRef:
             raise TypeError("id must be a ColorMapId")
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class ListedPalette:
+    """Owned straight RGBA8 rows with indexed lookup; labels are descriptive."""
+
+    rgba8: npt.NDArray[np.uint8]
+    label: str | None = None
+    _content_id: str = field(init=False, repr=False, default="")
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.rgba8, np.ndarray) or self.rgba8.dtype != np.uint8:
+            raise TypeError("rgba8 must be a uint8 array")
+        if self.rgba8.ndim != 2 or self.rgba8.shape[1] != 4:
+            raise ValueError("rgba8 must have shape (N, 4)")
+        if not 1 <= self.rgba8.shape[0] <= MAX_LISTED_PALETTE_ROWS:
+            raise ValueError(f"palette row count must be in [1, {MAX_LISTED_PALETTE_ROWS}]")
+        if self.label is not None and not isinstance(self.label, str):
+            raise TypeError("label must be a string")
+        freeze_array_fields(self)
+        payload = self.rgba8.shape[0].to_bytes(8, "big") + self.rgba8.tobytes()
+        object.__setattr__(
+            self, "_content_id", "listed:sha256:" + hashlib.sha256(payload).hexdigest()
+        )
+
+    @property
+    def content_id(self) -> str:
+        """Content identity includes row count and every channel, never the label."""
+        return self._content_id
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, ListedPalette):
+            return NotImplemented
+        return self.rgba8.shape == other.rgba8.shape and np.array_equal(self.rgba8, other.rgba8)
+
+    def __hash__(self) -> int:
+        return hash(self._content_id)
+
+
+def _validate_rgba8(name: str, value: RGBA8 | None) -> None:
+    if value is not None and (
+        not isinstance(value, tuple)
+        or len(value) != 4
+        or any(type(channel) is not int or not 0 <= channel <= 255 for channel in value)
+    ):
+        raise ValueError(f"{name} must be an RGBA8 tuple")
+
+
+@dataclass(frozen=True, slots=True)
+class ExtremeColors:
+    """Unclipped extremes; absent values resolve to end rows and transparent bad."""
+
+    under: RGBA8 | None = None
+    over: RGBA8 | None = None
+    bad: RGBA8 | None = None
+
+    def __post_init__(self) -> None:
+        for name in ("under", "over", "bad"):
+            _validate_rgba8(name, getattr(self, name))
+
+
 @dataclass(frozen=True, slots=True)
 class LinearNormalize:
     """Explicit linear scalar normalization with clipping."""
@@ -112,12 +178,19 @@ class LinearNormalize:
             raise TypeError("kind must be a NormalizeKind")
         if self.kind is not NormalizeKind.LINEAR:
             raise ValueError("S026 accepts linear normalization only")
+        if any(
+            not isinstance(value, Real) or isinstance(value, (bool, np.bool_))
+            for value in (self.vmin, self.vmax)
+        ):
+            raise TypeError("vmin and vmax must be real numbers")
         if not np.isfinite(self.vmin) or not np.isfinite(self.vmax):
             raise ValueError("vmin and vmax must be finite")
         if self.vmin >= self.vmax:
             raise ValueError("vmin must be less than vmax")
-        if self.clip is not True:
-            raise ValueError("S026 linear normalization requires clip=True")
+        if not np.isfinite(float(self.vmax) - float(self.vmin)):
+            raise ValueError("normalization span must be finite in binary64")
+        if type(self.clip) is not bool:
+            raise TypeError("clip must be a bool")
 
 
 @dataclass(frozen=True, slots=True)
@@ -125,18 +198,39 @@ class ColorScale:
     """Shared scalar-to-color mapping resource."""
 
     id: str
-    colormap: ColorMapRef
+    colormap: ColorMapRef | ListedPalette
     normalize: LinearNormalize
     description: str | None = None
+    extremes: ExtremeColors = field(default_factory=ExtremeColors)
 
     def __post_init__(self) -> None:
         validate_id(self.id)
-        if not isinstance(self.colormap, ColorMapRef):
-            raise TypeError("colormap must be a ColorMapRef")
+        if not isinstance(self.colormap, (ColorMapRef, ListedPalette)):
+            raise TypeError("colormap must be a ColorMapRef or ListedPalette")
         if not isinstance(self.normalize, LinearNormalize):
             raise TypeError("normalize must be a LinearNormalize")
         if self.description is not None and not isinstance(self.description, str):
             raise TypeError("description must be a string")
+        if not isinstance(self.extremes, ExtremeColors):
+            raise TypeError("extremes must be ExtremeColors")
+
+    def to_dict(self) -> dict[str, object]:
+        """Versioned JSON record; legacy mappings keep their original field defaults."""
+        from .color_codec import color_scale_to_dict
+
+        return color_scale_to_dict(self)
+
+    @classmethod
+    def from_dict(
+        cls,
+        payload: object,
+        *,
+        supported_schemas: tuple[str, ...] = (COLOR_SCALE_SCHEMA_V1, COLOR_SCALE_SCHEMA_V2),
+    ) -> ColorScale:
+        """Read only declared supported revisions, rejecting unknown fields."""
+        from .color_codec import color_scale_from_dict
+
+        return color_scale_from_dict(payload, supported_schemas=supported_schemas)
 
 
 @dataclass(frozen=True, slots=True)

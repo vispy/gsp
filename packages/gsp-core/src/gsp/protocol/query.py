@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from enum import Enum
 
 import numpy as np
 
-from .color import ScalarColorSlot, ScalarRangeClass
+from .color import MAX_LISTED_PALETTE_ROWS, ScalarColorSlot, ScalarRangeClass
 from .ids import validate_id
 from .guides import AxisDimension
 from .mesh_pick_geometry import (
@@ -81,6 +81,7 @@ GUIDE_QUERY_PAYLOAD_KIND = "gsp.guide-query@0.1"
 TEXT_QUERY_PAYLOAD_KIND = "gsp.text-query@0.1"
 MESH_QUERY_PAYLOAD_KIND = "gsp.mesh-query@0.1"
 SCALAR_COLOR_QUERY_PAYLOAD_KIND = "gsp.scalar-color-query@0.1"
+SCALAR_COLOR_QUERY_V2_KIND = "gsp.scalar-color-query@0.2"
 TRANSFORM_QUERY_PAYLOAD_KIND = "gsp.transform-query@0.1"
 VIEW3D_QUERY_PAYLOAD_KIND = "gsp.view3d-query@0.1"
 VIEW3D_MESH_TRIANGLE_PICK_QUERY_KIND = "query.view3d.mesh_triangle_pick.v1"
@@ -543,6 +544,148 @@ class ScalarColorQueryPayload:
             raise ValueError("texel coordinates must be non-negative")
         if self.face_index is not None and self.face_index < 0:
             raise ValueError("face_index must be non-negative")
+
+
+@dataclass(frozen=True, slots=True)
+class ScalarColorQueryV2:
+    """Revisioned semantic color readout; RGBA is not a measured framebuffer pixel."""
+
+    visual_id: str
+    item_kind: str
+    color_slot: ScalarColorSlot | str
+    color_scale_id: str
+    palette_id: str
+    palette_size: int
+    scene_revision: int
+    source_value: float | None
+    normalized_value_raw: float | None
+    normalized_value_clipped: float | None
+    range_class: ScalarRangeClass | str | None
+    lut_index: int | None
+    displayed_rgba: tuple[float, float, float, float]
+    valid: bool = True
+    invalid_reason: str | None = None
+    special_color: str | None = None
+    representative_value: float | None = None
+    bin_index: int | None = None
+    band_id: str | None = None
+    item_id: int | None = None
+    texel: tuple[int, int] | None = None
+    face_index: int | None = None
+    provenance: str = "semantic"
+
+    def __post_init__(self) -> None:
+        validate_id(self.visual_id)
+        validate_id(self.color_scale_id)
+        if not isinstance(self.item_kind, str) or not self.item_kind:
+            raise ValueError("item_kind must be a nonempty string")
+        ScalarColorSlot(self.color_slot)
+        if not isinstance(self.palette_id, str) or not self.palette_id:
+            raise ValueError("palette_id must be a nonempty string")
+        if (
+            type(self.palette_size) is not int
+            or not 1 <= self.palette_size <= MAX_LISTED_PALETTE_ROWS
+        ):
+            raise ValueError("invalid palette_size")
+        if type(self.scene_revision) is not int or self.scene_revision < 0:
+            raise ValueError("scene_revision must be a nonnegative integer")
+        if type(self.valid) is not bool:
+            raise TypeError("valid must be a bool")
+        if self.range_class is not None:
+            ScalarRangeClass(self.range_class)
+        for value in (
+            self.source_value,
+            self.representative_value,
+            self.normalized_value_raw,
+            self.normalized_value_clipped,
+        ):
+            if value is not None and (isinstance(value, bool) or not np.isfinite(value)):
+                raise ValueError("optional scalar query numbers must be finite")
+        if (
+            self.normalized_value_clipped is not None
+            and not 0 <= self.normalized_value_clipped <= 1
+        ):
+            raise ValueError("normalized_value_clipped must be in [0, 1]")
+        if self.lut_index is not None and (
+            type(self.lut_index) is not int or not 0 <= self.lut_index < self.palette_size
+        ):
+            raise ValueError("lut_index outside palette")
+        if self.special_color not in (None, "under", "over", "bad"):
+            raise ValueError("unknown special color")
+        if self.special_color is not None and self.lut_index is not None:
+            raise ValueError("special colors have no ordinary palette index")
+        if self.valid:
+            if self.invalid_reason is not None or self.special_color == "bad":
+                raise ValueError("valid color cannot have an invalid reason or bad classification")
+            if self.source_value is None and self.representative_value is None:
+                raise ValueError("valid color requires source or representative")
+            if self.lut_index is None and self.special_color is None:
+                raise ValueError("valid color requires a row or special color")
+        elif (
+            self.invalid_reason not in ("masked", "nonfinite", "nonpositive")
+            or self.special_color != "bad"
+            or any(
+                value is not None
+                for value in (
+                    self.normalized_value_raw,
+                    self.normalized_value_clipped,
+                    self.range_class,
+                )
+            )
+        ):
+            raise ValueError("invalid color requires a reason, bad color and absent coordinates")
+        if self.invalid_reason == "nonfinite" and self.source_value is not None:
+            raise ValueError("nonfinite source must be absent")
+        if (
+            not isinstance(self.displayed_rgba, tuple)
+            or len(self.displayed_rgba) != 4
+            or any(
+                not np.isfinite(channel) or not 0 <= channel <= 1 for channel in self.displayed_rgba
+            )
+        ):
+            raise ValueError("displayed_rgba must be a tuple of four channels in [0, 1]")
+        for name in ("item_id", "face_index", "bin_index"):
+            value = getattr(self, name)
+            if value is not None and (type(value) is not int or value < 0):
+                raise ValueError(f"{name} must be a nonnegative integer")
+        if self.band_id is not None:
+            validate_id(self.band_id)
+        if self.texel is not None and (
+            not isinstance(self.texel, tuple)
+            or len(self.texel) != 2
+            or any(type(value) is not int or value < 0 for value in self.texel)
+        ):
+            raise ValueError("texel must be a pair of nonnegative integers")
+        if self.provenance != "semantic":
+            raise ValueError("scalar color readout requires semantic provenance")
+
+    def to_dict(self) -> dict[str, object]:
+        """JSON-ready payload with an explicit incompatible revision marker."""
+        result: dict[str, object] = {"kind": SCALAR_COLOR_QUERY_V2_KIND}
+        for descriptor in fields(self):
+            value = getattr(self, descriptor.name)
+            result[descriptor.name] = (
+                value.value
+                if isinstance(value, Enum)
+                else (list(value) if isinstance(value, tuple) else value)
+            )
+        return result
+
+    @classmethod
+    def from_dict(cls, payload: object) -> ScalarColorQueryV2:
+        """Reject unknown payload versions and fields before decoding."""
+        names = {descriptor.name for descriptor in fields(cls)}
+        if not isinstance(payload, dict) or set(payload) != names | {"kind"}:
+            raise ValueError("missing or unknown scalar color query fields")
+        if payload["kind"] != SCALAR_COLOR_QUERY_V2_KIND:
+            raise ValueError("unsupported scalar color query kind")
+        values = {name: payload[name] for name in names}
+        for name in ("displayed_rgba", "texel"):
+            if values[name] is not None:
+                if not isinstance(values[name], list):
+                    raise TypeError(f"serialized {name} must be a list")
+                values[name] = tuple(values[name])
+        return cls(**values)
 
 
 @dataclass(frozen=True, slots=True)
