@@ -8,6 +8,8 @@ import numpy as np
 
 from .color import (
     COLOR_PLAN_CAPABILITY,
+    COLORBAR_TITLE_DIRECTION_CAPABILITY,
+    ColorbarTitleDirection,
     COLOR_SCALE_SCHEMA_V1,
     COLOR_SCALE_SCHEMA_V2,
     MAX_LISTED_PALETTE_ROWS,
@@ -253,6 +255,15 @@ def colorbar_to_dict(guide) -> dict[str, object]:
             if guide.minor_tick_label_markups is None
             else [mode.value for mode in guide.minor_tick_label_markups],
         )
+    if guide.title_direction is ColorbarTitleDirection.REVERSE:
+        result.update(
+            schema="gsp.colorbar@0.3",
+            title_direction=guide.title_direction.value,
+            required_capabilities=[
+                *result.get("required_capabilities", ()),
+                COLORBAR_TITLE_DIRECTION_CAPABILITY,
+            ],
+        )
     return result
 
 
@@ -273,11 +284,12 @@ def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]):
 
     if (
         not isinstance(payload, dict)
-        or payload.get("schema") not in ("gsp.colorbar@0.1", "gsp.colorbar@0.2")
+        or payload.get("schema") not in ("gsp.colorbar@0.1", "gsp.colorbar@0.2", "gsp.colorbar@0.3")
         or payload.get("schema") not in supported_schemas
     ):
         raise ValueError("unsupported colorbar schema")
-    extended = payload["schema"] == "gsp.colorbar@0.2"
+    directional = payload["schema"] == "gsp.colorbar@0.3"
+    extended = payload["schema"] == "gsp.colorbar@0.2" or (directional and "body" in payload)
     required = {"schema", "id", "panel_id", "color_scale_id"}
     optional = {
         "linked_visual_ids",
@@ -301,6 +313,8 @@ def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]):
             "minor_tick_labels",
             "minor_tick_label_markups",
         }
+    if directional:
+        required |= {"title_direction", "required_capabilities"}
     checked = _record(payload, required, optional)
     data = dict(
         linked_visual_ids=[],
@@ -314,7 +328,12 @@ def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]):
         label_position="center",
     )
     data.update(checked)
-    if extended and data["required_capabilities"] != [COLOR_PLAN_CAPABILITY]:
+    expected = [COLOR_PLAN_CAPABILITY] if extended else []
+    if directional:
+        if data["title_direction"] != ColorbarTitleDirection.REVERSE.value:
+            raise ValueError("directional colorbar requires a reverse title")
+        expected.append(COLORBAR_TITLE_DIRECTION_CAPABILITY)
+    if expected and data["required_capabilities"] != expected:
         raise ValueError("unsupported colorbar capabilities")
     style_keys = {
         "ramp_width_px",
@@ -379,5 +398,6 @@ def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]):
         style=ColorbarGuideStyle(**style),
         label_markup=data["label_markup"],
         label_position=data["label_position"],
+        title_direction=data.get("title_direction", "forward"),
         **extra,
     )

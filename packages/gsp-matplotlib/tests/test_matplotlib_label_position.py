@@ -69,3 +69,29 @@ def test_twin_and_secondary_labels():
         extra = axes2_plan(result.axes).secondary_axes
         assert extra["guide:y2"].yaxis.label.get_position()[1] == 1.0
         assert extra["guide:x2"].xaxis.label.get_position()[0] == 1.0
+
+
+@pytest.mark.parametrize(
+    ("position", "y", "ha"),
+    [("start", 0.0, "right"), ("center", 0.5, "center"), ("end", 1.0, "left")],
+)
+@pytest.mark.parametrize("side", ["left", "right"])
+@pytest.mark.parametrize("inverted", [False, True])
+def test_reverse_vertical_titles_keep_physical_positions(position, y, ha, side, inverted):
+    scene = math_scene(TextMarkup.PLAIN)
+    axes = Figure().subplots()
+    bar = replace(
+        scene.colorbar_guides[0],
+        placement=ColorbarPlacement(side),
+        title_direction="reverse",
+        label_position=position,
+        inverted=inverted,
+    )
+    cb = render_colorbar_guide(
+        axes, bar, color_scales={scale.id: scale for scale in scene.color_scales}
+    )
+    label = cb.ax.yaxis.label
+    assert label.get_position()[1] == y
+    assert label.get_ha() == ha
+    assert label.get_va() == ("bottom" if side == "right" else "top")
+    assert label.get_rotation() == 270 and label.get_rotation_mode() == "anchor"

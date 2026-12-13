@@ -31,7 +31,12 @@ from gsp.color_updates import (
     validate_color_scene_update,
     measured_guide_query,
 )
-from gsp.protocol import COLOR_PLAN_CAPABILITY, COLORBAR_QUERY_V2_KIND, COLORBAR_QUERY_V2_CAPABILITY
+from gsp.protocol import (
+    COLOR_PLAN_CAPABILITY,
+    COLORBAR_TITLE_DIRECTION_CAPABILITY,
+    COLORBAR_QUERY_V2_KIND,
+    COLORBAR_QUERY_V2_CAPABILITY,
+)
 from gsp.protocol import (
     SCALAR_COLOR_QUERY_PAYLOAD_KIND,
     SCALAR_COLOR_QUERY_V2_KIND,
@@ -193,7 +198,9 @@ class MatplotlibSession:
         self._require_open()
         if not isinstance(scene, Scene):
             raise TypeError("render() requires a gsp.Scene")
-        if COLOR_PLAN_CAPABILITY in required_color_capabilities(scene):
+        if {COLOR_PLAN_CAPABILITY, COLORBAR_TITLE_DIRECTION_CAPABILITY}.intersection(
+            required_color_capabilities(scene)
+        ):
             validate_color_capabilities(
                 scene,
                 supported=(

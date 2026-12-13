@@ -11,6 +11,7 @@ from gsp.protocol import (
     DATA_BOX3D_CAPABILITY,
     SCENE_PAINT_ORDER_2D_CAPABILITY,
     GUIDE_LABEL_POSITION_CAPABILITY,
+    COLORBAR_TITLE_DIRECTION_CAPABILITY,
     GUIDE_POLAR_CAPABILITY,
     TRANSFORM_POLAR_CAPABILITY,
     VIEW2D_SCALE_LOG_CAPABILITY,
@@ -205,6 +206,7 @@ def capability_snapshot() -> CapabilitySnapshot:
         extensions=(
             *(COLOR_PLAN_CAPABILITY, COLORBAR_QUERY_V2_CAPABILITY, COLOR_SCENE_UPDATE_CAPABILITY),
             GUIDE_LABEL_POSITION_CAPABILITY,
+            COLORBAR_TITLE_DIRECTION_CAPABILITY,
             TILED_IMAGE_EXTENSION_CAPABILITY,
             "scene.update.points.v1",
             "scene.figure_image_layers.v1",

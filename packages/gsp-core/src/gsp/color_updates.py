@@ -18,6 +18,8 @@ from .scene import Scene
 from .retained import same_value
 from .protocol import (
     COLOR_PLAN_CAPABILITY,
+    COLORBAR_TITLE_DIRECTION_CAPABILITY,
+    ColorbarTitleDirection,
     ImageVisual,
     MarkerVisual,
     MeshVisual,
@@ -146,6 +148,10 @@ def required_color_capabilities(scene: Scene) -> tuple[str, ...]:
         )
     ):
         needed.append(COLOR_PLAN_CAPABILITY)
+    if any(
+        guide.title_direction is ColorbarTitleDirection.REVERSE for guide in scene.colorbar_guides
+    ):
+        needed.append(COLORBAR_TITLE_DIRECTION_CAPABILITY)
     if any(scene_markup_items(scene)):
         needed.append(TEXT_MARKUP_MATHTEXT_CAPABILITY)
     return tuple(needed)

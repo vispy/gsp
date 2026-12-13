@@ -96,6 +96,20 @@ scene-call export refuses endpoints before loading the runtime. Existing restric
 on colorbar export still apply. Retained view changes preserve the position. Changing
 guide intent in a retained 2D transaction still requires a new scene.
 
+### Vertical colorbar title direction
+
+`ColorbarGuide.title_direction` defaults to `forward`. Forward titles read left-to-right
+on horizontal bars and bottom-to-top on vertical bars. A `reverse` title reads top-to-bottom
+and requires a vertical bar and the `guide.colorbar_title_direction.v1` extension.
+Physical start and end stay at the bottom and top on both sides, including inverted ramps.
+The direction changes the glyph-local anchor and angle together. It does not change scalar
+readings. A direction change requires a new scene or a validated color-scene replacement.
+
+Forward titles keep the 0.1 or 0.2 colorbar encoding. A reverse title uses
+`gsp.colorbar@0.3` with a required `title_direction` and an explicit capability list.
+The list includes the color-plan capability first when the payload has a color-plan body.
+Readers must reject unsupported versions and incompatible capability lists.
+
 ### Guide common fields
 
 | Field | Type | Required | Meaning

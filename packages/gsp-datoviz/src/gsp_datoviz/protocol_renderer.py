@@ -85,7 +85,14 @@ from ._xform import (
     refuse_projected_navigation_target,
 )
 from ._axis_scales import refuse_minor_tick_overflow, shows_minor_ticks
-from ._label_position import AXIS_SETTER, COLORBAR_SETTER, apply_position, require_position
+from ._label_position import (
+    AXIS_SETTER,
+    COLORBAR_SETTER,
+    apply_position,
+    require_position,
+    require_title_direction,
+    apply_title_direction,
+)
 from ._text_markup import set_axis_label_markup, set_colorbar_title_markup
 from ._state import (
     _BUILTIN_COLORMAP_NAMES as _BUILTIN_COLORMAP_NAMES,
@@ -1361,6 +1368,7 @@ class DatovizV04ProtocolRenderer:
     def add_colorbar_guide(self, guide: ColorbarGuide) -> Any:
         """Create a native Datoviz colorbar bound to the guide's color scale."""
         require_position(self.dvz, COLORBAR_SETTER, guide.label_position)
+        require_title_direction(self.dvz, guide.title_direction)
         scale = resolve_color_scale(self.color_scales, guide.color_scale_id)
         bands = (self.contour_bands or {}).get(guide.body.bands_id)
         check_color_plan(self.dvz, guide, scale, bands)
@@ -1419,6 +1427,7 @@ class DatovizV04ProtocolRenderer:
             self.dvz.dvz_colorbar_set_title(colorbar, guide.label.encode("utf-8"))
             set_colorbar_title_markup(self.dvz, colorbar, guide.label_markup)  # PLAN-MATH-1 M4
         apply_position(self.dvz, COLORBAR_SETTER, colorbar, guide.label_position)
+        apply_title_direction(self.dvz, colorbar, guide.title_direction)
         self.colorbars[guide.id] = colorbar
         return colorbar
 

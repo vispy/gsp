@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ._label_position import label_position_ready
+from ._label_position import label_position_ready, title_direction_ready
 from ._color_plan import color_plan_ready
 from ._fixed_aspect import fixed_aspect_api_ready
 from .figure_layers import figure_layers_ready, frame_updates_ready
@@ -27,6 +27,7 @@ from gsp.protocol import COLOR_PLAN_CAPABILITY, COLORBAR_QUERY_V2_CAPABILITY
 from gsp.protocol import (
     LAYOUT_ALIGNED_RESERVES_CAPABILITY,
     GUIDE_LABEL_POSITION_CAPABILITY,
+    COLORBAR_TITLE_DIRECTION_CAPABILITY,
     PANEL_MSAA_CAPABILITY,
     SCENE_PAINT_ORDER_2D_CAPABILITY,
     MESH3D_DATA_VIEW3D_CAPABILITY,
@@ -978,6 +979,7 @@ def gsp_capability_snapshot_from_datoviz(
             ),
             *(("markervisual.disc.opaque_inset.v1",) if _opaque_disc_inset_ready(dvz) else ()),
             *((GUIDE_LABEL_POSITION_CAPABILITY,) if label_position_ready(dvz) else ()),
+            *((COLORBAR_TITLE_DIRECTION_CAPABILITY,) if title_direction_ready(dvz) else ()),
             "scene.update.points.v1",
             *(
                 (RETAINED_2D_CAPABILITY,)

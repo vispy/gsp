@@ -22,6 +22,7 @@ MAX_LISTED_PALETTE_ROWS = 65536
 COLOR_SCALE_SCHEMA_V1 = "gsp.color-scale@0.1"
 COLOR_SCALE_SCHEMA_V2 = "gsp.color-scale@0.2"
 COLOR_PLAN_CAPABILITY = "gsp.color-plan@0.2"
+COLORBAR_TITLE_DIRECTION_CAPABILITY = "guide.colorbar_title_direction.v1"
 
 
 class ColorMapKind(str, Enum):
@@ -135,6 +136,13 @@ class ScalarColorDomain(str, Enum):
     ITEM = "item"
     VERTEX = "vertex"
     FACE = "face"
+
+
+class ColorbarTitleDirection(str, Enum):
+    """Reading direction of a title, independent of scale inversion."""
+
+    FORWARD = "forward"
+    REVERSE = "reverse"
 
 
 class ColorbarOrientation(str, Enum):
@@ -594,6 +602,7 @@ class ColorbarGuide:
     minor_ticks: tuple[float, ...] = ()
     minor_tick_labels: tuple[str, ...] | None = None
     minor_tick_label_markups: tuple[TextMarkup, ...] | None = None
+    title_direction: ColorbarTitleDirection = ColorbarTitleDirection.FORWARD
 
     def __post_init__(self) -> None:
         for name in (
@@ -623,6 +632,13 @@ class ColorbarGuide:
         if not isinstance(self.label, str):
             raise TypeError("label must be a string")
         object.__setattr__(self, "label_position", GuideLabelPosition(self.label_position))
+        direction = ColorbarTitleDirection(self.title_direction)
+        if (
+            direction is ColorbarTitleDirection.REVERSE
+            and self.orientation is not ColorbarOrientation.VERTICAL
+        ):
+            raise ValueError("reverse colorbar titles require a vertical bar")
+        object.__setattr__(self, "title_direction", direction)
         object.__setattr__(
             self,
             "label_markup",
@@ -692,7 +708,11 @@ class ColorbarGuide:
         cls,
         payload: object,
         *,
-        supported_schemas: tuple[str, ...] = ("gsp.colorbar@0.1", "gsp.colorbar@0.2"),
+        supported_schemas: tuple[str, ...] = (
+            "gsp.colorbar@0.1",
+            "gsp.colorbar@0.2",
+            "gsp.colorbar@0.3",
+        ),
     ) -> ColorbarGuide:
         from .color_codec import colorbar_from_dict
 

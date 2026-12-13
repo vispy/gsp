@@ -33,7 +33,7 @@ from ._axes3d import (
     refuse_unrealized_translucent_view3d,
     translucent_view3d_meshes,
 )
-from ._label_position import AXIS_SETTER, COLORBAR_SETTER, require_position
+from ._label_position import AXIS_SETTER, COLORBAR_SETTER, require_position, require_title_direction
 from ._text_markup import refuse_unrealized_text_markup
 from .figure_layers import frame_updates_ready
 from gsp.backends import SessionRequest
@@ -51,7 +51,12 @@ from gsp.color_updates import (
     validate_color_scene_update,
     measured_guide_query,
 )
-from gsp.protocol import COLOR_PLAN_CAPABILITY, COLORBAR_QUERY_V2_KIND, COLORBAR_QUERY_V2_CAPABILITY
+from gsp.protocol import (
+    COLOR_PLAN_CAPABILITY,
+    COLORBAR_TITLE_DIRECTION_CAPABILITY,
+    COLORBAR_QUERY_V2_KIND,
+    COLORBAR_QUERY_V2_CAPABILITY,
+)
 from gsp.protocol import (
     SCALAR_COLOR_QUERY_PAYLOAD_KIND,
     SCALAR_COLOR_QUERY_V2_KIND,
@@ -275,7 +280,9 @@ class DatovizSession:
         self._require_open()
         if not isinstance(scene, Scene):
             raise TypeError("render() requires a gsp.Scene")
-        if COLOR_PLAN_CAPABILITY in required_color_capabilities(scene):
+        if {COLOR_PLAN_CAPABILITY, COLORBAR_TITLE_DIRECTION_CAPABILITY}.intersection(
+            required_color_capabilities(scene)
+        ):
             validate_color_capabilities(
                 scene,
                 supported=(
@@ -300,6 +307,7 @@ class DatovizSession:
                 bands.get(colorbar.body.bands_id),
             )
             require_position(self._dvz, COLORBAR_SETTER, colorbar.label_position)
+            require_title_direction(self._dvz, colorbar.title_direction)
         axes_ids = {
             v.id
             for v in scene.visuals

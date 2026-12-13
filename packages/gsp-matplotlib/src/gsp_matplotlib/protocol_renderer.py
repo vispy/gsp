@@ -46,6 +46,7 @@ from gsp.protocol import (
     ColorbarGuide,
     ContourBands,
     ColorbarOrientation,
+    ColorbarTitleDirection,
     ExplicitPanelLayoutV1,
     LogicalPixelRect,
     NormalizedRenderTargetRect,
@@ -2222,6 +2223,14 @@ def render_colorbar_guide(
         loc=label_loc(guide.label_position, horizontal=horizontal),
         **text_kwargs(guide.label_markup),
     )
+    if guide.title_direction is ColorbarTitleDirection.REVERSE:
+        label = colorbar.long_axis.label
+        label.set_rotation_mode("anchor")
+        label.set_rotation(-90)
+        label.set_horizontalalignment(
+            {"left": "right", "center": "center", "right": "left"}[label.get_horizontalalignment()]
+        )
+        label.set_verticalalignment("bottom" if guide.placement.value == "right" else "top")
     if plan is not None:
         colorbar.set_ticks(plan.positions, labels=plan.labels)
         colorbar.set_ticks(plan.minor_positions, labels=plan.minor_labels, minor=True)

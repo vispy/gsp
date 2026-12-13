@@ -95,3 +95,29 @@ def test_retained_view_preserves_position_but_guide_change_requires_new_scene(fa
     with pytest.raises(ValueError, match=family):
         prepare_retained_2d_update(published, scene)
     assert getattr(published, family) == guides
+
+
+@pytest.mark.parametrize("extended", [False, True])
+def test_colorbar_title_direction_has_a_separate_wire_capability(extended):
+    from gsp.protocol import COLORBAR_TITLE_DIRECTION_CAPABILITY, ColorbarOrientation
+
+    guide = ColorbarGuide("guide:c", "panel:a", "scale:a", inverted=extended)
+    legacy = guide.to_dict()
+    assert legacy["schema"] == ("gsp.colorbar@0.2" if extended else "gsp.colorbar@0.1")
+    assert "title_direction" not in legacy
+    downward = replace(guide, title_direction="reverse")
+    data = json.loads(json.dumps(downward.to_dict()))
+    assert data["schema"] == "gsp.colorbar@0.3"
+    assert COLORBAR_TITLE_DIRECTION_CAPABILITY in data["required_capabilities"]
+    assert ColorbarGuide.from_dict(data) == downward
+    with pytest.raises(ValueError):
+        ColorbarGuide.from_dict(data, supported_schemas=("gsp.colorbar@0.1", "gsp.colorbar@0.2"))
+    for bad in [
+        dict(data, required_capabilities=[]),
+        dict(data, title_direction="backward"),
+        dict(legacy, title_direction="reverse"),
+    ]:
+        with pytest.raises(ValueError):
+            ColorbarGuide.from_dict(bad)
+    with pytest.raises(ValueError, match="vertical"):
+        replace(downward, orientation=ColorbarOrientation.HORIZONTAL, placement=None)

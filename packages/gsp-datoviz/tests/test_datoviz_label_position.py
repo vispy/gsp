@@ -146,3 +146,20 @@ def test_browser_center_reaches_existing_loader(monkeypatch):
     with pytest.raises(RuntimeError, match="loader reached"):
         scene_calls.export_scene_calls(scene)
     load.assert_called_once_with(None)
+
+
+@pytest.mark.parametrize("missing", ["get", "set", "enum"])
+def test_reverse_title_requires_a_complete_native_api(renderer, missing):
+    from gsp.protocol import COLORBAR_TITLE_DIRECTION_CAPABILITY
+
+    dvz = renderer.dvz
+    dvz.dvz_colorbar_set_title_direction = Mock(return_value=0) if missing != "set" else None
+    dvz.dvz_colorbar_get_title_direction = Mock(return_value=0) if missing != "get" else None
+    dvz.DVZ_COLORBAR_TITLE_DIRECTION_REVERSE = 1 if missing != "enum" else None
+    guide = replace(positioned_scene().colorbar_guides[0], title_direction="reverse")
+    assert (
+        COLORBAR_TITLE_DIRECTION_CAPABILITY
+        not in gsp_capability_snapshot_from_datoviz(None, dvz=dvz).extensions
+    )
+    with pytest.raises(DatovizV04Unsupported, match="title_direction"):
+        renderer.add_colorbar_guide(guide)
