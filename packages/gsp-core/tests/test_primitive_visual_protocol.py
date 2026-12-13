@@ -195,6 +195,7 @@ def test_primitive_visual_public_surface_has_no_raw_gpu_fields() -> None:
         "coordinate_space",
         "transform",
         "color_encoding",
+        "coordinate_mapping",
     }
     assert {field.name for field in fields(PrimitiveVisual)} == expected
     assert set(inspect.signature(PrimitiveVisual).parameters) == expected

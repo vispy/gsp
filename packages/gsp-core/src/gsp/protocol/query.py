@@ -7,6 +7,8 @@ from enum import Enum
 
 import numpy as np
 
+from .mixed_coordinates import CoordinateMapping2D
+
 from .color import MAX_LISTED_PALETTE_ROWS, ScalarColorSlot, ScalarRangeClass
 from .ids import validate_id
 from .guides import AxisDimension
@@ -830,8 +832,16 @@ class QueryHit:
     value: object | None = None
     extension_payload_kind: str | None = None
     extension_payload: object | None = None
+    coordinate_mapping: CoordinateMapping2D | None = None
 
     def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "visual_coordinate",
+            _validate_mixed_query(
+                self.coordinate_mapping, self.visual_coordinate, self.data_coordinate
+            ),
+        )
         if self.visual_id is not None:
             validate_id(self.visual_id)
         if self.item_id is not None and self.item_id < 0:
@@ -864,6 +874,7 @@ class QueryResult:
     diagnostic: str | None = None
     layout_snapshot_id: str | None = None
     view_snapshot_id: str | None = None
+    coordinate_mapping: CoordinateMapping2D | None = None
 
     def __post_init__(self) -> None:
         validate_id(self.request_id)
@@ -882,6 +893,23 @@ class QueryResult:
         if self.status != QueryStatus.HIT and self.hit:
             raise ValueError("non-hit results must set hit=False")
         self._normalize_hit_payloads()
+        object.__setattr__(
+            self,
+            "visual_coordinate",
+            _validate_mixed_query(
+                self.coordinate_mapping, self.visual_coordinate, self.data_coordinate
+            ),
+        )
+        if self.hits and (
+            self.coordinate_mapping is not None or self.hits[0].coordinate_mapping is not None
+        ):
+            first = self.hits[0]
+            if (
+                self.coordinate_mapping != first.coordinate_mapping
+                or self.visual_coordinate != first.visual_coordinate
+                or self.data_coordinate != first.data_coordinate
+            ):
+                raise ValueError("mixed result and first hit coordinate metadata must agree")
         if self.status in (
             QueryStatus.UNSUPPORTED,
             QueryStatus.STALE,
@@ -906,6 +934,7 @@ class QueryResult:
             or self.item_id is not None
             or self.texel is not None
             or self.visual_coordinate is not None
+            or self.coordinate_mapping is not None
             or self.data_coordinate is not None
             or self.displayed_rgba is not None
             or self.value is not None
@@ -932,6 +961,7 @@ class QueryResult:
         _set_if_none(self, "item_id", first.item_id)
         _set_if_none(self, "texel", first.texel)
         _set_if_none(self, "visual_coordinate", first.visual_coordinate)
+        _set_if_none(self, "coordinate_mapping", first.coordinate_mapping)
         _set_if_none(self, "data_coordinate", first.data_coordinate)
         _set_if_none(self, "displayed_rgba", first.displayed_rgba)
         _set_if_none(self, "value", first.value)
@@ -953,6 +983,7 @@ def _query_hit_from_result_fields(result: QueryResult) -> QueryHit:
         item_id=result.item_id,
         texel=result.texel,
         visual_coordinate=result.visual_coordinate,
+        coordinate_mapping=result.coordinate_mapping,
         data_coordinate=result.data_coordinate,
         displayed_rgba=result.displayed_rgba,
         value=result.value,
@@ -979,3 +1010,28 @@ def _validate_finite_triple(name: str, value: tuple[float, float, float]) -> Non
 def _validate_optional_finite_pair(name: str, value: tuple[float, float] | None) -> None:
     if value is not None:
         _validate_finite_pair(name, value)
+
+
+def _validate_mixed_query(mapping, visual_coordinate, data_coordinate):
+    if mapping is None:
+        return visual_coordinate
+    if type(mapping) is not CoordinateMapping2D:
+        raise TypeError("query coordinate_mapping must be CoordinateMapping2D")
+    if visual_coordinate is None or data_coordinate is not None:
+        raise ValueError(
+            "mixed coordinate queries require visual_coordinate and no data_coordinate"
+        )
+    if type(visual_coordinate) not in (tuple, list) or len(visual_coordinate) != 2:
+        raise ValueError("mixed visual_coordinate requires two finite real values")
+    if any(
+        isinstance(value, (bool, np.bool_))
+        or not isinstance(value, (int, float, np.integer, np.floating))
+        for value in visual_coordinate
+    ):
+        raise ValueError("mixed visual_coordinate requires two finite real values")
+    try:
+        pair = tuple(float(value) for value in visual_coordinate)
+    except (ValueError, OverflowError):
+        raise ValueError("mixed visual_coordinate exceeds float64 representation") from None
+    _validate_finite_pair("mixed visual_coordinate", pair)
+    return pair

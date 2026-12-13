@@ -52,6 +52,9 @@ from .protocol.polar_guides import PolarAxisGuide, validate_scene_polar_guides
 from .protocol.axes3d import Axes3DGuide, validate_scene_axes3d_guides
 from .protocol.figure_title import rects_intersect
 from .protocol.ids import validate_id
+from .protocol.mixed_coordinates import validate_mixed_view
+from .protocol.coord_transforms import Interpolation
+from .protocol.panels import ClipScope
 
 SceneVisual = (
     PointVisual
@@ -234,6 +237,17 @@ class Scene:
                     f"attachment panel_id {attachment.panel_id!r} does not match "
                     f"view panel_id {view.panel_id!r}"
                 )
+            if getattr(visual, "coordinate_mapping", None) is not None:
+                validate_mixed_view(visual, view)
+                if (
+                    attachment.x_domain_id is not None
+                    or attachment.y_domain_id is not None
+                    or attachment.interpolation is not Interpolation.CHORD
+                    or attachment.clip_scope is not ClipScope.PLOT
+                ):
+                    raise ValueError(
+                        "mixed coordinates require primary domains, CHORD and plot clipping"
+                    )
             expected_type = View3D if dimension == 3 else View2D
             if not isinstance(view, expected_type):
                 raise ValueError(

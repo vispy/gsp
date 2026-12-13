@@ -86,6 +86,9 @@ def _hash_value(digest, value):
     elif is_dataclass(value) and not isinstance(value, type):
         chunk(b"record", (type(value).__module__ + "." + type(value).__qualname__).encode())
         for field in fields(value):
+            # Absent additive mixed mapping retains the legacy scene digest.
+            if field.name == "coordinate_mapping" and getattr(value, field.name) is None:
+                continue
             if not field.name.startswith("_"):
                 chunk(b"field", field.name.encode())
                 _hash_value(digest, getattr(value, field.name))

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gsp.dev/schema/0.2/coordinate-mapping-2d.schema.json",
+  "title": "CoordinateMapping2D",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "x", "y"],
+  "properties": {
+    "schema": {"const": "gsp.coordinate_mapping_2d.v1"},
+    "x": {"enum": ["data", "plot-fraction"]},
+    "y": {"enum": ["data", "plot-fraction"]}
+  },
+  "oneOf": [
+    {"properties": {"x": {"const": "data"}, "y": {"const": "plot-fraction"}}},
+    {"properties": {"x": {"const": "plot-fraction"}, "y": {"const": "data"}}}
+  ]
+}

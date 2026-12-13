@@ -19,6 +19,7 @@ from .color import (
     validate_scalar_validity,
 )
 from .ids import validate_id
+from .mixed_coordinates import CoordinateMapping2D, validate_mixed_visual
 from .ownership import freeze_array_fields
 from .text_markup import TextMarkup, markup_field
 from .transforms import VisualTransformBinding
@@ -468,6 +469,7 @@ class PrimitiveVisual:
     coordinate_space: CoordinateSpace = CoordinateSpace.DATA
     transform: VisualTransformBinding | None = None
     color_encoding: ScalarColorEncoding | None = None
+    coordinate_mapping: CoordinateMapping2D | None = None
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -525,6 +527,7 @@ class PrimitiveVisual:
                 or len(self.color_encoding.source_cell_ids) != element_count // 3
             ):
                 raise ValueError("one source cell ID is required per triangle-list triangle")
+        validate_mixed_visual(self)
         freeze_array_fields(self)
 
     def _validate_cardinality(self, count: int) -> None:
@@ -671,6 +674,7 @@ class PathVisual:
     transform: VisualTransformBinding | None = None
     color_encoding: ScalarColorEncoding | None = None
     dash: StrokeDash | None = None
+    coordinate_mapping: CoordinateMapping2D | None = None
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -702,6 +706,7 @@ class PathVisual:
             raise ValueError("miter_limit must be finite")
         if self.miter_limit < 0:
             raise ValueError("miter_limit must be non-negative")
+        validate_mixed_visual(self)
         freeze_array_fields(self)
 
     def width_values(self) -> npt.NDArray[np.float32]:

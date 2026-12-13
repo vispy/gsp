@@ -1721,6 +1721,18 @@
       ]
     },
     {
+      "destination": "docs/specification/mixed-coordinates.md",
+      "domain": "vis",
+      "id": "GSP-VIS-023",
+      "notes": "Core records/projection/query semantics only; native rendering, hit queries, replay and WASM require independent provider qualification.",
+      "source": "Authored reviewed mixed-coordinate contract, 2026-12-14",
+      "statement": "Mixed 2D paths and rectangular spans declare one DATA and one plot-fraction channel, preserve source order and original query coordinates, and require family/scale/query capabilities with atomic retained-state validation.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_mixed_coordinates_protocol.py"
+      ]
+    },
+    {
       "destination": "docs/specification/transports-extensions.md",
       "domain": "xport",
       "id": "GSP-XPORT-001",

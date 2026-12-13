@@ -1224,3 +1224,21 @@ from .calendar_resolver import (
 )
 
 __all__ += ["CalendarResolutionError", "calendar_required_frequency", "resolve_calendar_ticks"]
+
+from .mixed_coordinates import (
+    CoordinateChannel,
+    CoordinateMapping2D,
+    MIXED_COORDINATE_QUERY_CAPABILITY,
+    mixed_coordinate_capabilities,
+    mixed_to_plot_pixels,
+    mixed_from_plot_pixels,
+)
+
+__all__ += [
+    "CoordinateChannel",
+    "CoordinateMapping2D",
+    "MIXED_COORDINATE_QUERY_CAPABILITY",
+    "mixed_coordinate_capabilities",
+    "mixed_to_plot_pixels",
+    "mixed_from_plot_pixels",
+]
