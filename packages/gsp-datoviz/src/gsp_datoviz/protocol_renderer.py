@@ -14,6 +14,8 @@ import numpy.typing as npt
 from gsp.frames import FrameSubscription
 from gsp.path_rendering import PathRenderingOptions
 
+from gsp.protocol.color_mapping import requires_color_plan
+from ._color_plan import check_color_plan, set_color_plan
 from gsp.protocol import (
     GuideLabelPosition,
     TextMarkup,
@@ -1359,6 +1361,7 @@ class DatovizV04ProtocolRenderer:
         """Create a native Datoviz colorbar bound to the guide's color scale."""
         require_position(self.dvz, COLORBAR_SETTER, guide.label_position)
         scale = resolve_color_scale(self.color_scales, guide.color_scale_id)
+        check_color_plan(self.dvz, guide, scale)
         diagnostics = _datoviz_colorbar_diagnostics(self.dvz)
         if diagnostics:
             raise DatovizV04Unsupported(
@@ -1398,7 +1401,10 @@ class DatovizV04ProtocolRenderer:
             "Datoviz colorbar anchor configuration failed",
         )
         _configure_colorbar_format(self.dvz, colorbar)
-        _configure_colorbar_ticks(self.dvz, colorbar, guide)
+        if requires_color_plan(scale):
+            set_color_plan(self.dvz, colorbar, guide, scale)
+        else:
+            _configure_colorbar_ticks(self.dvz, colorbar, guide)
         if guide.label:
             self.dvz.dvz_colorbar_set_title(colorbar, guide.label.encode("utf-8"))
             set_colorbar_title_markup(self.dvz, colorbar, guide.label_markup)  # PLAN-MATH-1 M4
@@ -1422,6 +1428,9 @@ class DatovizV04ProtocolRenderer:
             raise DatovizV04Unsupported("Datoviz scale allocation failed")
         self.dvz.dvz_scale_set_domain(native_scale, scale.normalize.vmin, scale.normalize.vmax)
         self.dvz.dvz_scale_set_view_range(native_scale, scale.normalize.vmin, scale.normalize.vmax)
+        if requires_color_plan(scale):
+            self.native_scales[scale.id] = native_scale
+            return native_scale
         colormap = self.dvz.dvz_colormap_builtin(
             self.scene, _builtin_colormap_value(self.dvz, scale.colormap.id)
         )

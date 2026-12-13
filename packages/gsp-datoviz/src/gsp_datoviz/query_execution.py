@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 from dataclasses import replace
+from math import floor
 from typing import TYPE_CHECKING, Any
 
+from gsp.protocol.color_mapping import scalar_query_kind
 from gsp.protocol import (
     GUIDE_QUERY_PAYLOAD_KIND,
+    CoordinateSpace,
+    ImageOrigin,
+    ImageVisual,
     SCALAR_COLOR_QUERY_PAYLOAD_KIND,
+    SCALAR_COLOR_QUERY_V2_KIND,
     LogicalCoordinateRegion,
     PixelOrigin,
     QueryCoordinateSpace,
@@ -591,6 +597,37 @@ def query_view3d_mesh_triangle_pick(
     )
 
 
+def _source_texel(
+    renderer: DatovizV04ProtocolRenderer, image: ImageVisual, point: tuple[float, float]
+) -> tuple[int, int] | None:
+    """An ITEM hit identifies the image quad. Invert its current layout for the texel."""
+    left, right, top, bottom = renderer._query_plot_bounds()
+    fx = (point[0] - left) / (right - left)
+    fy = (bottom - point[1]) / (bottom - top)
+    if not (0 <= fx <= 1 and 0 <= fy <= 1):
+        return None
+    if image.coordinate_space is CoordinateSpace.DATA:
+        view = renderer.view
+        if view is None or view.projected:
+            return None
+        x0, x1 = view.x_scale.forward(view.x_range)
+        y0, y1 = view.y_scale.forward(view.y_range)
+        x = view.x_scale.inverse(x0 + fx * (x1 - x0))
+        y = view.y_scale.inverse(y0 + fy * (y1 - y0))
+    elif image.coordinate_space is CoordinateSpace.NDC:
+        x, y = 2 * fx - 1, 2 * fy - 1
+    else:
+        return None
+    x0, x1, y0, y1 = image.extent
+    u, v = (x - x0) / (x1 - x0), (y - y0) / (y1 - y0)
+    if image.origin is ImageOrigin.UPPER:
+        v = 1 - v
+    if not (0 <= u <= 1 and 0 <= v <= 1):
+        return None
+    h, w = image.image.shape
+    return min(h - 1, floor(v * h)), min(w - 1, floor(u * w))
+
+
 def _decorate_scalar_query_result(
     self: DatovizV04ProtocolRenderer, result: QueryResult, request: QueryRequest
 ) -> QueryResult:
@@ -598,8 +635,10 @@ def _decorate_scalar_query_result(
     if result.status != QueryStatus.HIT:
         return result
 
-    wants_scalar_payload = (
-        SCALAR_COLOR_QUERY_PAYLOAD_KIND in request.requested_extension_payload_kinds
+    wants_scalar_payload = bool(
+        {SCALAR_COLOR_QUERY_PAYLOAD_KIND, SCALAR_COLOR_QUERY_V2_KIND}.intersection(
+            request.requested_extension_payload_kinds
+        )
     )
     metadata = self._scalar_metadata_for_query_result(result)
     if metadata is None:
@@ -616,8 +655,26 @@ def _decorate_scalar_query_result(
             )
         return result
 
+    if (
+        metadata.image is not None
+        and isinstance(result.extension_payload, DatovizQueryPayload)
+        and result.extension_payload.resolved_target == DVZ_SCENE_TARGET_ITEM
+    ):
+        texel = _source_texel(self, metadata.image, request.coordinate)
+        if texel is None:
+            return QueryResult(
+                request.id,
+                QueryStatus.UNSUPPORTED,
+                False,
+                request.coordinate,
+                diagnostic="cannot resolve scalar image texel in the current layout",
+            )
+        result = replace(result, texel=texel, hits=())
     payload = _scalar_payload_for_query_result(metadata, result)
-    if payload is None:
+    if payload is None or (
+        wants_scalar_payload
+        and scalar_query_kind(payload) not in request.requested_extension_payload_kinds
+    ):
         if wants_scalar_payload:
             return QueryResult(
                 request_id=request.id,
@@ -633,9 +690,12 @@ def _decorate_scalar_query_result(
 
     return replace(
         result,
+        hits=(),
+        item_id=payload.item_id if metadata.item_kind == "path" else result.item_id,
+        texel=payload.texel,
         displayed_rgba=payload.displayed_rgba,
         value=payload.source_value,
-        extension_payload_kind=SCALAR_COLOR_QUERY_PAYLOAD_KIND,
+        extension_payload_kind=scalar_query_kind(payload),
         extension_payload=payload,
     )
 
@@ -648,6 +708,8 @@ def _scalar_metadata_for_query_result(
     if result.visual_id in self.scalar_visuals:
         return self.scalar_visuals[result.visual_id]
 
+    if result.visual_id in self.visuals:
+        return None  # The hit belongs to an unencoded visual of the same family.
     candidates = [
         metadata
         for metadata in self.scalar_visuals.values()

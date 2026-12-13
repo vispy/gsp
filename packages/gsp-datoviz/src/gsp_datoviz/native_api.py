@@ -17,6 +17,7 @@ import numpy as np
 import numpy.typing as npt
 from gsp.protocol import (
     SCALAR_COLOR_QUERY_PAYLOAD_KIND,
+    SCALAR_COLOR_QUERY_V2_KIND,
     TRANSFORM_QUERY_PAYLOAD_KIND,
     CanvasMetricsSource,
     CanvasSize,
@@ -1411,7 +1412,8 @@ def _datoviz_query_request_diagnostic(request: QueryRequest) -> str | None:
         return f"Datoviz v0.4 query slice supports panel coordinates only, got {request.coordinate_space.value!r}"
     if request.hit_policy != QueryHitPolicy.FRONTMOST:
         return f"Datoviz v0.4 query slice supports frontmost hit policy only, got {request.hit_policy.value!r}"
-    if SCALAR_COLOR_QUERY_PAYLOAD_KIND not in request.requested_extension_payload_kinds:
+    scalar_kinds = {SCALAR_COLOR_QUERY_PAYLOAD_KIND, SCALAR_COLOR_QUERY_V2_KIND}
+    if not scalar_kinds.intersection(request.requested_extension_payload_kinds):
         unsupported_standard_payloads = tuple(
             payload for payload in request.requested_payload if payload != QueryPayload.IDENTITY
         )
@@ -1421,9 +1423,7 @@ def _datoviz_query_request_diagnostic(request: QueryRequest) -> str | None:
                 f"only; unsupported requested payloads: {tuple(p.value for p in unsupported_standard_payloads)}"
             )
     unsupported_extension_payloads = tuple(
-        kind
-        for kind in request.requested_extension_payload_kinds
-        if kind != SCALAR_COLOR_QUERY_PAYLOAD_KIND
+        kind for kind in request.requested_extension_payload_kinds if kind not in scalar_kinds
     )
     if TRANSFORM_QUERY_PAYLOAD_KIND in unsupported_extension_payloads:
         return (

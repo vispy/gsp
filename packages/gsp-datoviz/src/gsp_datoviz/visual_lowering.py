@@ -775,6 +775,20 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
         ),
     )
     self.visuals[visual.id] = dvz_visual
+    if visual.color_encoding is not None:
+        encoding = visual.color_encoding
+        # The native ID counts authored edges, including zero-length omitted edges.
+        edge_ends = np.cumsum(np.asarray(visual.path_lengths, dtype=np.int64) - 1)
+        self.scalar_visuals[visual.id] = _ScalarVisualData(
+            visual_id=visual.id,
+            visual_family="path",
+            item_kind="path",
+            color_slot=ScalarColorSlot.COLOR,
+            values=np.asarray(encoding.values, dtype=np.float64),
+            color_scale=resolve_color_scale(self.color_scales, encoding.color_scale_id),
+            alpha=float(encoding.alpha),
+            edge_ends=tuple(map(int, edge_ends)),
+        )
     self.path_decisions[visual.id] = decision
     self._retain_view2d_position_upload(
         visual.id,
@@ -840,6 +854,7 @@ def add_image_visual(self: DatovizV04ProtocolRenderer, visual: ImageVisual) -> A
             visual_id=visual.id,
             visual_family=VisualFamily.IMAGE,
             item_kind="texel",
+            image=visual,
             color_slot=ScalarColorSlot.IMAGE,
             values=np.asarray(visual.image, dtype=np.float64),
             color_scale=scale,

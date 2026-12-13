@@ -11,14 +11,22 @@ from gsp.protocol.color_mapping import (
     canonical_lut,
     map_scalar_value,
     map_scalar_values,
+    palette_lut,
+    palette_id,
     resolve_color_scale,
 )
 
 
 def listed_colormap_for_scale(scale: ColorScale) -> matplotlib.colors.ListedColormap:
-    """Build a Matplotlib colormap from the canonical GSP LUT."""
-    lut = canonical_lut(scale.colormap.id).astype(np.float64) / 255.0
-    return matplotlib.colors.ListedColormap(lut, name=f"gsp-{scale.colormap.id.value}")
+    """Make an owned table with the scale's resolved special colors."""
+    lut = palette_lut(scale).astype(np.float64) / 255.0
+    colors = matplotlib.colors.ListedColormap(lut, name=f"gsp-{palette_id(scale)}")
+    specials = {
+        name: np.asarray(row, dtype=np.float64) / 255.0
+        for name in ("under", "over", "bad")
+        if (row := getattr(scale.extremes, name)) is not None
+    }
+    return colors.with_extremes(**specials) if specials else colors
 
 
 __all__ = [

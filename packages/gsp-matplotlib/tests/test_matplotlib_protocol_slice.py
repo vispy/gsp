@@ -2277,3 +2277,28 @@ def test_image_visual_validation_covers_scalar_colormap_and_clim_rules():
             (-1.0, 1.0, -1.0, 1.0),
             clim=(1.0, 1.0),
         )
+
+
+def test_listed_colorbar_uses_exact_rows_specials_and_clears_axis_labels():
+    from gsp.protocol import ListedPalette, ExtremeColors, ColorbarOrientation
+
+    fig, ax = plt.subplots()
+    try:
+        ax.set_xlabel("Retain space for this label")
+        rows = np.array([[255, 0, 0, 255], [0, 255, 0, 128], [0, 0, 255, 255]], dtype=np.uint8)
+        scale = ColorScale(
+            "s",
+            ListedPalette(rows),
+            LinearNormalize(0, 3, clip=False),
+            extremes=ExtremeColors(over=(120, 0, 10, 255)),
+        )
+        guide = ColorbarGuide(
+            "c", "p", "s", orientation=ColorbarOrientation.HORIZONTAL, ticks=(0.0, 1.0, 2.0, 3.0)
+        )
+        bar = render_colorbar_guide(ax, guide, color_scales={"s": scale})
+        fig.canvas.draw()
+        np.testing.assert_array_equal(np.rint(bar.solids.get_facecolors() * 255), rows)
+        np.testing.assert_array_equal(np.rint(bar.cmap.get_over() * 255), [120, 0, 10, 255])
+        assert bar.ax.bbox.y1 < ax.get_tightbbox(fig.canvas.get_renderer()).y0
+    finally:
+        plt.close(fig)

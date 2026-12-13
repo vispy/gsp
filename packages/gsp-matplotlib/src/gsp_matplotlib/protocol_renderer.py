@@ -2134,7 +2134,7 @@ def render_colorbar_guide(
     """Render a semantic colorbar guide for one Matplotlib axes."""
     scale = resolve_color_scale(color_scales, guide.color_scale_id)
     norm = matplotlib.colors.Normalize(
-        vmin=scale.normalize.vmin, vmax=scale.normalize.vmax, clip=True
+        vmin=scale.normalize.vmin, vmax=scale.normalize.vmax, clip=scale.normalize.clip
     )
     mappable = matplotlib.cm.ScalarMappable(
         norm=norm,
@@ -2146,6 +2146,7 @@ def render_colorbar_guide(
         mappable,
         cax=cax,
         orientation=guide.orientation.value,
+        location=guide.placement.value,
     )
     horizontal = guide.orientation is ColorbarOrientation.HORIZONTAL
     colorbar.set_label(
@@ -2169,6 +2170,10 @@ def _colorbar_bounds(
 ) -> tuple[float, float, float, float]:
     """Return figure-fraction bounds for a colorbar placed next to ``axes``."""
     axes_box = axes.get_position()
+    # Reserve the actual decorated edge, including ticks and the primary axis label.
+    renderer = axes.figure.canvas.get_renderer()
+    tight = axes.get_tightbbox(renderer)
+    decorated = axes_box if tight is None else tight.transformed(axes.figure.transFigure.inverted())
     canvas_width_px, canvas_height_px = _figure_canvas_size_px(axes.figure)
     if guide.orientation.value == "vertical":
         width = guide.style.ramp_width_px / canvas_width_px
@@ -2182,7 +2187,7 @@ def _colorbar_bounds(
         gap = guide.style.label_gap_px / canvas_width_px
         y0 = axes_box.y0 + max(0.0, (axes_box.height - height) / 2.0)
         return (
-            min(0.965 - width, axes_box.x1 + gap),
+            decorated.x0 - width - gap if guide.placement.value == "left" else decorated.x1 + gap,
             y0,
             width,
             height,
@@ -2200,7 +2205,7 @@ def _colorbar_bounds(
         x0 = axes_box.x0 + max(0.0, (axes_box.width - width) / 2.0)
         return (
             x0,
-            max(0.035, axes_box.y0 - gap - height),
+            decorated.y1 + gap if guide.placement.value == "top" else decorated.y0 - gap - height,
             width,
             height,
         )

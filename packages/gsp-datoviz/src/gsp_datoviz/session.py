@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from threading import get_ident
 
 from collections.abc import Callable
@@ -39,7 +40,12 @@ from gsp.backends import SessionRequest
 from gsp.path_rendering import PathRenderingOptions, PathRenderingReport
 from gsp.updates import prepare_point_update, prepare_figure_layer_update, FIGURE_LAYERS_CAPABILITY
 from .figure_layers import add_phase, update_layers
+from gsp.protocol.color_mapping import resolve_color_scale
+from ._color_plan import check_color_plan
 from gsp.protocol import (
+    SCALAR_COLOR_QUERY_PAYLOAD_KIND,
+    SCALAR_COLOR_QUERY_V2_KIND,
+    ScalarColorQueryV2,
     FigureImageLayer,
     TransformDiagnosticCode,
     view2d_scale_capabilities,
@@ -67,6 +73,8 @@ from gsp.protocol import (
     PointVisual,
     PrimitiveVisual,
     QueryRequest,
+    QueryScope,
+    QueryPayload,
     QueryResult,
     QueryStatus,
     ResolvedLayoutSnapshot,
@@ -257,7 +265,11 @@ class DatovizSession:
             raise TypeError("render() requires a gsp.Scene")
         for axis in scene.axis_guides:
             require_position(self._dvz, AXIS_SETTER, axis.label_position)
+        scales = {scale.id: scale for scale in scene.color_scales}
         for colorbar in scene.colorbar_guides:
+            check_color_plan(
+                self._dvz, colorbar, resolve_color_scale(scales, colorbar.color_scale_id)
+            )
             require_position(self._dvz, COLORBAR_SETTER, colorbar.label_position)
         axes_ids = {
             v.id
@@ -666,13 +678,31 @@ class DatovizSession:
                 "Datoviz scene contains no visual family with qualified native item queries",
             )
 
-        decision = self.capabilities.adapt_query_request(request)
+        scalar_request = (
+            request.scope is QueryScope.DATA
+            and request.requested_extension_payload_kinds
+            in ((SCALAR_COLOR_QUERY_PAYLOAD_KIND,), (SCALAR_COLOR_QUERY_V2_KIND,))
+        )
+        decision_request = request
+        if scalar_request:
+            decision_request = replace(
+                request,
+                requested_payload=(QueryPayload.IDENTITY,),
+                requested_extension_payload_kinds=(),
+            )
+        decision = self.capabilities.adapt_query_request(decision_request)
         if decision.outcome is not AdaptationOutcome.ACCEPT:
             return _unsupported_query_result(
                 request,
                 decision.diagnostic or "Datoviz query request is unsupported",
             )
-        return renderer.query_panel(request)
+        result = renderer.query_panel(request)
+        if isinstance(result.extension_payload, ScalarColorQueryV2):
+            payload = replace(
+                result.extension_payload, scene_revision=self.scene_revision(scene.id)
+            )
+            return replace(result, hits=(), extension_payload=payload)
+        return result
 
     def pick_mesh(
         self,

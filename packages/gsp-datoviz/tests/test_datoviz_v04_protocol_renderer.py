@@ -8443,3 +8443,40 @@ def test_configure_view2d_axes_refuses_hidden_axis_without_native_symbol():
             View2D(id="view:main", panel_id="panel:main", x_range=(0.0, 1.0), y_range=(0.0, 1.0)),
             y_visible=False,
         )
+
+
+def test_colorbar_listed_rejects_old_runtime_before_scale_allocation():
+    from gsp.protocol import ListedPalette
+
+    fake = FakeDatovizV04WithColorbar()
+    scale = ColorScale(
+        "scale:listed", ListedPalette(np.array([[255, 0, 0, 255]], np.uint8)), LinearNormalize(0, 1)
+    )
+    renderer = DatovizV04ProtocolRenderer(dvz=fake, color_scales={scale.id: scale})
+    guide = ColorbarGuide(id="bar:listed", panel_id="panel:main", color_scale_id=scale.id)
+    with pytest.raises(DatovizV04Unsupported, match="color_plan_unsupported"):
+        renderer.add_colorbar_guide(guide)
+    assert not renderer.native_scales and not renderer.colorbars
+
+
+def test_scalar_subpath_payload_maps_authored_edges_and_rejects_overflow():
+    from gsp.protocol import ListedPalette, ScalarColorQueryV2, QueryResult
+    from gsp_datoviz._state import _ScalarVisualData
+    from gsp_datoviz.colors import _scalar_payload_for_query_result
+
+    scale = ColorScale(
+        "scale:path",
+        ListedPalette(np.array([[1, 0, 0, 255], [2, 0, 0, 255]], np.uint8)),
+        LinearNormalize(0, 1),
+    )
+    metadata = _ScalarVisualData(
+        "path", "path", "path", ScalarColorSlot.COLOR, np.array([0.0, 1.0]), scale, edge_ends=(3, 5)
+    )
+    for edge, expected in enumerate([0, 0, 0, 1, 1, None]):
+        result = QueryResult("query", QueryStatus.HIT, True, (0.0, 0.0), item_id=edge)
+        payload = _scalar_payload_for_query_result(metadata, result)
+        if expected is None:
+            assert payload is None
+        else:
+            assert isinstance(payload, ScalarColorQueryV2)
+            assert payload.item_id == payload.lut_index == expected

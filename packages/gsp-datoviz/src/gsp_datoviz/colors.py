@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Mapping
 from typing import Any
 
 import numpy as np
+from gsp.protocol.color_mapping import scalar_query_payload
 import numpy.typing as npt
 from gsp.protocol import (
     ColorScale,
@@ -14,6 +16,7 @@ from gsp.protocol import (
     PrimitiveVisual,
     QueryResult,
     ScalarColorQueryPayload,
+    ScalarColorQueryV2,
 )
 from gsp.protocol.color_mapping import (
     map_scalar_value,
@@ -124,16 +127,23 @@ def _rgba8_scalar_values(
 
 def _scalar_payload_for_query_result(
     metadata: _ScalarVisualData, result: QueryResult
-) -> ScalarColorQueryPayload | None:
+) -> ScalarColorQueryPayload | ScalarColorQueryV2 | None:
     item_id: int | None = None
     texel: tuple[int, int] | None = None
-    if metadata.item_kind == "point":
+    if metadata.item_kind in ("point", "marker"):
         if result.item_id is None:
             return None
         if result.item_id < 0 or result.item_id >= metadata.values.shape[0]:
             return None
         source_value = float(metadata.values[result.item_id])
         item_id = result.item_id
+    elif metadata.item_kind == "path":
+        if result.item_id is None or result.item_id < 0:
+            return None
+        item_id = bisect_right(metadata.edge_ends, result.item_id)
+        if item_id >= len(metadata.edge_ends):
+            return None
+        source_value = float(metadata.values[item_id])
     elif metadata.item_kind == "texel":
         texel = _resolved_scalar_texel(metadata.values, result)
         if texel is None:
@@ -143,20 +153,14 @@ def _scalar_payload_for_query_result(
         return None
 
     mapped = map_scalar_value(source_value, metadata.color_scale, alpha=metadata.alpha)
-    return ScalarColorQueryPayload(
+    return scalar_query_payload(
+        metadata.color_scale,
+        mapped,
         visual_id=metadata.visual_id,
         item_kind=metadata.item_kind,
         item_id=item_id,
         texel=texel,
         color_slot=metadata.color_slot,
-        color_scale_id=metadata.color_scale.id,
-        colormap_id=metadata.color_scale.colormap.id.value,
-        source_value=mapped.source_value,
-        normalized_value_raw=mapped.normalized_value_raw,
-        normalized_value_clipped=mapped.normalized_value_clipped,
-        range_class=mapped.range_class,
-        lut_index=mapped.lut_index,
-        displayed_rgba=mapped.displayed_rgba,
     )
 
 

@@ -8,11 +8,11 @@ from math import sqrt
 from typing import Iterable
 
 import numpy as np
+from gsp.protocol.color_mapping import scalar_query_kind, scalar_query_payload
 
 from gsp.protocol.color import ColorScale, ScalarColorSlot
 from gsp.protocol.query import (
     MESH_QUERY_PAYLOAD_KIND,
-    SCALAR_COLOR_QUERY_PAYLOAD_KIND,
     TEXT_QUERY_PAYLOAD_KIND,
     TRANSFORM_QUERY_PAYLOAD_KIND,
     VIEW3D_QUERY_PAYLOAD_KIND,
@@ -26,6 +26,7 @@ from gsp.protocol.query import (
     QueryResult,
     QueryStatus,
     ScalarColorQueryPayload,
+    ScalarColorQueryV2,
     TransformQueryPayload,
     View3DMeshPickDiagnosticCode,
     View3DMeshTrianglePickGeometryPayload,
@@ -574,7 +575,7 @@ def _query_point_visual(
         (float(point[0]), float(point[1])),
         (float(source[0]), float(source[1])),
         view,
-        existing_kind=SCALAR_COLOR_QUERY_PAYLOAD_KIND if payload else None,
+        existing_kind=scalar_query_kind(payload),
         existing_payload=payload,
     )
     return QueryResult(
@@ -633,7 +634,7 @@ def _query_image_visual(
         data_coordinate=(float(x), float(y)),
         displayed_rgba=rgba,
         value=_python_value(value),
-        extension_payload_kind=SCALAR_COLOR_QUERY_PAYLOAD_KIND if payload else None,
+        extension_payload_kind=scalar_query_kind(payload),
         extension_payload=payload,
     )
 
@@ -676,7 +677,7 @@ def _query_marker_visual(
         (float(marker[0]), float(marker[1])),
         (float(source[0]), float(source[1])),
         view,
-        existing_kind=SCALAR_COLOR_QUERY_PAYLOAD_KIND if payload else None,
+        existing_kind=scalar_query_kind(payload),
         existing_payload=payload,
     )
     return QueryResult(
@@ -853,6 +854,8 @@ def _transform_or_existing_payload(
     existing_kind: str | None,
     existing_payload: object | None,
 ) -> tuple[str | None, object | None]:
+    if existing_kind is not None and existing_kind in request.requested_extension_payload_kinds:
+        return existing_kind, existing_payload
     if visual.transform is None and view is None:
         return existing_kind, existing_payload
     data_coord = declared_coord if visual.coordinate_space is CoordinateSpace.DATA else None
@@ -1286,7 +1289,7 @@ def _point_color_query_payload(
     item_index: int,
     *,
     color_scales: Mapping[str, ColorScale] | None,
-) -> tuple[tuple[float, float, float, float], ScalarColorQueryPayload | None]:
+) -> tuple[tuple[float, float, float, float], ScalarColorQueryPayload | ScalarColorQueryV2 | None]:
     if visual.color_encoding is None:
         if visual.colors is None:
             raise ValueError("PointVisual requires colors or color_encoding")
@@ -1301,19 +1304,13 @@ def _point_color_query_payload(
     encoding = visual.color_encoding
     scale = resolve_color_scale(color_scales, encoding.color_scale_id)
     mapped = map_scalar_value(float(encoding.values[item_index]), scale, alpha=encoding.alpha)
-    return mapped.displayed_rgba, ScalarColorQueryPayload(
+    return mapped.displayed_rgba, scalar_query_payload(
+        scale,
+        mapped,
         visual_id=visual.id,
         item_kind="point",
         item_id=item_index,
         color_slot=ScalarColorSlot.COLOR,
-        color_scale_id=scale.id,
-        colormap_id=scale.colormap.id.value,
-        source_value=mapped.source_value,
-        normalized_value_raw=mapped.normalized_value_raw,
-        normalized_value_clipped=mapped.normalized_value_clipped,
-        range_class=mapped.range_class,
-        lut_index=mapped.lut_index,
-        displayed_rgba=mapped.displayed_rgba,
     )
 
 
@@ -1322,7 +1319,7 @@ def _marker_color_query_payload(
     item_index: int,
     *,
     color_scales: Mapping[str, ColorScale] | None,
-) -> tuple[tuple[float, float, float, float], ScalarColorQueryPayload | None]:
+) -> tuple[tuple[float, float, float, float], ScalarColorQueryPayload | ScalarColorQueryV2 | None]:
     if visual.fill_color_encoding is None:
         if visual.fill_colors is None:
             raise ValueError("MarkerVisual requires fill_colors or fill_color_encoding")
@@ -1337,19 +1334,13 @@ def _marker_color_query_payload(
     encoding = visual.fill_color_encoding
     scale = resolve_color_scale(color_scales, encoding.color_scale_id)
     mapped = map_scalar_value(float(encoding.values[item_index]), scale, alpha=encoding.alpha)
-    return mapped.displayed_rgba, ScalarColorQueryPayload(
+    return mapped.displayed_rgba, scalar_query_payload(
+        scale,
+        mapped,
         visual_id=visual.id,
         item_kind="marker",
         item_id=item_index,
         color_slot=ScalarColorSlot.FILL,
-        color_scale_id=scale.id,
-        colormap_id=scale.colormap.id.value,
-        source_value=mapped.source_value,
-        normalized_value_raw=mapped.normalized_value_raw,
-        normalized_value_clipped=mapped.normalized_value_clipped,
-        range_class=mapped.range_class,
-        lut_index=mapped.lut_index,
-        displayed_rgba=mapped.displayed_rgba,
     )
 
 
@@ -1360,25 +1351,19 @@ def _image_color_query_payload(
     col: int,
     *,
     color_scales: Mapping[str, ColorScale] | None,
-) -> tuple[tuple[float, float, float, float], ScalarColorQueryPayload | None]:
+) -> tuple[tuple[float, float, float, float], ScalarColorQueryPayload | ScalarColorQueryV2 | None]:
     if visual.color_scale_id is None:
         return _image_value_to_rgba(value), None
 
     scale = resolve_color_scale(color_scales, visual.color_scale_id)
     mapped = map_scalar_value(float(np.asarray(value).item()), scale)
-    return mapped.displayed_rgba, ScalarColorQueryPayload(
+    return mapped.displayed_rgba, scalar_query_payload(
+        scale,
+        mapped,
         visual_id=visual.id,
         item_kind="texel",
         texel=(row, col),
         color_slot=ScalarColorSlot.IMAGE,
-        color_scale_id=scale.id,
-        colormap_id=scale.colormap.id.value,
-        source_value=mapped.source_value,
-        normalized_value_raw=mapped.normalized_value_raw,
-        normalized_value_clipped=mapped.normalized_value_clipped,
-        range_class=mapped.range_class,
-        lut_index=mapped.lut_index,
-        displayed_rgba=mapped.displayed_rgba,
     )
 
 

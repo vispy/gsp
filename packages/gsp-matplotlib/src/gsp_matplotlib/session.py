@@ -23,6 +23,9 @@ from gsp.frames import (
     FrameSubscription,
 )
 from gsp.protocol import (
+    SCALAR_COLOR_QUERY_PAYLOAD_KIND,
+    SCALAR_COLOR_QUERY_V2_KIND,
+    ScalarColorQueryV2,
     PANEL_MSAA_ADAPTATION,
     negotiate_polar_guide_capabilities,
     AdaptationOutcome,
@@ -35,6 +38,9 @@ from gsp.protocol import (
     MeshVisual,
     PointVisual,
     QueryCoordinateSpace,
+    PathVisual,
+    QueryHitPolicy,
+    QueryStatus,
     QueryRequest,
     QueryResult,
     QueryScope,
@@ -48,6 +54,7 @@ from gsp.protocol import (
     resolve_view3d_projection_snapshot,
 )
 
+from ._scalar_path_query import scalar_path_query
 from ._polar_guides import active_plot_rect
 from ._polar_query import query_projected_panel
 from ._xform import plan_xform, projected_view, refuse_unrealized_xform
@@ -669,18 +676,34 @@ class MatplotlibSession:
         guide_extension_request = effective_request.scope is QueryScope.GUIDES and set(
             effective_request.requested_extension_payload_kinds
         ).issubset({GUIDE_QUERY_PAYLOAD_KIND})
-        if effective_request.requested_extension_payload_kinds and not guide_extension_request:
+        scalar_request = (
+            effective_request.scope is QueryScope.DATA
+            and effective_request.hit_policy is QueryHitPolicy.FRONTMOST
+            and effective_request.requested_extension_payload_kinds
+            in ((SCALAR_COLOR_QUERY_PAYLOAD_KIND,), (SCALAR_COLOR_QUERY_V2_KIND,))
+        )
+        if effective_request.requested_extension_payload_kinds and not (
+            guide_extension_request or scalar_request
+        ):
             return unsupported_query_result(
                 effective_request,
                 "Matplotlib public panel query does not support extension payloads: "
                 f"{effective_request.requested_extension_payload_kinds}",
             )
 
+        def queryable(visual: Any) -> bool:
+            return isinstance(visual, _QUERYABLE_VISUAL_TYPES) or (
+                scalar_request
+                and isinstance(visual, PathVisual)
+                and visual.color_encoding is not None
+                and visual.positions.shape[1] == 2
+            )
+
         if effective_request.scope in (QueryScope.DATA, QueryScope.ALL_RENDERED):
             unsupported = tuple(
                 type(visual).__name__
                 for visual in scene.visuals_for_panel(request.panel_id)
-                if not isinstance(visual, _QUERYABLE_VISUAL_TYPES)
+                if not queryable(visual)
             )
             if unsupported:
                 return unsupported_query_result(
@@ -694,7 +717,11 @@ class MatplotlibSession:
         )
         # Native point footprints cover both coordinate spaces. Keep the global
         # capability conservative for mixed scenes using standalone evaluators.
-        decision_request = effective_request
+        decision_request = (
+            replace(effective_request, requested_extension_payload_kinds=())
+            if scalar_request
+            else effective_request
+        )
         if (
             point_only
             and effective_request.scope is QueryScope.DATA
@@ -724,11 +751,13 @@ class MatplotlibSession:
                         active_view if isinstance(active_view, View2D) else None,
                     )
                     if isinstance(visual, PointVisual)
+                    else scalar_path_query(scene, result, visual)
+                    if isinstance(visual, PathVisual)
                     else None
                 ),
             )
             for visual in scene.visuals_for_panel(request.panel_id)
-            if isinstance(visual, _QUERYABLE_VISUAL_TYPES)
+            if queryable(visual)
         )
         if effective_request.scope is QueryScope.DATA:
             data_result = query_visuals(
@@ -743,6 +772,22 @@ class MatplotlibSession:
                 view=active_view if isinstance(active_view, View2D) else None,
                 transform_resources={item.id: item for item in scene.transforms},
             )
+            if (
+                scalar_request
+                and data_result.status is QueryStatus.HIT
+                and (
+                    data_result.extension_payload_kind
+                    not in effective_request.requested_extension_payload_kinds
+                )
+            ):
+                return unsupported_query_result(
+                    request, "requested scalar query revision unavailable for hit"
+                )
+            if isinstance(data_result.extension_payload, ScalarColorQueryV2):
+                payload = replace(
+                    data_result.extension_payload, scene_revision=self.scene_revision(scene.id)
+                )
+                data_result = replace(data_result, hits=(), extension_payload=payload)
             return query_result_in_domain_units(query_axes, data_result)
         if effective_request.scope is QueryScope.GUIDES:
             return query_resolved_layout_guides(effective_request, panel_layout)

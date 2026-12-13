@@ -10,6 +10,7 @@ import numpy as np
 import numpy.typing as npt
 from gsp.protocol import (
     GuideLabelPosition,
+    ImageVisual,
     TextMarkup,
     ColorMapId,
     ColorScale,
@@ -478,6 +479,8 @@ class _ScalarVisualData:
     values: npt.NDArray[np.float64]
     color_scale: ColorScale
     alpha: float = 1.0
+    edge_ends: tuple[int, ...] = ()
+    image: ImageVisual | None = None
 
 
 @dataclass

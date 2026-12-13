@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 import matplotlib.collections
 import numpy as np
+from gsp.protocol.color_mapping import scalar_query_kind
 
 from gsp import Scene
 from gsp.protocol import (
@@ -14,7 +15,6 @@ from gsp.protocol import (
     QueryRequest,
     QueryResult,
     QueryStatus,
-    SCALAR_COLOR_QUERY_PAYLOAD_KIND,
     View2D,
     VisualFamily,
 )
@@ -84,7 +84,7 @@ def native_point_query(
             (point[0], point[1]),
             (source[0], source[1]),
             view,
-            existing_kind=SCALAR_COLOR_QUERY_PAYLOAD_KIND if payload else None,
+            existing_kind=scalar_query_kind(payload),
             existing_payload=payload,
         )
         return QueryResult(
