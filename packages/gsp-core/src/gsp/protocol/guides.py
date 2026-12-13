@@ -318,6 +318,8 @@ class TickSpec:
         )
 
     def __post_init__(self) -> None:
+        if type(self.kind) is str and self.kind == TickSpecKind.CALENDAR_V1.value:
+            object.__setattr__(self, "kind", TickSpecKind.CALENDAR_V1)
         if self.kind == TickSpecKind.CALENDAR_V1:
             if type(self.calendar) is not CalendarTickSpecV1:
                 raise TypeError("calendar-v1 ticks require CalendarTickSpecV1")

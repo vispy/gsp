@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 import math
+import re
 from typing import Any, TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -69,9 +70,15 @@ DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
 
 
 def _real(value: Any, name: str) -> float:
-    if type(value) not in (int, float) or not math.isfinite(value):
+    if type(value) not in (int, float):
         raise ValueError(f"{name} must be a plain finite real")
-    return float(value)
+    try:
+        result = float(value)
+    except OverflowError:
+        raise ValueError(f"{name} exceeds float64 representation") from None
+    if not math.isfinite(result):
+        raise ValueError(f"{name} must be a plain finite real")
+    return result
 
 
 def _integer(value: Any, name: str, low: int, high: int) -> int:
@@ -86,9 +93,18 @@ def _sequence(value: Any, name: str, limit: int) -> tuple[Any, ...]:
     return tuple(value)
 
 
+def _text(value: Any, name: str, limit: int) -> str:
+    if (
+        type(value) is not str
+        or len(value) > limit
+        or any(character == "\x00" or 0xD800 <= ord(character) <= 0xDFFF for character in value)
+    ):
+        raise ValueError(f"{name} requires bounded plain Unicode text without NUL or surrogates")
+    return value
+
+
 def _literal(value: Any) -> str:
-    if type(value) is not str or len(value) > 1024:
-        raise ValueError("calendar formats must be plain strings of at most 1024 characters")
+    _text(value, "calendar format", 1024)
     # Locale-sensitive directives are expanded using detached tables, never process locale.
     index = 0
     while index < len(value):
@@ -108,8 +124,12 @@ class CalendarCoordinatesV1:
     interpretation: str = "utc"
 
     def __post_init__(self) -> None:
-        if type(self.epoch) is not str or len(self.epoch) > 32:
-            raise ValueError("calendar epoch must be an ISO UTC string")
+        if (
+            type(self.epoch) is not str
+            or re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}", self.epoch)
+            is None
+        ):
+            raise ValueError("calendar epoch requires canonical YYYY-MM-DDTHH:MM:SS UTC")
         try:
             epoch = datetime.fromisoformat(
                 "0001-01-01T00:00:00" if self.epoch == "0000-12-31T00:00:00" else self.epoch
@@ -309,10 +329,9 @@ class CalendarReadingsV1:
         object.__setattr__(self, "values", tuple(_real(x, "position") for x in values))
         if any(right <= left for left, right in zip(self.values, self.values[1:])):
             raise ValueError("calendar readings require strictly increasing distinct positions")
-        if type(self.offset_text) is not str or len(self.offset_text) > 4096:
-            raise ValueError("calendar offset requires bounded plain text")
-        if any(type(x) is not str or len(x) > 4096 for x in labels):
-            raise ValueError("calendar readings require bounded plain text")
+        _text(self.offset_text, "calendar offset", 4096)
+        for label in labels:
+            _text(label, "calendar label", 4096)
         object.__setattr__(self, "labels", labels)
         _integer(self.revision, "revision", 0, 2**63 - 1)
 

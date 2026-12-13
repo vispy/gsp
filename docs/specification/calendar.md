@@ -13,7 +13,7 @@ callbacks, evaluator strings, axis references or process locale mutations.
 
 | Record | Meaning |
 |---|---|
-| `CalendarCoordinatesV1` | Original float64 proleptic Gregorian UTC instant days and exact source epoch string. Standard datetime epochs and the historical `0000-12-31T00:00:00` epoch are accepted. |
+| `CalendarCoordinatesV1` | Original float64 proleptic Gregorian UTC instant days and exact source epoch string. Canonical whole-second `YYYY-MM-DDTHH:MM:SS` epochs and the historical `0000-12-31T00:00:00` epoch are accepted. |
 | `CalendarZoneV1` | UTC only in this version. Locator and formatter carry their own zone records. |
 | `CalendarLocatorV1` | Stock automatic locator authority: `minticks`, complete frequency-to-`maxticks` and positive sorted interval tables, and `interval_multiples`. |
 | `CalendarFormatterV1` | Plain date-format literal or concise-date format, zero-format and offset-format arrays of exactly six literals, `show_offset`, and detached C locale month/day names. |
@@ -24,7 +24,9 @@ callbacks, evaluator strings, axis references or process locale mutations.
 
 `CalendarTickSpecV1.to_dict/from_dict` provide strict `gsp.calendar_tick_spec.v1`
 encoding with exact nested fields. Unknown keys, frequency tags, duplicates, callbacks,
-nonfinite values, invalid counts and unsupported formats are refused. Input sequences
+nonfinite values, invalid counts, NUL/surrogate text and unsupported formats are refused.
+Fractional-second and noncanonical ISO epoch spellings are refused because source
+forward and inverse conversion do not agree on their precision. Input sequences
 are copied into tuples. Other zones/locales and `auto-date` formatting are not accepted.
 The literal directive subset is `%%`, `%Y`, `%y`, `%m`, `%d`, `%H`, `%M`, `%S`, `%f`,
 `%b`, `%B`, `%a`, `%A`, `%j`, `%w`, `%z`, `%Z`; locale names come from detached tables.

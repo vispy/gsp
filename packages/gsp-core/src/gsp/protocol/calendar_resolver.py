@@ -52,7 +52,9 @@ def _days(value: datetime, epoch: str) -> float:
     # Use integer days and seconds first, retaining source numeric epoch units.
     base, adjustment = _epoch_parts(epoch)
     delta = value - base
-    return (delta.days * 86400 + delta.seconds + delta.microseconds / 1e6) / 86400 + adjustment
+    return (
+        (delta.days + int(adjustment)) * 86400 + delta.seconds + delta.microseconds / 1e6
+    ) / 86400
 
 
 def _add_months(value: datetime, count: int) -> datetime:
@@ -107,6 +109,10 @@ def _positions(
         first = max((low.year // interval) * interval, 1)
         last = min(math.ceil(high.year / interval) * interval, 9999)
         for year in range(first, last + 1, interval):
+            # The qualified YearLocator retains lower-limit microseconds in its
+            # inclusive search bound; its recurrence itself emits whole seconds.
+            if year == first and low.microsecond:
+                continue
             emit(datetime(year, 1, 1))
         return values
     # At most 64 civil years can reach the month/day path under validated minticks;
@@ -262,4 +268,7 @@ def resolve_calendar_ticks(
         )
     # Formatting uses source num2date rounding even when generation was exact.
     labels, offset = _labels([_date(v, epoch) for v in values], descriptor.formatter, reverse)
-    return CalendarReadingsV1(values, labels, offset, request.revision)
+    try:
+        return CalendarReadingsV1(values, labels, offset, request.revision)
+    except ValueError as error:
+        raise CalendarResolutionError(str(error)) from None

@@ -267,3 +267,82 @@ def test_calendar_plain_tags_reject_objects_without_running_methods():
     ):
         with pytest.raises((ValueError, TypeError)):
             create()
+
+
+@pytest.mark.parametrize("reverse", (False, True))
+@pytest.mark.parametrize("interval", (1, 2))
+@pytest.mark.parametrize("microseconds", (0, 500000))
+def test_year_locator_retains_lower_microsecond_search_boundary(reverse, interval, microseconds):
+    # Authored stock Matplotlib3.11.2 controls: YearLocator keeps microseconds
+    # in the search lower bound although its recurrence emits whole seconds.
+    start = datetime(2010, 3, 1, 10, 12, 34, microseconds)
+    end = datetime(2020, 3, 1)
+    epoch = datetime(1970, 1, 1)
+    limits = tuple((v - epoch).total_seconds() / 86400 for v in (start, end))
+    if reverse:
+        limits = limits[::-1]
+    locator = CalendarLocatorV1()
+    intervals = tuple(
+        (frequency, (interval,) if frequency == 0 else values)
+        for frequency, values in locator.intervals
+    )
+    descriptor = CalendarTickSpecV1(locator=replace(locator, intervals=intervals))
+    result = resolve_calendar_ticks(
+        descriptor, CalendarResolverInputV1(limits, limits, 640, 100, 1)
+    )
+    first = 2010 + (interval if microseconds else 0)
+    expected = tuple(
+        (datetime(year, 1, 1) - epoch).total_seconds() / 86400
+        for year in range(first, 2021, interval)
+    )
+    assert result.values == expected
+
+
+@pytest.mark.parametrize(
+    "epoch",
+    ("2024-01-01T00:00:00.500000", "2024-W01-1T00:00:00", "2024-01-01 00:00:00", "20240101T000000"),
+)
+def test_calendar_epochs_require_canonical_whole_seconds(epoch):
+    with pytest.raises(ValueError, match="canonical"):
+        CalendarCoordinatesV1(epoch=epoch)
+
+
+@pytest.mark.parametrize("text", ("bad\x00text", "bad\ud800text"))
+def test_calendar_text_rejects_nul_and_surrogates(text):
+    with pytest.raises(ValueError, match="NUL or surrogates"):
+        CalendarFormatterV1(format=text)
+    with pytest.raises(ValueError, match="NUL or surrogates"):
+        CalendarReadingsV1((1.0,), (text,), "", 1)
+    with pytest.raises(ValueError, match="NUL or surrogates"):
+        CalendarReadingsV1((1.0,), ("label",), text, 1)
+
+
+def test_calendar_expanded_output_refusal_has_structured_resolution_code():
+    descriptor = CalendarTickSpecV1(formatter=CalendarFormatterV1(format="%B" * 512))
+    request = CalendarResolverInputV1((19967.0, 19968.0), (19967.0, 19968.0), 640, 100, 1)
+    with pytest.raises(CalendarResolutionError) as error:
+        resolve_calendar_ticks(descriptor, request)
+    assert error.value.code == "GSP_CALENDAR_UNSUPPORTED"
+
+
+def test_calendar_string_tag_normalizes_before_scale_preflight():
+    tick = TickSpec(kind="calendar-v1", calendar=CalendarTickSpecV1(), target_count=None)
+    assert tick.kind is TickSpecKind.CALENDAR_V1
+    guide = AxisGuide("calendar", "view", AxisDimension.X, AxisSide.BOTTOM, tick_spec=tick)
+    with pytest.raises(ValueError, match="require a linear"):
+        validate_guide_ticks_for_scale(guide, AxisScale.log())
+
+
+def test_calendar_real_overflow_is_a_validation_error():
+    with pytest.raises(ValueError, match="float64 representation"):
+        CoordinateRebaseV1(10**400)
+
+
+def test_historical_epoch_seconds_round_in_source_arithmetic_order():
+    descriptor = CalendarTickSpecV1(coordinates=CalendarCoordinatesV1(epoch="0000-12-31T00:00:00"))
+    limits = (2.0, 2.0 + 8.0 / 86400)
+    actual = resolve_calendar_ticks(
+        descriptor, CalendarResolverInputV1(limits, limits, 640, 100, 1)
+    )
+    assert actual.values == tuple((2 * 86400 + second) / 86400 for second in range(9))
+    assert actual.values[3] == 2.0000347222222223
