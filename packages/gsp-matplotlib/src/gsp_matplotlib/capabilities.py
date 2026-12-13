@@ -85,6 +85,7 @@ def matplotlib_axis_provider_capability() -> AxisProviderCapability:
         supports_text_query=False,
         supports_tick_visibility=True,
         supports_tick_label_rotation=True,
+        supports_top_tick_label_rotation=True,
         # GSP-SCENE-028: grid lines and spines take Matplotlib dashes; tick marks
         # are markers and cannot be dashed.
         supports_grid_dash=True,

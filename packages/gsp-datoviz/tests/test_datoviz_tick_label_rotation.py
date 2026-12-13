@@ -8,7 +8,7 @@ import os
 
 import pytest
 from conformance.view_links_support import shared_x_scene
-from gsp.protocol import TickSpec, TickSpecKind
+from gsp.protocol import AxisSide, TickSpec, TickSpecKind
 from gsp_datoviz.capabilities import gsp_capability_snapshot_from_datoviz
 from gsp_datoviz.guides import tick_label_rotation_ready
 
@@ -25,12 +25,12 @@ def test_capability_follows_the_axis_style_fields() -> None:
     assert caps.axis_providers[0].supports_tick_label_rotation == tick_label_rotation_ready(datoviz)
 
 
-def _rotated_scene(degrees: float):
+def _rotated_scene(degrees: float, side: AxisSide = AxisSide.BOTTOM):
     base = shared_x_scene(hide_top_labels=False, linked=False)
     labels = ("zero", "two-two", "four-four-four", "six", "eight-eight", "ten")
     ticks = TickSpec(TickSpecKind.EXPLICIT, (0.0, 2.0, 4.0, 6.0, 8.0, 10.0), labels)
     guides = tuple(
-        replace(g, tick_spec=ticks, tick_label_rotation_rad=math.radians(degrees))
+        replace(g, side=side, tick_spec=ticks, tick_label_rotation_rad=math.radians(degrees))
         if g.id == "guide:panel:top:x"
         else g
         for g in base.axis_guides
@@ -39,7 +39,8 @@ def _rotated_scene(degrees: float):
 
 
 @native
-def test_vertical_labels_enlarge_the_bottom_reserve() -> None:
+@pytest.mark.parametrize("side", [AxisSide.BOTTOM, AxisSide.TOP])
+def test_vertical_labels_enlarge_the_axis_reserve(side: AxisSide) -> None:
     import datoviz
     from gsp.backends import SessionRequest
     from gsp_datoviz._fixed_aspect import native_plot_rect
@@ -50,7 +51,7 @@ def test_vertical_labels_enlarge_the_bottom_reserve() -> None:
     heights = {}
     for degrees in (0.0, 90.0):
         with DatovizSession(request=SessionRequest()) as session:
-            renderer = session.render(_rotated_scene(degrees))
+            renderer = session.render(_rotated_scene(degrees, side))
             renderer.capture_png_bytes()  # Realize text so reserves use measured boxes.
             renderer.activate_panel("panel:top")
             heights[degrees] = native_plot_rect(renderer.dvz, renderer.panel).height

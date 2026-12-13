@@ -555,6 +555,7 @@ def _configure_extra_style(renderer: DatovizV04ProtocolRenderer, extra: _ExtraAx
         show_spine=guide.spine_visible,
         show_tick_marks=guide.tick_marks_visible,
         show_tick_labels=guide.tick_labels_visible,
+        tick_labels_on_top=guide.side is AxisSide.TOP,
         tick_label_rotation_rad=(
             guide.tick_label_rotation_rad if guide.dimension is AxisDimension.X else 0.0
         ),

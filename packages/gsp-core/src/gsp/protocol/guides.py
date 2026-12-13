@@ -478,11 +478,11 @@ def _validate_optional_nonnegative(field_name: str, value: float | None) -> None
         raise ValueError(f"{field_name} must be non-negative")
 
 
-def rotated_tick_label_anchor(rotation_rad: float) -> str:
-    """Edge of a rotated bottom x tick label's bounding box placed on its tick.
+def rotated_tick_label_anchor(rotation_rad: float, *, top: bool = False) -> str:
+    """Edge of a rotated x tick label's bounding box placed on its tick.
 
     Matplotlib's rotation_mode "xtick" rule (``Text._ha_for_angle`` with the label
-    hanging below the axis): ``"center"``, ``"left"`` or ``"right"``.
+    above (top=True) or below the axis): ``"center"``, ``"left"`` or ``"right"``.
     """
     angle = math.degrees(rotation_rad) % 360.0
     if (
@@ -494,5 +494,5 @@ def rotated_tick_label_anchor(rotation_rad: float) -> str:
     ):
         return "center"
     if 10 < angle < 85 or 190 < angle < 265:
-        return "right"
-    return "left"
+        return "left" if top else "right"
+    return "right" if top else "left"

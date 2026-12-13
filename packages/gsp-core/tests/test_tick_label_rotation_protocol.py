@@ -28,3 +28,20 @@ def test_y_guides_refuse_rotation() -> None:
 )
 def test_anchor_follows_matplotlib_xtick_rule(degrees: float, anchor: str) -> None:
     assert rotated_tick_label_anchor(math.radians(degrees)) == anchor
+
+
+@pytest.mark.parametrize("threshold", [10, 85, 95, 170, 190, 265, 275, 350])
+@pytest.mark.parametrize("delta", [-0.01, 0, 0.01])
+def test_top_xtick_anchor_mirrors_at_thresholds(threshold: int, delta: float) -> None:
+    angle = threshold + delta
+    centered = (
+        angle <= 10
+        or angle >= 350
+        or 85 <= angle <= 95
+        or 170 <= angle <= 190
+        or 265 <= angle <= 275
+    )
+    expected = (
+        "center" if centered else ("left" if 10 < angle < 85 or 190 < angle < 265 else "right")
+    )
+    assert rotated_tick_label_anchor(math.radians(angle), top=True) == expected

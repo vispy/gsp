@@ -1392,6 +1392,8 @@ def datoviz_v04_axis_provider_capability(
         supports_visible_domain_readback=hasattr(dvz, "dvz_panel_visible_domain"),
         supports_tick_visibility=_tick_label_visibility_ready(dvz),
         supports_tick_label_rotation=_tick_label_rotation_ready(dvz),
+        supports_top_tick_label_rotation=_tick_label_rotation_ready(dvz)
+        and bool(_advertised_view2d_axes(dvz)),
         supports_grid_dash=_axis_dash_ready(dvz, "grid_dash"),
         supports_spine_dash=_axis_dash_ready(dvz, "spine_dash"),
         supports_tick_dash=_axis_dash_ready(dvz, "tick_dash"),

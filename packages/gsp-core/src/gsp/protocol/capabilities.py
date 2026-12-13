@@ -244,6 +244,8 @@ class AxisProviderCapability:
     supports_minor_grid: bool = False
     # GSP-SCENE-037: AxisGuide.grid_z_order realized.
     supports_grid_z_order: bool = False
+    # GSP-SCENE-025: mirrored anchors for the primary top x axis.
+    supports_top_tick_label_rotation: bool = False
 
     def __post_init__(self) -> None:
         if not self.provider_id:
