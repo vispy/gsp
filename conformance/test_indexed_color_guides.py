@@ -178,3 +178,100 @@ def test_log_tick_positions_and_literal_dollar_text():
     np.testing.assert_allclose(bar.get_ticks(minor=True), (np.log10(guide.minor_ticks) + 1) / 3)
     assert [t.get_parse_math() for t in bar.long_axis.get_majorticklabels()] == [False, True, False]
     assert [t.get_parse_math() for t in bar.long_axis.get_minorticklabels()] == [False, True, False]
+
+
+def test_measured_guide_query_and_atomic_color_replacement(monkeypatch):
+    from gsp import Scene
+    from gsp.backends import SessionRequest
+    from gsp.protocol import (
+        COLORBAR_QUERY_V2_KIND,
+        ImageVisual,
+        Panel,
+        VisualAttachment,
+        full_target_panel_layout,
+        QueryRequest,
+        QueryCoordinateSpace,
+        QueryScope,
+    )
+    from gsp_matplotlib.session import MatplotlibSession
+
+    scale, bands, guide = _case()
+    visual = ImageVisual(
+        "image", np.array([[0.4, 2.0, 5.0]]), (0, 1, 0, 1), color_scale_id=scale.id
+    )
+    guide = replace(
+        guide,
+        linked_visual_ids=(visual.id,),
+        body=ColorbarBody(ColorbarBodyKind.BINS),
+        ticks=(0.0, 2.0, 8.0),
+        tick_labels=("small", "medium", "large"),
+    )
+    scene = Scene(
+        "scene",
+        (Panel("panel"),),
+        full_target_panel_layout("panel"),
+        visuals=(visual,),
+        attachments=(VisualAttachment(visual.id, "panel"),),
+        color_scales=(scale,),
+        colorbar_guides=(guide,),
+    )
+    updated = replace(
+        scene,
+        visuals=(replace(visual, valid=np.array([[False, True, True]])),),
+        colorbar_guides=(replace(guide, inverted=False, label="new"),),
+    )
+    with MatplotlibSession(request=SessionRequest()) as session:
+        result = session.render(scene)
+        x, y, w, h = session._colorbar_rects(scene, result)[guide.id]
+        request = QueryRequest(
+            "guide-query",
+            "panel",
+            (x + 0.5 * w, y + 0.25 * h),
+            QueryCoordinateSpace.PANEL,
+            scope=QueryScope.GUIDES,
+            requested_extension_payload_kinds=(COLORBAR_QUERY_V2_KIND,),
+        )
+        assert session.update_color_scene(replace(scene), expected_revision=0) == 0
+        assert len(session._results) == 1
+        first = session.query(request)
+        assert first.hit and first.hits[0].extension_payload.interval_index == 0
+        request = replace(request, layout_snapshot_id=first.layout_snapshot_id)
+
+        def fail(*args):
+            raise ValueError("late layout failure")
+
+        with monkeypatch.context() as m:
+            m.setattr(session, "_colorbar_rects", fail)
+            assert session.query(request).status is QueryStatus.UNSUPPORTED
+            with pytest.raises(ValueError, match="late layout failure"):
+                session.update_color_scene(updated, expected_revision=0)
+        assert session.query(request).hit and session.scene_revision() == 0
+        assert session.update_color_scene(updated, expected_revision=0) == 1
+        assert session.query(request).status is QueryStatus.STALE
+        assert not session.inspect_scalar_color("image", index=(0, 0)).valid
+        with pytest.raises(ValueError, match="stale"):
+            session.update_color_scene(scene, expected_revision=0)
+        assert len(session._results) == 1
+        assert session.update_color_scene(scene, expected_revision=1) == 2
+        assert session.inspect_scalar_color("image", index=(0, 0)).valid
+
+
+def test_old_color_plan_struct_does_not_advertise_new_lifecycle():
+    import ctypes
+    from gsp_datoviz._color_plan import color_plan_ready
+
+    class OldPlan(ctypes.Structure):
+        _fields_ = [("struct_size", ctypes.c_uint32), ("flags", ctypes.c_uint32)]
+
+    old = SimpleNamespace(
+        DvzColorbarPlan=OldPlan,
+        DvzColor=tuple,
+        DvzRect=tuple,
+        dvz_colorbar_plan=lambda: OldPlan(ctypes.sizeof(OldPlan), 0),
+        dvz_colorbar_set_plan=lambda *args: 0,
+        dvz_colorbar_body_rect_px=lambda *args: True,
+    )
+    assert not color_plan_ready(old)
+    scale, bands, guide = _case()
+    with pytest.raises(DatovizV04Unsupported, match="incompatible DvzColorbarPlan ABI"):
+        check_color_plan(old, guide, scale, bands)

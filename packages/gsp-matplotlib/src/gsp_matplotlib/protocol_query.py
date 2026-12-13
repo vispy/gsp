@@ -1317,6 +1317,7 @@ def _point_color_query_payload(
     return mapped.displayed_rgba, scalar_query_payload(
         scale,
         mapped,
+        force_v2=encoding.valid is not None or encoding.invalid_reasons is not None,
         visual_id=visual.id,
         item_kind="point",
         item_id=item_index,
@@ -1355,6 +1356,7 @@ def _marker_color_query_payload(
     return mapped.displayed_rgba, scalar_query_payload(
         scale,
         mapped,
+        force_v2=encoding.valid is not None or encoding.invalid_reasons is not None,
         visual_id=visual.id,
         item_kind="marker",
         item_id=item_index,
@@ -1385,6 +1387,7 @@ def _image_color_query_payload(
     return mapped.displayed_rgba, scalar_query_payload(
         scale,
         mapped,
+        force_v2=visual.valid is not None or visual.invalid_reasons is not None,
         visual_id=visual.id,
         item_kind="texel",
         texel=(row, col),

@@ -428,3 +428,14 @@ def test_guide_inverse_endpoint_is_json_safe_at_maximum_binary64():
         warnings.simplefilter("error")
         values = guide_value(s, g, [0, 1])
     assert np.array_equal(values, [s.normalize.vmin, s.normalize.vmax])
+
+
+def test_continuous_image_with_explicit_guide_bands_keeps_its_source():
+    old = legacy_scene()
+    body = ColorbarBody(ColorbarBodyKind.BANDS, "bands:x")
+    bar = replace(old.colorbar_guides[0], body=body)
+    scene = replace(old, contour_bands=(bands(),), colorbar_guides=(bar,))
+    hit = inspect_scalar_color(scene.visuals[0], {"scale:x": scene.color_scales[0]}, index=(0, 1))
+    assert hit.source_value == 100
+    with pytest.raises(ValueError, match="band and scale"):
+        replace(scene, visuals=(replace(scene.visuals[0], color_scale_id="scale:other"),))

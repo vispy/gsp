@@ -193,6 +193,7 @@ def _scalar_payload_for_query_result(
     return scalar_query_payload(
         metadata.color_scale,
         mapped,
+        force_v2=metadata.valid is not None or metadata.invalid_reasons is not None,
         visual_id=metadata.visual_id,
         item_kind=metadata.item_kind,
         item_id=item_id,

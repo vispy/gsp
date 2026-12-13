@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from gsp.color_updates import COLOR_SCENE_UPDATE_CAPABILITY
+from gsp.protocol import COLOR_PLAN_CAPABILITY, COLORBAR_QUERY_V2_CAPABILITY
 from gsp.protocol import (
     AXES2_CAPABILITIES,
     TEXT_MARKUP_CAPABILITIES,
@@ -200,6 +202,7 @@ def capability_snapshot() -> CapabilitySnapshot:
         ),
         output_formats=("png", "svg", "pdf"),
         extensions=(
+            *(COLOR_PLAN_CAPABILITY, COLORBAR_QUERY_V2_CAPABILITY, COLOR_SCENE_UPDATE_CAPABILITY),
             GUIDE_LABEL_POSITION_CAPABILITY,
             TILED_IMAGE_EXTENSION_CAPABILITY,
             "scene.update.points.v1",

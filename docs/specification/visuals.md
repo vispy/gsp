@@ -330,3 +330,17 @@ policy, checks measured body rectangles plus triangular/rectangular end containm
 reverse guide paint order. The adapter validates snapshot freshness before calling it. It returns
 explicit hit/miss/unsupported/invalid status with `gsp.colorbar-query@0.2`; the query capability is
 `query.colorbar.color_plan.v1`. Color scene replacement is `scene.update.color_plan.v1`.
+
+Both in-process adapters expose `session.inspect_scalar_color(visual_id, index=..., scene_id=...)`
+for a source address. Use a row and column for a scalar image or an item ordinal for a path,
+point or flat triangle. A guide may use an independent band resource for a continuous image,
+including explicit linear guide boundaries on a logarithmic image. Only contour geometry carries
+the corresponding band ordinals. Measured guide queries use top-left panel-local logical pixels.
+Reuse the returned layout ID to require the same measured geometry and scene revision.
+
+For adapter-resolved offscreen scenes, `session.update_color_scene(scene, expected_revision=n)`
+draws a complete candidate and rechecks the proposal before swapping. Use the returned revision
+for the next replacement. A stale revision or failed draw leaves the old scene available.
+Consumed layouts, figure layers and native live views require their own layout or frame lifecycle.
+Datoviz accepts up to 16 labeled readings including major ticks, 256 additional unlabeled minor
+ticks and labels shorter than 128 UTF-8 bytes. Exceeding these bounds fails before native allocation.

@@ -691,7 +691,9 @@ def _decorate_scalar_query_result(
     return replace(
         result,
         hits=(),
-        item_id=payload.item_id if metadata.item_kind == "path" else result.item_id,
+        item_id=payload.item_id
+        if metadata.item_kind == "path" or metadata.triangles is not None
+        else result.item_id,
         texel=payload.texel,
         displayed_rgba=payload.displayed_rgba,
         value=payload.source_value,

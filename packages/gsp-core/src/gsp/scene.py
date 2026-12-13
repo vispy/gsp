@@ -592,11 +592,29 @@ def _validate_color_bands(scene: Scene) -> None:
         for visual in scene.visuals:
             if visual.id not in guide.linked_visual_ids:
                 continue
-            encoding = getattr(visual, "color_encoding", None)
-            if (
-                encoding is None
-                or encoding.bands_id != bands.id
-                or encoding.color_scale_id != guide.color_scale_id
+            # A continuous mappable can supply an explicitly banded *guide*.
+            # Only actual contour geometry has band identity of its own.
+            encoding = next(
+                (
+                    getattr(visual, name)
+                    for name in ("color_encoding", "fill_color_encoding", "face_color_encoding")
+                    if getattr(visual, name, None) is not None
+                ),
+                None,
+            )
+            scale_id = (
+                getattr(visual, "color_scale_id", None)
+                if encoding is None
+                else encoding.color_scale_id
+            )
+            if scale_id != guide.color_scale_id or (
+                encoding is not None
+                and encoding.bands_id is not None
+                and encoding.bands_id != bands.id
             ):
                 raise ValueError("contour guide links must share band and scale identity")
+            if not any(
+                a.visual_id == visual.id and a.panel_id == guide.panel_id for a in scene.attachments
+            ):
+                raise ValueError("banded guide and linked visual must share a panel")
         guide_plan(scales[guide.color_scale_id], guide, bands=bands)

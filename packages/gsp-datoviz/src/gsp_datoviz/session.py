@@ -42,6 +42,16 @@ from gsp.updates import prepare_point_update, prepare_figure_layer_update, FIGUR
 from .figure_layers import add_phase, update_layers
 from gsp.protocol.color_mapping import resolve_color_scale
 from ._color_plan import check_color_plan
+from gsp.color_updates import (
+    COLOR_SCENE_UPDATE_CAPABILITY,
+    ColorSceneUpdate,
+    required_color_capabilities,
+    validate_color_capabilities,
+    prepare_color_scene_update,
+    validate_color_scene_update,
+    measured_guide_query,
+)
+from gsp.protocol import COLOR_PLAN_CAPABILITY, COLORBAR_QUERY_V2_KIND, COLORBAR_QUERY_V2_CAPABILITY
 from gsp.protocol import (
     SCALAR_COLOR_QUERY_PAYLOAD_KIND,
     SCALAR_COLOR_QUERY_V2_KIND,
@@ -257,12 +267,26 @@ class DatovizSession:
         scene: Scene,
         *,
         target: str | Path | None = None,
+        _color_update: ColorSceneUpdate | None = None,
         layout_snapshot: ResolvedLayoutSnapshot | None = None,
         **kwargs: Any,
     ) -> DatovizV04ProtocolRenderer:
         self._require_open()
         if not isinstance(scene, Scene):
             raise TypeError("render() requires a gsp.Scene")
+        if COLOR_PLAN_CAPABILITY in required_color_capabilities(scene):
+            validate_color_capabilities(
+                scene,
+                supported=(
+                    *self.capabilities.extensions,
+                    *self.capabilities.font_layout_capability.text_markups,
+                ),
+                max_labeled_ticks=16,
+                max_unlabeled_minor_ticks=256,
+            )
+        if _color_update is not None and _color_update.scene is not scene:
+            raise ValueError("color update must publish exactly its validated scene")
+
         for axis in scene.axis_guides:
             require_position(self._dvz, AXIS_SETTER, axis.label_position)
         scales = {scale.id: scale for scale in scene.color_scales}
@@ -407,7 +431,7 @@ class DatovizSession:
             else self._build_renderer(scene, layout_snapshot=layout_snapshot)
         )
         try:
-            if target is not None:
+            if target is not None or _color_update is not None:
                 png = renderer.capture_png_bytes()
                 self._record_projected_states(renderer, scene)
                 if layout_snapshot is not None and scene.axis_guides:
@@ -418,7 +442,15 @@ class DatovizSession:
                             assert_consumed_axes_geometry(renderer)
                     finally:
                         renderer.activate_panel(active)
-                Path(target).write_bytes(png)
+                if target is not None:
+                    Path(target).write_bytes(png)
+            if _color_update is not None:
+                self._colorbar_rects(scene, renderer)
+                current, _ = self._query_target(scene.id)
+                validate_color_scene_update(
+                    _color_update, current, current_revision=self.scene_revision(scene.id)
+                )
+
         except Exception:
             renderer.close()
             raise
@@ -430,7 +462,9 @@ class DatovizSession:
         self._latest_scene_id = scene.id
         if scene.id in self._frame_coordinators:
             self._frame_coordinators.pop(scene.id).close()
-        if previous is not None and (scene.figure_layers or previous[0].figure_layers):
+        if previous is not None and (
+            _color_update is not None or scene.figure_layers or previous[0].figure_layers
+        ):
             _, superseded = previous
             superseded.close()
             self._renderers[:] = [r for r in self._renderers if r is not superseded]
@@ -442,6 +476,64 @@ class DatovizSession:
 
             self._frame_coordinators[scene.id] = install(self, scene, renderer)
         return renderer
+
+    @staticmethod
+    def _colorbar_rects(scene, renderer):
+        from .native_api import _ctypes_pointer_arg
+
+        rects = {}
+        for guide in scene.colorbar_guides:
+            box = renderer.dvz.DvzRect()
+            bar = renderer.colorbars[guide.id]
+            if not renderer.dvz.dvz_colorbar_body_rect_px(bar, _ctypes_pointer_arg(box)):
+                raise ValueError("native colorbar has no measured body")
+            rects[guide.id] = (box.x, box.y, box.width, box.height)
+        return rects
+
+    def update_color_scene(self, scene: Scene, *, expected_revision: int) -> int:
+        """Stage a complete offscreen color replacement and publish only after a successful draw."""
+        self._require_open()
+        current, previous = self._query_target(scene.id)
+        if COLOR_SCENE_UPDATE_CAPABILITY not in self.capabilities.extensions:
+            raise ValueError("session does not support color replacements")
+        if (
+            current.figure_layers
+            or previous.consumed_layout_snapshot is not None
+            or previous.live_view is not None
+        ):
+            raise ValueError("color replacements require an adapter-resolved offscreen layout")
+        update = prepare_color_scene_update(
+            current,
+            scene,
+            expected_revision=expected_revision,
+            current_revision=self.scene_revision(scene.id),
+        )
+        if update.revision == update.base_revision:
+            return update.revision
+        self.render(
+            scene,
+            _color_update=update,
+        )
+        return self.scene_revision(scene.id)
+
+    def inspect_scalar_color(
+        self, visual_id: str, *, index: int | tuple[int, int], scene_id: str | None = None
+    ):
+        """Read a known source address, independently of visible picking and occlusion."""
+        from gsp.protocol.color_mapping import inspect_scalar_color
+
+        self._require_open()
+        scene, _ = self._query_target(scene_id)
+        visual = next((v for v in scene.visuals if v.id == visual_id), None)
+        if visual is None:
+            raise ValueError("unknown scalar visual")
+        return inspect_scalar_color(
+            visual,
+            {s.id: s for s in scene.color_scales},
+            index=index,
+            bands={b.id: b for b in scene.contour_bands},
+            scene_revision=self.scene_revision(scene.id),
+        )
 
     def scene_revision(self, scene_id: str | None = None) -> int:
         """Return the revision of a successfully rendered or updated scene."""
@@ -655,6 +747,19 @@ class DatovizSession:
                     diagnostic="consumed layout changed after resize; rerender with a new layout",
                 )
 
+        if COLORBAR_QUERY_V2_KIND in request.requested_extension_payload_kinds:
+            if COLORBAR_QUERY_V2_CAPABILITY not in self.capabilities.extensions:
+                return _unsupported_query_result(request, "measured colorbar queries unavailable")
+            if renderer.live_view is None:
+                renderer._ensure_offscreen_view()
+                renderer._render_offscreen_frame()
+            try:
+                rects = self._colorbar_rects(scene, renderer)
+            except ValueError as exc:
+                return _unsupported_query_result(request, str(exc))
+            return measured_guide_query(
+                scene, request, body_rects=rects, scene_revision=self.scene_revision(scene.id)
+            )
         panel_view = scene.primary_view_for_panel(request.panel_id)
         if isinstance(panel_view, View2D) and panel_view.projected:
             # ARCH-POLAR-1 P6: native hit on drawn geometry, exact native (theta, r) read-out.

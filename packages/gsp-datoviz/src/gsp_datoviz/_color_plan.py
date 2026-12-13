@@ -14,7 +14,43 @@ from gsp.protocol import (
 from gsp.protocol.color_mapping import guide_plan, requires_color_plan
 
 from ._state import DatovizV04Unsupported
-from .native_api import _require_datoviz_success
+
+
+def color_plan_ready(dvz: Any) -> bool:
+    """Check all ABI fields used by plan lowering and measured queries."""
+    if not all(
+        callable(getattr(dvz, name, None))
+        for name in (
+            "dvz_colorbar_plan",
+            "DvzColorbarPlan",
+            "DvzColor",
+            "dvz_colorbar_set_plan",
+            "dvz_colorbar_body_rect_px",
+            "DvzRect",
+        )
+    ):
+        return False
+    try:
+        plan = dvz.dvz_colorbar_plan()
+        return (
+            isinstance(plan, dvz.DvzColorbarPlan)
+            and plan.struct_size == ct.sizeof(plan)
+            and plan.flags == 0
+            and all(
+                hasattr(plan, name)
+                for name in (
+                    "length_fraction",
+                    "anchor_fraction",
+                    "min_length_px",
+                    "tick_is_minor",
+                    "minor_tick_label_size_px",
+                    "minor_tick_width_px",
+                    "minor_tick_length_px",
+                )
+            )
+        )
+    except (AttributeError, TypeError, ValueError, ct.ArgumentError):
+        return False
 
 
 def needs_plan(dvz: Any, scale: ColorScale, guide: ColorbarGuide) -> bool:
@@ -24,10 +60,7 @@ def needs_plan(dvz: Any, scale: ColorScale, guide: ColorbarGuide) -> bool:
     return (
         requires_color_plan(scale)
         or guide_requires_color_plan(guide)
-        or (
-            guide.style != ColorbarGuideStyle()
-            and callable(getattr(dvz, "dvz_colorbar_set_plan", None))
-        )
+        or (guide.style != ColorbarGuideStyle() and color_plan_ready(dvz))
     )
 
 
@@ -37,18 +70,10 @@ def check_color_plan(
     """Reject missing runtime support or unrepresentable plans before allocation."""
     if not needs_plan(dvz, scale, guide):
         return
-    if not all(
-        callable(getattr(dvz, name, None))
-        for name in ("dvz_colorbar_plan", "dvz_colorbar_set_plan", "DvzColorbarPlan", "DvzColor")
-    ):
-        raise DatovizV04Unsupported("color_plan_unsupported: missing dvz_colorbar_set_plan API")
-    plan = dvz.dvz_colorbar_plan()
-    if (
-        not isinstance(plan, dvz.DvzColorbarPlan)
-        or plan.struct_size != ct.sizeof(plan)
-        or not hasattr(plan, "length_fraction")
-    ):
-        raise DatovizV04Unsupported("color_plan_unsupported: incompatible DvzColorbarPlan ABI")
+    if not color_plan_ready(dvz):
+        raise DatovizV04Unsupported(
+            "color_plan_unsupported: missing dvz_colorbar_set_plan API or incompatible DvzColorbarPlan ABI"
+        )
     resolved = guide_plan(scale, guide, bands=bands)
     labeled_minor = sum(bool(label) for label in resolved.minor_labels)
     if (
@@ -72,6 +97,8 @@ def set_color_plan(
     canvas_px_scale: float = 1,
 ) -> None:
     """The C setter takes an owned copy, including all strings, before returning."""
+    from .native_api import _require_datoviz_success
+
     source = guide_plan(scale, guide, bands=bands)
     plan = dvz.dvz_colorbar_plan()
     plan.count = len(source.colors)

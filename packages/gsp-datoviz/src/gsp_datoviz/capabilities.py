@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from ._label_position import label_position_ready
+from ._color_plan import color_plan_ready
 from ._fixed_aspect import fixed_aspect_api_ready
 from .figure_layers import figure_layers_ready, frame_updates_ready
 from gsp.retained import RETAINED_2D_CAPABILITY
@@ -21,6 +22,8 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, Literal, cast
 
+from gsp.color_updates import COLOR_SCENE_UPDATE_CAPABILITY
+from gsp.protocol import COLOR_PLAN_CAPABILITY, COLORBAR_QUERY_V2_CAPABILITY
 from gsp.protocol import (
     LAYOUT_ALIGNED_RESERVES_CAPABILITY,
     GUIDE_LABEL_POSITION_CAPABILITY,
@@ -968,6 +971,11 @@ def gsp_capability_snapshot_from_datoviz(
         view3d_capabilities=view3d_capabilities,
         output_formats=output_formats,
         extensions=(
+            *(
+                (COLOR_PLAN_CAPABILITY, COLORBAR_QUERY_V2_CAPABILITY, COLOR_SCENE_UPDATE_CAPABILITY)
+                if color_plan_ready(dvz)
+                else ()
+            ),
             *(("markervisual.disc.opaque_inset.v1",) if _opaque_disc_inset_ready(dvz) else ()),
             *((GUIDE_LABEL_POSITION_CAPABILITY,) if label_position_ready(dvz) else ()),
             "scene.update.points.v1",

@@ -74,6 +74,7 @@ def scalar_path_query(
             payload = scalar_query_payload(
                 scale,
                 mapped,
+                force_v2=encoding.valid is not None or encoding.invalid_reasons is not None,
                 visual_id=visual.id,
                 item_kind="path",
                 color_slot=encoding.slot,
@@ -153,7 +154,7 @@ def scalar_triangle_query(
                     request.coordinate,
                     visual_id=visual.id,
                     visual_family="primitive",
-                    item_id=index,
+                    item_id=hit.item_id,
                     value=hit.source_value,
                     displayed_rgba=hit.displayed_rgba,
                     extension_payload_kind=scalar_query_kind(hit),

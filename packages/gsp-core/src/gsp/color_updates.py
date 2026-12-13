@@ -326,3 +326,29 @@ def validate_color_scene_update(
     )
     if not same_value(expected, update):
         raise ValueError("prepared color update invalidation plan is invalid")
+
+
+def measured_guide_query(scene, request, *, body_rects, scene_revision):
+    """Tie guide queries to one revision and the measured panel-local geometry."""
+    from dataclasses import replace
+    import hashlib
+    from .protocol import QueryResult, QueryStatus
+    from .protocol.color_guides import guide_query_result
+
+    identity = (scene.id, scene_revision, request.panel_id, sorted(body_rects.items()))
+    snapshot = "color-layout:" + hashlib.sha256(repr(identity).encode()).hexdigest()
+    if request.layout_snapshot_id not in (None, snapshot):
+        return QueryResult(
+            request.id,
+            QueryStatus.STALE,
+            False,
+            request.coordinate,
+            diagnostic="colorbar layout or scene revision changed",
+            layout_snapshot_id=snapshot,
+        )
+    return guide_query_result(
+        scene,
+        replace(request, layout_snapshot_id=snapshot),
+        body_rects=body_rects,
+        scene_revision=scene_revision,
+    )

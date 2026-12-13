@@ -22,6 +22,16 @@ from gsp.frames import (
     FrameReason,
     FrameSubscription,
 )
+from gsp.color_updates import (
+    COLOR_SCENE_UPDATE_CAPABILITY,
+    ColorSceneUpdate,
+    required_color_capabilities,
+    validate_color_capabilities,
+    prepare_color_scene_update,
+    validate_color_scene_update,
+    measured_guide_query,
+)
+from gsp.protocol import COLOR_PLAN_CAPABILITY, COLORBAR_QUERY_V2_KIND, COLORBAR_QUERY_V2_CAPABILITY
 from gsp.protocol import (
     SCALAR_COLOR_QUERY_PAYLOAD_KIND,
     SCALAR_COLOR_QUERY_V2_KIND,
@@ -173,6 +183,7 @@ class MatplotlibSession:
         scene: Scene,
         *,
         target: str | Path | None = None,
+        _color_update: ColorSceneUpdate | None = None,
         output_dpi: float | None = None,
         layout_snapshot: ResolvedLayoutSnapshot | None = None,
         depth_order: str = "legacy",
@@ -182,6 +193,17 @@ class MatplotlibSession:
         self._require_open()
         if not isinstance(scene, Scene):
             raise TypeError("render() requires a gsp.Scene")
+        if COLOR_PLAN_CAPABILITY in required_color_capabilities(scene):
+            validate_color_capabilities(
+                scene,
+                supported=(
+                    *self.capabilities.extensions,
+                    *self.capabilities.font_layout_capability.text_markups,
+                ),
+            )
+        if _color_update is not None and _color_update.scene is not scene:
+            raise ValueError("color update must publish exactly its validated scene")
+
         if depth_order not in ("legacy", "approximate"):
             raise ValueError("depth_order must be 'legacy' or 'approximate'")
         axes_ids = {
@@ -391,6 +413,13 @@ class MatplotlibSession:
                         result.figure.savefig(target, **savefig_kwargs)
                 else:
                     result.figure.savefig(target, **savefig_kwargs)
+
+            if _color_update is not None:
+                self._colorbar_rects(scene, result)
+                current, _ = self._query_target(scene.id)
+                validate_color_scene_update(
+                    _color_update, current, current_revision=self.scene_revision(scene.id)
+                )
         except BaseException:
             for binding in bindings.values():
                 binding.close()
@@ -408,7 +437,9 @@ class MatplotlibSession:
         self._view3d_bindings.update(bindings3d)
         if scene.id in self._frame_coordinators:
             self._frame_coordinators.pop(scene.id).close()
-        if previous is not None and (scene.figure_layers or previous[0].figure_layers):
+        if previous is not None and (
+            _color_update is not None or scene.figure_layers or previous[0].figure_layers
+        ):
             _, superseded = previous
             for axes, retired2d in tuple(self._view2d_bindings.items()):
                 if retired2d.result is superseded:
@@ -447,6 +478,67 @@ class MatplotlibSession:
                 if diagnostic not in self._diagnostics:
                     self._diagnostics.append(diagnostic)
         return result
+
+    @staticmethod
+    def _colorbar_rects(scene, result):
+        figure = result.figure
+        figure.canvas.draw()
+        layout = result.layout_snapshot
+        target = layout.render_target
+        sx = figure.bbox.width / target.logical_width_px
+        sy = figure.bbox.height / target.logical_height_px
+        rects = {}
+        for guide in scene.colorbar_guides:
+            axes = [a for a in figure.axes if a.get_gid() == guide.id]
+            if len(axes) != 1:
+                raise ValueError("colorbar axes missing or ambiguous")
+            box = axes[0].bbox
+            panel = layout.panel(guide.panel_id).panel_rect_px
+            rects[guide.id] = (
+                box.x0 / sx - panel.x,
+                (figure.bbox.height - box.y1) / sy - panel.y,
+                box.width / sx,
+                box.height / sy,
+            )
+        return rects
+
+    def update_color_scene(self, scene: Scene, *, expected_revision: int) -> int:
+        """Stage a complete offscreen color replacement and publish only after a successful draw."""
+        self._require_open()
+        current, previous = self._query_target(scene.id)
+        if COLOR_SCENE_UPDATE_CAPABILITY not in self.capabilities.extensions:
+            raise ValueError("session does not support color replacements")
+        if current.figure_layers or previous.layout_was_consumed:
+            raise ValueError("color replacements require an adapter-resolved offscreen layout")
+        update = prepare_color_scene_update(
+            current,
+            scene,
+            expected_revision=expected_revision,
+            current_revision=self.scene_revision(scene.id),
+        )
+        if update.revision == update.base_revision:
+            return update.revision
+        self.render(scene, _color_update=update, output_dpi=previous.figure.dpi)
+        return self.scene_revision(scene.id)
+
+    def inspect_scalar_color(
+        self, visual_id: str, *, index: int | tuple[int, int], scene_id: str | None = None
+    ):
+        """Read a known source address, independently of visible picking and occlusion."""
+        from gsp.protocol.color_mapping import inspect_scalar_color
+
+        self._require_open()
+        scene, _ = self._query_target(scene_id)
+        visual = next((v for v in scene.visuals if v.id == visual_id), None)
+        if visual is None:
+            raise ValueError("unknown scalar visual")
+        return inspect_scalar_color(
+            visual,
+            {s.id: s for s in scene.color_scales},
+            index=index,
+            bands={b.id: b for b in scene.contour_bands},
+            scene_revision=self.scene_revision(scene.id),
+        )
 
     def scene_revision(self, scene_id: str | None = None) -> int:
         """Return the revision of the latest successful render/update of a scene."""
@@ -657,6 +749,18 @@ class MatplotlibSession:
             return unsupported_query_result(
                 request,
                 "consumed_layout_stale_after_resize: rerender with a new layout before navigation or queries",
+            )
+
+        if COLORBAR_QUERY_V2_KIND in request.requested_extension_payload_kinds:
+            if COLORBAR_QUERY_V2_CAPABILITY not in self.capabilities.extensions:
+                return unsupported_query_result(request, "measured colorbar queries unavailable")
+
+            try:
+                rects = self._colorbar_rects(scene, result)
+            except ValueError as exc:
+                return unsupported_query_result(request, str(exc))
+            return measured_guide_query(
+                scene, request, body_rects=rects, scene_revision=self.scene_revision(scene.id)
             )
         if binding3d is not None:
             active_view = binding3d.view
