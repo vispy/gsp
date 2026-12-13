@@ -14,3 +14,9 @@ The canonical LUT arrays preserve the exact 256-entry RGBA8 results produced by 
 source baseline for gray, viridis, magma, plasma, inferno, and cividis. They are protocol data, not a
 runtime dependency on Matplotlib.
 
+
+Calendar records and resolver (`src/gsp/protocol/calendar.py`, `calendar_resolver.py`)
+are authored implementations, not imported archive code. Their default detached
+tables and algorithm controls were sampled from installed Matplotlib 3.11.2; the
+authored fixture `tests/fixtures/calendar_3112.json` records the installed `dates.py`
+SHA-256 and exact expected readings. Core has no Matplotlib runtime dependency.

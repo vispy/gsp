@@ -93,6 +93,8 @@ def _resolve_majors(
     tick_space: int | None,
 ) -> ResolvedTicks:
     start, end = _finite_range(data_range)
+    if tick_spec.kind == TickSpecKind.CALENDAR_V1:
+        raise ValueError("calendar-v1 requires resolve_calendar_ticks with full resolver input")
     if tick_spec.kind == TickSpecKind.AUTO_LOG_V1:
         if scale is None or scale.kind != AxisScaleKind.LOG:
             raise ValueError("auto-log-v1 ticks require a log axis scale")

@@ -414,6 +414,8 @@ def validate_guide_ticks_for_scale(guide: AxisGuide, scale: AxisScale) -> None:
     """The scale/tick-kind rules of GSP-SCENE-029/030/034 for a guide on ``scale``."""
     code = TransformDiagnosticCode.VIEW2D_UNSUPPORTED_SCALE.value
     kind = guide.tick_spec.kind
+    if kind is TickSpecKind.CALENDAR_V1 and not scale.is_linear:
+        raise ValueError(f"{code}: calendar-v1 ticks require a linear axis scale")
     if not scale.is_linear and kind is TickSpecKind.AUTO_LINEAR_NICE_V0:
         raise ValueError(
             f"{code}: axis guide {guide.id!r} uses linear automatic ticks on a "

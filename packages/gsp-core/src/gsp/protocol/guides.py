@@ -7,6 +7,7 @@ from enum import Enum
 import math
 
 from .axis_converters import AxisConverter
+from .calendar import CalendarTickSpecV1
 from .dashes import StrokeDash, validate_optional_stroke_dash
 from .ids import validate_id
 from .text_markup import TextMarkup, markup_field
@@ -45,6 +46,7 @@ class AxisSide(str, Enum):
 class TickSpecKind(str, Enum):
     """Tick authority for an axis guide."""
 
+    CALENDAR_V1 = "calendar-v1"
     NONE = "none"
     EXPLICIT = "explicit"
     AUTO_LINEAR_NICE_V0 = "auto-linear-nice-v0"
@@ -296,6 +298,12 @@ class TickSpec:
     target_count: int | None = 7
     minor_visible: bool = False
     minor: MinorTickSpec | None = None
+    calendar: CalendarTickSpecV1 | None = None
+
+    @classmethod
+    def calendar_spec(cls, descriptor: CalendarTickSpecV1) -> TickSpec:
+        """Detached, regenerable UTC calendar authority."""
+        return cls(kind=TickSpecKind.CALENDAR_V1, target_count=None, calendar=descriptor)
 
     @classmethod
     def auto_symlog(cls, *, minor: MinorTickSpec | None = None) -> TickSpec:
@@ -310,6 +318,21 @@ class TickSpec:
         )
 
     def __post_init__(self) -> None:
+        if self.kind == TickSpecKind.CALENDAR_V1:
+            if type(self.calendar) is not CalendarTickSpecV1:
+                raise TypeError("calendar-v1 ticks require CalendarTickSpecV1")
+            if (
+                self.explicit_values
+                or self.explicit_labels is not None
+                or self.target_count is not None
+                or self.minor is not None
+                or self.minor_visible
+            ):
+                raise ValueError(
+                    "calendar-v1 takes only calendar authority, no explicit or minor ticks"
+                )
+        elif self.calendar is not None:
+            raise ValueError("calendar authority requires calendar-v1 tick kind")
         if not isinstance(self.minor_visible, bool):
             raise TypeError("TickSpec minor_visible must be a bool")
         if self.minor_visible and self.kind != TickSpecKind.AUTO_LOG_V1:

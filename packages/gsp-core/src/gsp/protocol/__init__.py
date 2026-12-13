@@ -1192,3 +1192,35 @@ __all__ += [
 from .color_guides import ColorGuidePlan, ColorGuideQueryV2
 
 __all__ += ["ColorGuidePlan", "ColorGuideQueryV2"]
+
+from .calendar import (
+    CalendarCoordinatesV1,
+    CalendarZoneV1,
+    CalendarLocatorV1,
+    CalendarFormatterV1,
+    CalendarTickSpecV1,
+    CalendarResolverInputV1,
+    CalendarReadingsV1,
+    CoordinateRebaseV1,
+    calendar_missing_capabilities,
+)
+
+__all__ += [
+    "CalendarCoordinatesV1",
+    "CalendarZoneV1",
+    "CalendarLocatorV1",
+    "CalendarFormatterV1",
+    "CalendarTickSpecV1",
+    "CalendarResolverInputV1",
+    "CalendarReadingsV1",
+    "CoordinateRebaseV1",
+    "calendar_missing_capabilities",
+]
+
+from .calendar_resolver import (
+    CalendarResolutionError,
+    calendar_required_frequency,
+    resolve_calendar_ticks,
+)
+
+__all__ += ["CalendarResolutionError", "calendar_required_frequency", "resolve_calendar_ticks"]

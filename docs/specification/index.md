@@ -23,6 +23,7 @@ The words **must**, **must not**, **should**, and **may** describe requirements.
 | [Resources and data](resources.md) | Buffers, textures, data locality, and virtual sources
 | [Visual semantics](visuals.md) | Shared visual rules and each accepted visual family
 | [Views, transforms, and layout](views-layout.md) | Coordinate spaces, View2D, View3D, navigation, and resolved layout
+| [Detached UTC calendar axes](calendar.md) | Detached calendar authority, bounded CPU resolution, epoch coordinates and granular capabilities |
 | [Capabilities and diagnostics](capabilities.md) | Negotiation, adaptation, support states, and failures
 | [Queries and readback](queries.md) | Panel queries, result states, payloads, and snapshot coherence
 | [Transports and extensions](transports-extensions.md) | Encoding independence, local transport, manifests, and data sources

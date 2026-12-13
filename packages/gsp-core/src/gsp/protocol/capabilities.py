@@ -246,6 +246,18 @@ class AxisProviderCapability:
     supports_grid_z_order: bool = False
     # GSP-SCENE-025: mirrored anchors for the primary top x axis.
     supports_top_tick_label_rotation: bool = False
+    # Detached calendar records do not imply a provider implementation.
+    supports_calendar_descriptor: bool = False
+    supports_calendar_regeneration: bool = False
+    supports_calendar_offset_reading: bool = False
+    supports_calendar_coordinate_rebase: bool = False
+    calendar_zones: tuple[str, ...] = ()
+    calendar_formatter_kinds: tuple[str, ...] = ()
+    calendar_algorithms: tuple[str, ...] = ()
+    calendar_max_ticks: int = 0
+    calendar_runtime: str = "none"
+    calendar_frequencies: tuple[int, ...] = ()
+    calendar_interval_multiples: tuple[bool, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.provider_id:
@@ -260,6 +272,31 @@ class AxisProviderCapability:
         for scale in self.scales:
             if scale != "linear":
                 raise ValueError("only linear axis scales are supported in this slice")
+        from .calendar import CALENDAR_ALGORITHM, FREQUENCIES
+
+        for name in ("descriptor", "regeneration", "offset_reading", "coordinate_rebase"):
+            if type(getattr(self, f"supports_calendar_{name}")) is not bool:
+                raise ValueError(f"supports_calendar_{name} must be bool")
+        for name, known in (
+            ("calendar_zones", ("utc",)),
+            ("calendar_formatter_kinds", ("date-format", "concise-date")),
+            ("calendar_algorithms", (CALENDAR_ALGORITHM,)),
+            ("calendar_frequencies", FREQUENCIES),
+            ("calendar_interval_multiples", (True, False)),
+        ):
+            values = getattr(self, name)
+            if type(values) not in (tuple, list) or len(values) > len(known):
+                raise ValueError(f"{name} must be a bounded sequence")
+            expected_type = type(known[0])
+            if any(type(value) is not expected_type or value not in known for value in values):
+                raise ValueError(f"{name} has unsupported values")
+            if len(set(values)) != len(values):
+                raise ValueError(f"{name} has duplicate values")
+            object.__setattr__(self, name, tuple(values))
+        if type(self.calendar_max_ticks) is not int or not 0 <= self.calendar_max_ticks <= 64:
+            raise ValueError("calendar_max_ticks must be an integer in [0, 64]")
+        if self.calendar_runtime not in ("none", "host", "native", "wasm"):
+            raise ValueError("unknown calendar runtime")
         object.__setattr__(self, "minor_tick_kinds", tuple(self.minor_tick_kinds))
         from .guides import MinorTickKind
 

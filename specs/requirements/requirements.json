@@ -1246,6 +1246,18 @@
       ]
     },
     {
+      "destination": "docs/specification/calendar.md",
+      "domain": "scene",
+      "id": "GSP-SCENE-061",
+      "notes": "CPU protocol/resolver evidence only; renderer capabilities and native/WASM qualification are separate.",
+      "source": "Authored reviewed UTC calendar contract, 2026-12-14",
+      "statement": "calendar-v1 carries detached UTC calendar authority with bounded portable regeneration, original epoch-day readings and independent offset/rebase capabilities; unsupported combinations are refused before mutation.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_calendar_protocol.py"
+      ]
+    },
+    {
       "destination": "docs/specification/views-layout.md",
       "domain": "view",
       "id": "GSP-VIEW-001",
