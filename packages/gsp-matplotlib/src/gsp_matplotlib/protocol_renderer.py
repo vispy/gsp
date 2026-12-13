@@ -2171,8 +2171,7 @@ def _colorbar_bounds(
     """Return figure-fraction bounds for a colorbar placed next to ``axes``."""
     axes_box = axes.get_position()
     # Reserve the actual decorated edge, including ticks and the primary axis label.
-    renderer = axes.figure.canvas.get_renderer()
-    tight = axes.get_tightbbox(renderer)
+    tight = axes.get_tightbbox()
     decorated = axes_box if tight is None else tight.transformed(axes.figure.transFigure.inverted())
     canvas_width_px, canvas_height_px = _figure_canvas_size_px(axes.figure)
     if guide.orientation.value == "vertical":
