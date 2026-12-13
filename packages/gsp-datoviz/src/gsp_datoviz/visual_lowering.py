@@ -20,6 +20,7 @@ from gsp.protocol import (
     PixelVisual,
     PointVisual,
     PrimitiveVisual,
+    PrimitiveTopology,
     ScalarColorSlot,
     SegmentVisual,
     SphereVisual,
@@ -469,6 +470,19 @@ def add_primitive_visual(self: DatovizV04ProtocolRenderer, visual: PrimitiveVisu
             z_layer=self.grid_band,
         ),
     )
+    encoding = visual.color_encoding
+    if not is_3d and visual.topology is PrimitiveTopology.TRIANGLE_LIST and encoding is not None:
+        self.scalar_visuals[visual.id] = _ScalarVisualData(
+            visual_id=visual.id,
+            visual_family="primitive",
+            item_kind="triangle",
+            color_slot=encoding.slot,
+            values=encoding.values,
+            color_scale=resolve_color_scale(self.color_scales, encoding.color_scale_id),
+            alpha=encoding.alpha,
+            triangles=visual,
+            bands=(self.contour_bands or {}).get(encoding.bands_id),
+        )
     self.visuals[visual.id] = dvz_visual
     _record_transform_adaptation(self.transform_adaptations, visual.id, visual.transform)
     return dvz_visual

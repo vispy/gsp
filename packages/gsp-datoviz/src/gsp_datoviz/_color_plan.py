@@ -5,17 +5,33 @@ from __future__ import annotations
 import ctypes as ct
 from typing import Any
 
-import numpy as np
-from gsp.protocol import ColorbarGuide, ColorScale
-from gsp.protocol.color_mapping import palette_lut, requires_color_plan
+from gsp.protocol import (
+    ColorbarGuide,
+    ColorbarBodyKind,
+    ColorScale,
+    ContourBands,
+    ColorbarAxisTransform,
+)
+from gsp.protocol.color_mapping import guide_plan, requires_color_plan
 
 from ._state import DatovizV04Unsupported
 from .native_api import _require_datoviz_success
 
 
-def check_color_plan(dvz: Any, guide: ColorbarGuide, scale: ColorScale) -> None:
+def needs_plan(scale: ColorScale, guide: ColorbarGuide) -> bool:
+    return (
+        requires_color_plan(scale)
+        or guide.body.kind is not ColorbarBodyKind.CONTINUOUS
+        or guide.inverted
+        or guide.axis_transform is not ColorbarAxisTransform.LINEAR
+    )
+
+
+def check_color_plan(
+    dvz: Any, guide: ColorbarGuide, scale: ColorScale, bands: ContourBands | None = None
+) -> None:
     """Reject missing runtime support or unrepresentable plans before allocation."""
-    if not requires_color_plan(scale):
+    if not needs_plan(scale, guide):
         return
     if not all(
         callable(getattr(dvz, name, None))
@@ -25,34 +41,40 @@ def check_color_plan(dvz: Any, guide: ColorbarGuide, scale: ColorScale) -> None:
     plan = dvz.dvz_colorbar_plan()
     if not isinstance(plan, dvz.DvzColorbarPlan) or plan.struct_size != ct.sizeof(plan):
         raise DatovizV04Unsupported("color_plan_unsupported: incompatible DvzColorbarPlan ABI")
-    if len(guide.ticks) > 16 or len(palette_lut(scale)) > 65536:
+    resolved = guide_plan(scale, guide, bands=bands)
+    if (
+        len(resolved.ticks) > 16
+        or len(resolved.colors) > 65536
+        or len(resolved.minor_positions) > 256
+    ):
         raise DatovizV04Unsupported("color_plan_unsupported: native row or tick capacity")
-    for label in guide.tick_labels or ():
+    for label in resolved.labels:
         if "\x00" in label or len(label.encode("utf-8")) >= 128:
             raise DatovizV04Unsupported("color_plan_unsupported: invalid native tick label")
-    lo, hi = scale.normalize.vmin, scale.normalize.vmax
-    if not np.isfinite(hi - lo) or any(t < lo or t > hi for t in guide.ticks):
-        raise DatovizV04Unsupported("color_plan_unsupported: invalid tick domain")
 
 
-def set_color_plan(dvz: Any, bar: Any, guide: ColorbarGuide, scale: ColorScale) -> None:
+def set_color_plan(
+    dvz: Any, bar: Any, guide: ColorbarGuide, scale: ColorScale, bands: ContourBands | None = None
+) -> None:
     """The C setter takes an owned copy, including all strings, before returning."""
+    source = guide_plan(scale, guide, bands=bands)
     plan = dvz.dvz_colorbar_plan()
-    rows = np.ascontiguousarray(palette_lut(scale))
-    plan.count = len(rows)
-    edges = np.linspace(0, 1, len(rows) + 1, dtype=np.float64)
-    plan.edges = edges.ctypes.data_as(ct.POINTER(ct.c_double))
-    plan.colors = rows.ctypes.data_as(ct.POINTER(dvz.DvzColor))
-    lo, hi = scale.normalize.vmin, scale.normalize.vmax
-    ticks = np.asarray(guide.ticks or np.linspace(lo, hi, 5), dtype=np.float64)
-    positions = (ticks - lo) / (hi - lo)
-    plan.tick_count = len(ticks)
-    plan.tick_values = ticks.ctypes.data_as(ct.POINTER(ct.c_double))
-    plan.tick_positions = positions.ctypes.data_as(ct.POINTER(ct.c_double))
-    if guide.tick_labels:
-        plan.tick_labels = (ct.c_char_p * len(ticks))(
-            *(s.encode("utf-8") for s in guide.tick_labels)
-        )
+    plan.count = len(source.colors)
+    plan.edges = source.edges.ctypes.data_as(ct.POINTER(ct.c_double))
+    plan.colors = source.colors.ctypes.data_as(ct.POINTER(dvz.DvzColor))
+    plan.tick_count = len(source.ticks)
+    plan.tick_values = source.ticks.ctypes.data_as(ct.POINTER(ct.c_double))
+    plan.tick_positions = source.positions.ctypes.data_as(ct.POINTER(ct.c_double))
+    plan.tick_labels = (ct.c_char_p * plan.tick_count)(*(s.encode("utf-8") for s in source.labels))
+    plan.tick_markup = source.markup.ctypes.data_as(ct.POINTER(ct.c_uint8))
+    plan.minor_count = len(source.minor_positions)
+    plan.minor_positions = source.minor_positions.ctypes.data_as(ct.POINTER(ct.c_double))
+    plan.low_fraction = source.low_fraction
+    plan.high_fraction = source.high_fraction
+    plan.low_color = dvz.DvzColor(*source.low_color)
+    plan.high_color = dvz.DvzColor(*source.high_color)
+    plan.rectangular = source.rectangular
+    plan.inverted = source.inverted
     _require_datoviz_success(
         dvz.dvz_colorbar_set_plan(bar, ct.byref(plan)), "Datoviz colorbar plan rejected"
     )

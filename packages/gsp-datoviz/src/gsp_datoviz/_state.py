@@ -17,6 +17,8 @@ from gsp.protocol import (
     MarkerShape,
     PanByAction,
     PrimitiveTopology,
+    PrimitiveVisual,
+    ContourBands,
     ResetViewAction,
     ResolvedLayoutSnapshot,
     ScalarColorSlot,
@@ -481,6 +483,8 @@ class _ScalarVisualData:
     alpha: float = 1.0
     edge_ends: tuple[int, ...] = ()
     image: ImageVisual | None = None
+    triangles: PrimitiveVisual | None = None
+    bands: ContourBands | None = None
 
 
 @dataclass

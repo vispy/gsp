@@ -14,8 +14,8 @@ import numpy.typing as npt
 from gsp.frames import FrameSubscription
 from gsp.path_rendering import PathRenderingOptions
 
-from gsp.protocol.color_mapping import requires_color_plan
-from ._color_plan import check_color_plan, set_color_plan
+from gsp.protocol import ContourBands
+from ._color_plan import check_color_plan, set_color_plan, needs_plan
 from gsp.protocol import (
     GuideLabelPosition,
     TextMarkup,
@@ -939,6 +939,7 @@ class DatovizV04ProtocolRenderer:
     frame_close: Callable[[], None] | None = field(default=None, init=False)
     dvz: Any = None
     color_scales: Mapping[str, ColorScale] | None = None
+    contour_bands: Mapping[str, ContourBands] | None = None
     texture_resources: Mapping[str, Texture2D] | None = None
     width: int = 800
     height: int = 600
@@ -978,7 +979,7 @@ class DatovizV04ProtocolRenderer:
     # GSP-SCENE-026: TextVisual ids attached with ClipScope.PANEL.
     panel_clip_visual_ids: frozenset[str] = frozenset()
     sampled_fields: dict[str, Any] = field(default_factory=dict, init=False)
-    native_scales: dict[str, Any] = field(default_factory=dict, init=False)
+    native_scales: dict[str | tuple[str, str], Any] = field(default_factory=dict, init=False)
     native_colormaps: dict[str, Any] = field(default_factory=dict, init=False)
     colorbars: dict[str, Any] = field(default_factory=dict, init=False)
     resolved_canvas: ResolvedCanvas = field(init=False)
@@ -1361,7 +1362,8 @@ class DatovizV04ProtocolRenderer:
         """Create a native Datoviz colorbar bound to the guide's color scale."""
         require_position(self.dvz, COLORBAR_SETTER, guide.label_position)
         scale = resolve_color_scale(self.color_scales, guide.color_scale_id)
-        check_color_plan(self.dvz, guide, scale)
+        bands = (self.contour_bands or {}).get(guide.body.bands_id)
+        check_color_plan(self.dvz, guide, scale, bands)
         diagnostics = _datoviz_colorbar_diagnostics(self.dvz)
         if diagnostics:
             raise DatovizV04Unsupported(
@@ -1401,8 +1403,8 @@ class DatovizV04ProtocolRenderer:
             "Datoviz colorbar anchor configuration failed",
         )
         _configure_colorbar_format(self.dvz, colorbar)
-        if requires_color_plan(scale):
-            set_color_plan(self.dvz, colorbar, guide, scale)
+        if needs_plan(scale, guide):
+            set_color_plan(self.dvz, colorbar, guide, scale, bands)
         else:
             _configure_colorbar_ticks(self.dvz, colorbar, guide)
         if guide.label:
@@ -1413,8 +1415,9 @@ class DatovizV04ProtocolRenderer:
         return colorbar
 
     def _create_native_colorbar_scale(self, scale: ColorScale, guide: ColorbarGuide) -> Any:
-        if scale.id in self.native_scales:
-            return self.native_scales[scale.id]
+        key = (scale.id, "plan") if needs_plan(scale, guide) else scale.id
+        if key in self.native_scales:
+            return self.native_scales[key]
 
         desc = self.dvz.dvz_scale_desc()
         if hasattr(desc, "kind"):
@@ -1428,8 +1431,8 @@ class DatovizV04ProtocolRenderer:
             raise DatovizV04Unsupported("Datoviz scale allocation failed")
         self.dvz.dvz_scale_set_domain(native_scale, scale.normalize.vmin, scale.normalize.vmax)
         self.dvz.dvz_scale_set_view_range(native_scale, scale.normalize.vmin, scale.normalize.vmax)
-        if requires_color_plan(scale):
-            self.native_scales[scale.id] = native_scale
+        if needs_plan(scale, guide):
+            self.native_scales[key] = native_scale
             return native_scale
         colormap = self.dvz.dvz_colormap_builtin(
             self.scene, _builtin_colormap_value(self.dvz, scale.colormap.id)
@@ -1438,7 +1441,7 @@ class DatovizV04ProtocolRenderer:
             raise DatovizV04Unsupported("Datoviz colormap allocation failed")
         self.dvz.dvz_scale_set_colormap(native_scale, colormap)
         self.native_colormaps[scale.id] = colormap
-        self.native_scales[scale.id] = native_scale
+        self.native_scales[key] = native_scale
         return native_scale
 
     def show(self, *, frame_count: int = 0) -> None:

@@ -266,9 +266,13 @@ class DatovizSession:
         for axis in scene.axis_guides:
             require_position(self._dvz, AXIS_SETTER, axis.label_position)
         scales = {scale.id: scale for scale in scene.color_scales}
+        bands = {b.id: b for b in scene.contour_bands}
         for colorbar in scene.colorbar_guides:
             check_color_plan(
-                self._dvz, colorbar, resolve_color_scale(scales, colorbar.color_scale_id)
+                self._dvz,
+                colorbar,
+                resolve_color_scale(scales, colorbar.color_scale_id),
+                bands.get(colorbar.body.bands_id),
             )
             require_position(self._dvz, COLORBAR_SETTER, colorbar.label_position)
         axes_ids = {
@@ -1038,6 +1042,7 @@ class DatovizSession:
             figure_layers=scene.figure_layers,
             view2d_links=scene.view2d_links,
             color_scales={item.id: item for item in scene.color_scales},
+            contour_bands={item.id: item for item in scene.contour_bands},
             texture_resources={item.id: item for item in scene.textures},
             canvas_size=(
                 _canvas_size_for_consumed_layout(layout_snapshot)

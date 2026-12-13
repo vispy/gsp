@@ -130,6 +130,21 @@ def _scalar_payload_for_query_result(
 ) -> ScalarColorQueryPayload | ScalarColorQueryV2 | None:
     item_id: int | None = None
     texel: tuple[int, int] | None = None
+    if metadata.triangles is not None:
+        from gsp.protocol.color_mapping import inspect_scalar_color
+
+        if result.item_id is None:
+            return None
+        try:
+            return inspect_scalar_color(
+                metadata.triangles,
+                {metadata.color_scale.id: metadata.color_scale},
+                index=result.item_id,
+                bands=None if metadata.bands is None else {metadata.bands.id: metadata.bands},
+            )
+        except ValueError:
+            # Gouraud triangles have no single source scalar.
+            return None
     if metadata.item_kind in ("point", "marker"):
         if result.item_id is None:
             return None

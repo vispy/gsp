@@ -650,7 +650,7 @@ def _decorate_scalar_query_result(
                 panel_coordinate=request.coordinate,
                 diagnostic=(
                     "scalar_query_source_unavailable: Datoviz query hit could not "
-                    "be matched to a retained scalar-colored point or image visual"
+                    "be matched to a retained scalar-colored visual"
                 ),
             )
         return result
@@ -683,7 +683,7 @@ def _decorate_scalar_query_result(
                 panel_coordinate=request.coordinate,
                 diagnostic=(
                     "scalar_query_source_unavailable: Datoviz query hit did not "
-                    "include a usable point item id or image texel id"
+                    "include a usable scalar item, triangle or image texel id"
                 ),
             )
         return result

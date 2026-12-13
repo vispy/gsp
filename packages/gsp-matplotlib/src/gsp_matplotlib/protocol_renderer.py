@@ -44,6 +44,8 @@ from gsp.protocol import (
     CanvasSize,
     ColorScale,
     ColorbarGuide,
+    ColorbarBodyKind,
+    ContourBands,
     ColorbarOrientation,
     ExplicitPanelLayoutV1,
     LogicalPixelRect,
@@ -271,6 +273,7 @@ def render_protocol_scene_with_layout(
     axis_guides: Iterable[AxisGuide] = (),
     panel_text_guides: Iterable[PanelTextGuide] = (),
     colorbar_guides: Iterable[ColorbarGuide] = (),
+    contour_bands: Mapping[str, ContourBands] | None = None,
     color_scales: Mapping[str, ColorScale] | None = None,
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
     snapshot_id: str = "layout:matplotlib",
@@ -305,6 +308,7 @@ def render_protocol_scene_with_layout(
             axis_guides=axis_guides,
             panel_text_guides=panel_text_guides,
             colorbar_guides=colorbar_guides,
+            contour_bands=contour_bands,
             color_scales=color_scales,
             transform_resources=transform_resources,
             snapshot_id=snapshot_id,
@@ -338,6 +342,7 @@ def _render_protocol_scene_with_layout(
     axis_guides: Iterable[AxisGuide] = (),
     panel_text_guides: Iterable[PanelTextGuide] = (),
     colorbar_guides: Iterable[ColorbarGuide] = (),
+    contour_bands: Mapping[str, ContourBands] | None = None,
     color_scales: Mapping[str, ColorScale] | None = None,
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
     snapshot_id: str = "layout:matplotlib",
@@ -479,7 +484,15 @@ def _render_protocol_scene_with_layout(
             axes.set_axis_off()
         render_panel_text_guides(axes, panel_text_guide_tuple)
         colorbars = [
-            (guide, render_colorbar_guide(axes, guide, color_scales=color_scale_map).ax)
+            (
+                guide,
+                render_colorbar_guide(
+                    axes,
+                    guide,
+                    color_scales=color_scale_map,
+                    bands=(contour_bands or {}).get(guide.body.bands_id),
+                ).ax,
+            )
             for guide in colorbar_guide_tuple
         ]
         # No outer padding: only the sides a guide actually needs leave the allocation.
@@ -544,7 +557,15 @@ def _render_protocol_scene_with_layout(
         if layout_snapshot is not None:
             _place_consumed_title_artists(figure, axes, panel_text_guide_tuple, layout_snapshot)
         colorbars = [
-            (guide, render_colorbar_guide(axes, guide, color_scales=color_scale_map).ax)
+            (
+                guide,
+                render_colorbar_guide(
+                    axes,
+                    guide,
+                    color_scales=color_scale_map,
+                    bands=(contour_bands or {}).get(guide.body.bands_id),
+                ).ax,
+            )
             for guide in colorbar_guide_tuple
         ]
 
@@ -2130,23 +2151,33 @@ def render_colorbar_guide(
     guide: ColorbarGuide,
     *,
     color_scales: Mapping[str, ColorScale],
+    bands: ContourBands | None = None,
 ) -> matplotlib.colorbar.Colorbar:
-    """Render a semantic colorbar guide for one Matplotlib axes."""
+    """Render a guide with the same exact body fractions as the native plan."""
+    from gsp.protocol.color_mapping import guide_plan
+
     scale = resolve_color_scale(color_scales, guide.color_scale_id)
-    norm = matplotlib.colors.Normalize(
-        vmin=scale.normalize.vmin, vmax=scale.normalize.vmax, clip=scale.normalize.clip
-    )
-    mappable = matplotlib.cm.ScalarMappable(
-        norm=norm,
-        cmap=listed_colormap_for_scale(scale),
-    )
-    cax_bounds = _colorbar_bounds(axes, guide)
-    cax = axes.figure.add_axes(cax_bounds)
+    plan = None
+    options = {}
+    if guide.body.kind is ColorbarBodyKind.CONTINUOUS:
+        norm = matplotlib.colors.Normalize(
+            vmin=scale.normalize.vmin, vmax=scale.normalize.vmax, clip=scale.normalize.clip
+        )
+        cmap = listed_colormap_for_scale(scale)
+    else:
+        plan = guide_plan(scale, guide, bands=bands)
+        # Coordinates are already resolved. BoundaryNorm assigns one row per cell.
+        cmap = matplotlib.colors.ListedColormap(plan.colors.astype(np.float64) / 255.0)
+        norm = matplotlib.colors.BoundaryNorm(plan.edges, len(plan.colors))
+        options = dict(boundaries=plan.edges, spacing="proportional")
+    mappable = matplotlib.cm.ScalarMappable(norm=norm, cmap=cmap)
+    cax = axes.figure.add_axes(_colorbar_bounds(axes, guide))
     colorbar = axes.figure.colorbar(
         mappable,
         cax=cax,
         orientation=guide.orientation.value,
         location=guide.placement.value,
+        **options,
     )
     horizontal = guide.orientation is ColorbarOrientation.HORIZONTAL
     colorbar.set_label(
@@ -2154,10 +2185,12 @@ def render_colorbar_guide(
         loc=label_loc(guide.label_position, horizontal=horizontal),
         **text_kwargs(guide.label_markup),
     )
-    if guide.ticks:
-        colorbar.set_ticks(guide.ticks)
-    if guide.tick_labels is not None:
-        colorbar.set_ticklabels(guide.tick_labels)
+    if plan is not None:
+        colorbar.set_ticks(plan.positions, labels=plan.labels)
+    elif guide.ticks:
+        colorbar.set_ticks(guide.ticks, labels=guide.tick_labels)
+    if guide.inverted:
+        colorbar.long_axis.set_inverted(True)
     colorbar.ax.tick_params(labelsize=8, length=4, width=0.8)
     colorbar.ax.xaxis.label.set_fontsize(8)
     colorbar.ax.yaxis.label.set_fontsize(8)

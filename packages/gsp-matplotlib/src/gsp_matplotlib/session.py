@@ -39,6 +39,8 @@ from gsp.protocol import (
     PointVisual,
     QueryCoordinateSpace,
     PathVisual,
+    PrimitiveVisual,
+    PrimitiveTopology,
     QueryHitPolicy,
     QueryStatus,
     QueryRequest,
@@ -54,7 +56,7 @@ from gsp.protocol import (
     resolve_view3d_projection_snapshot,
 )
 
-from ._scalar_path_query import scalar_path_query
+from ._scalar_path_query import scalar_path_query, scalar_triangle_query
 from ._polar_guides import active_plot_rect
 from ._polar_query import query_projected_panel
 from ._xform import plan_xform, projected_view, refuse_unrealized_xform
@@ -270,6 +272,7 @@ class MatplotlibSession:
                         guide for guide in scene.colorbar_guides if guide.panel_id == panel.id
                     ),
                     color_scales={item.id: item for item in scene.color_scales},
+                    contour_bands={item.id: item for item in scene.contour_bands},
                     transform_resources={item.id: item for item in scene.transforms},
                     canvas_size=scene.canvas_size,
                     output_dpi=output_dpi,
@@ -694,7 +697,15 @@ class MatplotlibSession:
         def queryable(visual: Any) -> bool:
             return isinstance(visual, _QUERYABLE_VISUAL_TYPES) or (
                 scalar_request
-                and isinstance(visual, PathVisual)
+                and (
+                    isinstance(visual, PathVisual)
+                    or (
+                        isinstance(visual, PrimitiveVisual)
+                        and visual.topology is PrimitiveTopology.TRIANGLE_LIST
+                        and visual.transform is None
+                        and visual.coordinate_space is CoordinateSpace.DATA
+                    )
+                )
                 and visual.color_encoding is not None
                 and visual.positions.shape[1] == 2
             )
@@ -753,6 +764,10 @@ class MatplotlibSession:
                     if isinstance(visual, PointVisual)
                     else scalar_path_query(scene, result, visual)
                     if isinstance(visual, PathVisual)
+                    else scalar_triangle_query(
+                        scene, result, lower_query_visual(query_axes, visual)
+                    )
+                    if isinstance(visual, PrimitiveVisual)
                     else None
                 ),
             )
