@@ -82,3 +82,9 @@ and retain the source basis even when a log contour changes its effective guide-
 Shared guide inversion/hit semantics cover body and ends; adapters still own physical shape picking,
 resource lifetime and measured pixels. Finite source addresses remain inspectable through masks;
 nonfinite source provenance never invents a JSON numeric value.
+
+The fourth core milestone adds stock logarithmic scalar mapping, independent guide coordinates,
+explicitly empty major ticks, and per-label major/minor plain/math modes. This extends the original
+colorbar tick restriction using the existing restricted mathtext capability; axis tick markup remains
+unchanged. Source precision differences at rounded log endpoints are diagnosed by importers rather
+than changing authored GSP source-comparison semantics or failing valid authored scenes.

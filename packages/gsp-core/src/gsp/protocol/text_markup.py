@@ -12,7 +12,8 @@ approved v1 subset (FORMULA_ENGINE_SPEC plus PLAN-MATH-SCOPE-1):
   protocol with ``GSP_TEXT_MARKUP_UNCLOSED_MATH``: Matplotlib would draw it as plain text
   while a native engine refuses ``syntax.unclosed_math``, so neither reading is portable.
 - A MATHTEXT string that holds math must be one line: multiline math is refused (MC1).
-- Tick labels never take markup; they always use the plain path.
+- Axis tick labels use the plain path. Color-plan guides may explicitly opt each
+  major or minor colorbar tick label into the same restricted markup subset.
 
 A renderer draws MATHTEXT items only when it advertises ``text.markup.mathtext.v1`` in
 ``FontLayoutCapability.text_markups``. Otherwise it refuses by that capability name; it
@@ -226,6 +227,32 @@ def scene_markup_items(scene: Scene) -> Iterator[MarkupItem]:
     for colorbar in scene.colorbar_guides:
         if colorbar.label_markup is math and colorbar.label:
             yield MarkupItem("colorbar_label", colorbar.id, colorbar.label, math)
+        for kind, modes, labels, ticks, size in (
+            (
+                "colorbar_tick",
+                colorbar.tick_label_markups,
+                colorbar.tick_labels,
+                colorbar.ticks,
+                None,
+            ),
+            (
+                "colorbar_minor_tick",
+                colorbar.minor_tick_label_markups,
+                colorbar.minor_tick_labels,
+                colorbar.minor_ticks,
+                colorbar.style.minor_tick_label_size_px,
+            ),
+        ):
+            if modes is None:
+                continue
+            texts = (
+                labels
+                if labels is not None
+                else tuple(format(float(value), ".6g") for value in ticks)
+            )
+            for index, (mode, text) in enumerate(zip(modes, texts)):
+                if mode is math and text:
+                    yield MarkupItem(kind, f"{colorbar.id}[{index}]", text, math, size)
     for legend in scene.legend_guides:
         if legend.title_markup is math and legend.title:
             size = legend.layout.title_font_size_px

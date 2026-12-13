@@ -46,6 +46,7 @@ class NormalizeKind(str, Enum):
 
     LINEAR = "linear"
     BOUNDARY = "boundary"
+    LOG = "log"
 
 
 class ColorbarExtend(str, Enum):
@@ -264,6 +265,25 @@ class LinearNormalize:
             raise TypeError("clip must be a bool")
 
 
+@dataclass(frozen=True, slots=True)
+class LogNormalize:
+    """Stock log10 mapping; clipping determines the nonpositive policy."""
+
+    vmin: float
+    vmax: float
+    clip: bool = False
+    kind: NormalizeKind = NormalizeKind.LOG
+
+    def __post_init__(self) -> None:
+        LinearNormalize(self.vmin, self.vmax, self.clip)
+        if self.kind is not NormalizeKind.LOG:
+            raise TypeError("kind must be NormalizeKind.LOG")
+        if self.vmin <= 0 or self.vmax <= 0:
+            raise ValueError("log normalization limits must be strictly positive")
+        if not np.log10(self.vmin) < np.log10(self.vmax):
+            raise ValueError("log normalization domain collapses in binary64")
+
+
 def _validate_edges(edges: ScalarArray) -> None:
     _validate_scalar_values(edges, field_name="edges")
     if edges.ndim != 1 or not 2 <= len(edges) <= MAX_LISTED_PALETTE_ROWS + 1:
@@ -420,7 +440,7 @@ class ColorScale:
 
     id: str
     colormap: ColorMapRef | ListedPalette
-    normalize: LinearNormalize | BoundaryNormalize
+    normalize: LinearNormalize | BoundaryNormalize | LogNormalize
     description: str | None = None
     extremes: ExtremeColors = field(default_factory=ExtremeColors)
 
@@ -428,8 +448,8 @@ class ColorScale:
         validate_id(self.id)
         if not isinstance(self.colormap, (ColorMapRef, ListedPalette)):
             raise TypeError("colormap must be a ColorMapRef or ListedPalette")
-        if not isinstance(self.normalize, (LinearNormalize, BoundaryNormalize)):
-            raise TypeError("normalize must be LinearNormalize or BoundaryNormalize")
+        if not isinstance(self.normalize, (LinearNormalize, BoundaryNormalize, LogNormalize)):
+            raise TypeError("normalize must be LinearNormalize, LogNormalize or BoundaryNormalize")
         if isinstance(self.normalize, BoundaryNormalize):
             count = len(self.colormap.rgba8) if isinstance(self.colormap, ListedPalette) else 256
             reserved = int(
@@ -513,6 +533,9 @@ class ColorbarGuideStyle:
     label_gap_px: float = 6.0
     min_length_px: float = 160.0
     length_fraction: float = 0.62
+    minor_tick_length_px: float = 3.0
+    minor_tick_width_px: float = 0.8
+    minor_tick_label_size_px: float = 8.0
 
     def __post_init__(self) -> None:
         _validate_positive_finite("ramp_width_px", self.ramp_width_px)
@@ -522,6 +545,11 @@ class ColorbarGuideStyle:
         _validate_positive_finite("length_fraction", self.length_fraction)
         if self.length_fraction > 1.0:
             raise ValueError("length_fraction must be <= 1")
+        for name in ("minor_tick_length_px", "minor_tick_width_px"):
+            value = getattr(self, name)
+            if not np.isfinite(value) or value < 0:
+                raise ValueError("minor tick dimensions must be finite and nonnegative")
+        _validate_positive_finite("minor_tick_label_size_px", self.minor_tick_label_size_px)
 
 
 @dataclass(frozen=True, slots=True)
@@ -548,9 +576,22 @@ class ColorbarGuide:
     inverted: bool = False
     ends: GuideEnds = field(default_factory=GuideEnds)
     anchor_fraction: float = 0.5
+    auto_ticks: bool = True
+    tick_label_markups: tuple[TextMarkup, ...] | None = None
+    minor_ticks: tuple[float, ...] = ()
+    minor_tick_labels: tuple[str, ...] | None = None
+    minor_tick_label_markups: tuple[TextMarkup, ...] | None = None
 
     def __post_init__(self) -> None:
-        for name in ("linked_visual_ids", "ticks", "tick_labels"):
+        for name in (
+            "linked_visual_ids",
+            "ticks",
+            "tick_labels",
+            "minor_ticks",
+            "minor_tick_labels",
+            "tick_label_markups",
+            "minor_tick_label_markups",
+        ):
             value = getattr(self, name)
             if value is not None:
                 object.__setattr__(self, name, tuple(value))
@@ -584,6 +625,8 @@ class ColorbarGuide:
             raise TypeError("axis_transform must be ColorbarAxisTransform")
         if type(self.inverted) is not bool:
             raise TypeError("inverted must be a bool")
+        if type(self.auto_ticks) is not bool:
+            raise TypeError("auto_ticks must be a bool")
         if not isinstance(self.ends, GuideEnds):
             raise TypeError("ends must be GuideEnds")
         if not np.isfinite(self.anchor_fraction) or not 0 <= self.anchor_fraction <= 1:
@@ -597,6 +640,34 @@ class ColorbarGuide:
                 raise ValueError("tick_labels length must match ticks")
             if any(not isinstance(label, str) for label in self.tick_labels):
                 raise TypeError("tick_labels entries must be strings")
+        if len(self.minor_ticks) > MAX_LISTED_PALETTE_ROWS or any(
+            not np.isfinite(v) for v in self.minor_ticks
+        ):
+            raise ValueError("minor ticks must be finite and bounded")
+        if self.minor_tick_labels is not None and (
+            len(self.minor_tick_labels) != len(self.minor_ticks)
+            or any(not isinstance(v, str) for v in self.minor_tick_labels)
+        ):
+            raise ValueError("minor labels must match minor tick values")
+        for field_name, ticks, labels in (
+            ("tick_label_markups", self.ticks, self.tick_labels),
+            ("minor_tick_label_markups", self.minor_ticks, self.minor_tick_labels),
+        ):
+            modes = getattr(self, field_name)
+            if modes is not None:
+                if len(modes) != len(ticks):
+                    raise ValueError("tick markup count must match explicit tick values")
+                texts = (
+                    labels if labels is not None else tuple(format(float(v), ".6g") for v in ticks)
+                )
+                object.__setattr__(
+                    self,
+                    field_name,
+                    tuple(
+                        markup_field(mode, text, field_name=field_name)
+                        for mode, text in zip(modes, texts)
+                    ),
+                )
 
     def to_dict(self) -> dict[str, object]:
         from .color_codec import colorbar_to_dict

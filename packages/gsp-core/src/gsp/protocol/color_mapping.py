@@ -17,6 +17,7 @@ from .color import (
     ColorScale,
     ExtremeColors,
     ListedPalette,
+    LogNormalize,
     ScalarRangeClass,
     ScalarInvalidReason,
     validate_scalar_validity,
@@ -87,7 +88,7 @@ def requires_color_plan(scale: ColorScale) -> bool:
     """Whether a legacy S026 reader must reject this scale before allocation."""
     return (
         not isinstance(scale.colormap, ColorMapRef)
-        or isinstance(scale.normalize, BoundaryNormalize)
+        or isinstance(scale.normalize, (BoundaryNormalize, LogNormalize))
         or not scale.normalize.clip
         or scale.extremes != ExtremeColors()
     )
@@ -139,13 +140,31 @@ def map_scalar_value(
     normalize = scale.normalize
     if isinstance(normalize, BoundaryNormalize):
         return _map_boundary_value(source, scale, alpha=alpha)
-    raw = (source - normalize.vmin) / (normalize.vmax - normalize.vmin)
-    if not np.isfinite(raw):
+    if isinstance(normalize, LogNormalize):
+        if source <= 0 and not normalize.clip:
+            return map_scalar_value(
+                source, scale, alpha=alpha, valid=False, invalid_reason="nonpositive"
+            )
+        raw = (
+            None
+            if source <= 0
+            else float(
+                (np.log10(source) - np.log10(normalize.vmin))
+                / (np.log10(normalize.vmax) - np.log10(normalize.vmin))
+            )
+        )
+    else:
+        raw = (source - normalize.vmin) / (normalize.vmax - normalize.vmin)
+    if raw is not None and not np.isfinite(raw):
         raise ValueError("normalized coordinate must be finite in binary64")
-    clipped = float(np.clip(raw, 0.0, 1.0))
-    if raw < 0.0:
+    if source == normalize.vmin:
+        raw = 0.0
+    elif source == normalize.vmax:
+        raw = 1.0
+    clipped = 0.0 if raw is None else float(np.clip(raw, 0.0, 1.0))
+    if source < normalize.vmin:
         range_class = ScalarRangeClass.UNDER
-    elif raw > 1.0:
+    elif source > normalize.vmax:
         range_class = ScalarRangeClass.OVER
     else:
         range_class = ScalarRangeClass.IN_RANGE
@@ -163,7 +182,7 @@ def map_scalar_value(
     rgba[3] *= float(alpha)
     return ScalarColorResult(
         source_value=source,
-        normalized_value_raw=float(raw),
+        normalized_value_raw=None if raw is None else float(raw),
         normalized_value_clipped=clipped,
         range_class=range_class,
         lut_index=lut_index,
@@ -195,6 +214,8 @@ def map_scalar_values(
     normalize = scale.normalize
     if isinstance(normalize, BoundaryNormalize):
         return _map_boundary_values(array, scale, alpha=alpha)
+    if isinstance(normalize, LogNormalize):
+        return _map_log_values(array, scale, alpha=alpha)
     with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
         raw = (array - normalize.vmin) / (normalize.vmax - normalize.vmin)
     if not np.isfinite(raw).all():
@@ -493,7 +514,13 @@ def image_requires_color_plan(image) -> bool:
 
 
 def guide_requires_color_plan(guide) -> bool:
-    from .color import ColorbarBody, ColorbarSpacing, ColorbarAxisTransform, GuideEnds
+    from .color import (
+        ColorbarBody,
+        ColorbarSpacing,
+        ColorbarAxisTransform,
+        GuideEnds,
+        ColorbarGuideStyle,
+    )
 
     return (
         guide.body != ColorbarBody()
@@ -502,4 +529,62 @@ def guide_requires_color_plan(guide) -> bool:
         or guide.inverted
         or guide.ends != GuideEnds()
         or guide.anchor_fraction != 0.5
+        or not guide.auto_ticks
+        or guide.tick_label_markups is not None
+        or bool(guide.minor_ticks)
+        or guide.minor_tick_labels is not None
+        or guide.minor_tick_label_markups is not None
+        or any(
+            getattr(guide.style, name) != getattr(ColorbarGuideStyle(), name)
+            for name in ("minor_tick_length_px", "minor_tick_width_px", "minor_tick_label_size_px")
+        )
     )
+
+
+def _map_log_values(
+    array: npt.NDArray[np.float64], scale: ColorScale, *, alpha: float
+) -> npt.NDArray[np.float64]:
+    norm = scale.normalize
+    assert isinstance(norm, LogNormalize)
+    safe = np.where(array > 0, array, norm.vmin)
+    raw = (np.log10(safe) - np.log10(norm.vmin)) / (np.log10(norm.vmax) - np.log10(norm.vmin))
+    raw = np.where(array == norm.vmin, 0.0, np.where(array == norm.vmax, 1.0, raw))
+    lut = palette_lut(scale)
+    indices = np.minimum(len(lut) - 1, np.floor(np.clip(raw, 0, 1) * len(lut))).astype(np.intp)
+    rgba = lut[indices].astype(np.float64)
+    if not norm.clip:
+        rgba = np.where(
+            (array < norm.vmin)[..., None],
+            scale.extremes.under if scale.extremes.under is not None else lut[0],
+            rgba,
+        )
+        rgba = np.where(
+            (array > norm.vmax)[..., None],
+            scale.extremes.over if scale.extremes.over is not None else lut[-1],
+            rgba,
+        )
+        rgba = np.where((array <= 0)[..., None], scale.extremes.bad or (0, 0, 0, 0), rgba)
+    rgba /= 255
+    rgba[..., 3] *= alpha
+    return rgba
+
+
+def inverse_normalize(scale: ColorScale, coordinates: npt.ArrayLike) -> npt.NDArray[np.float64]:
+    """Invert ordinary continuous row coordinates, snapping the exact endpoints."""
+    norm = scale.normalize
+    if isinstance(norm, BoundaryNormalize):
+        raise ValueError("indexed bins have no continuous inverse")
+    t = np.asarray(coordinates, dtype=np.float64)
+    if not np.isfinite(t).all() or np.any(t < 0) or np.any(t > 1):
+        raise ValueError("normalized coordinates must be finite and inside [0,1]")
+    if isinstance(norm, LogNormalize):
+        with np.errstate(over="ignore", invalid="ignore"):
+            result = np.power(
+                10.0, np.log10(norm.vmin) + t * (np.log10(norm.vmax) - np.log10(norm.vmin))
+            )
+    else:
+        result = norm.vmin + t * (norm.vmax - norm.vmin)
+    result = np.where(t == 0, norm.vmin, np.where(t == 1, norm.vmax, result))
+    if not np.isfinite(result).all():
+        raise ValueError("inverse normalization is not representable in binary64")
+    return result

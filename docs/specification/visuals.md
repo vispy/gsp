@@ -293,3 +293,19 @@ source would select endpoint rows. `anchor_fraction` positions the shortened tot
 shared guide hit helper inspects physical body fractions, applies inversion once and returns
 `gsp.colorbar-query@0.2` with semantic provenance and revision; extension hits have no invented
 body coordinate. Adapter picking additionally checks the actual extension triangle's lateral area.
+
+`LogNormalize(vmin, vmax, clip=False)` uses binary64 log10 coordinates with strictly positive,
+noncollapsed transformed limits. Positive out-of-domain values retain source-comparison range
+classification. Unclipped nonpositive values are bad with a nonpositive reason; clipped nonpositive
+values select the first row with under classification and an absent raw logarithmic coordinate.
+Explicit masks precede either policy. Exact endpoints snap to zero/one. A source LogNorm can round
+an adjacent out-of-range value to an endpoint; authored GSP retains its declared under/over color.
+A source importer must diagnose that source color/precision mismatch explicitly.
+
+Continuous palette cell edges are inverse-normalized k/N coordinates mapped through the independent
+guide function. `auto_ticks=False` distinguishes an explicitly empty major tick set from automatic
+selection. Explicit major and minor label markup is per label, defaults plain and uses the existing
+restricted mathtext capability; dollar characters never infer markup. Minor tick values/labels and
+style are explicit and use the same body-coordinate function as majors. Core plans preserve all
+requested items; adapters must advertise and enforce their own labeled/unlabeled tick limits before
+allocation. Legacy guide JSON omits new fields and keeps its original style defaults.

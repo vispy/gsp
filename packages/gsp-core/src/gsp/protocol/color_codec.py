@@ -19,6 +19,7 @@ from .color import (
     ExtremeColors,
     LinearNormalize,
     ListedPalette,
+    LogNormalize,
 )
 from .color_mapping import requires_color_plan, guide_requires_color_plan
 
@@ -122,10 +123,12 @@ def _normalize_to_dict(scale: ColorScale) -> dict[str, object]:
             clip=norm.clip,
             extend=norm.extend.value,
         )
-    return dict(kind="linear", vmin=norm.vmin, vmax=norm.vmax, clip=norm.clip)
+    return dict(kind=norm.kind.value, vmin=norm.vmin, vmax=norm.vmax, clip=norm.clip)
 
 
-def _normalize_from_dict(payload: object, schema: str) -> LinearNormalize | BoundaryNormalize:
+def _normalize_from_dict(
+    payload: object, schema: str
+) -> LinearNormalize | BoundaryNormalize | LogNormalize:
     if isinstance(payload, dict) and payload.get("kind") == "boundary":
         if schema != COLOR_SCALE_SCHEMA_V2:
             raise ValueError("boundary normalization requires v2")
@@ -153,14 +156,17 @@ def _normalize_from_dict(payload: object, schema: str) -> LinearNormalize | Boun
             ColorbarExtend(norm["extend"]),
         )
     norm = _record(payload, {"vmin", "vmax"}, {"kind", "clip"})
-    if norm.get("kind", "linear") != "linear":
+    kind = norm.get("kind", "linear")
+    if kind not in ("linear", "log") or (kind == "log" and schema != COLOR_SCALE_SCHEMA_V2):
         raise ValueError("unsupported normalization kind")
     for key in ("vmin", "vmax"):
         if type(norm[key]) not in (float, int):
             raise TypeError("normalization limits must be numbers")
     if schema == COLOR_SCALE_SCHEMA_V1 and norm.get("clip", True) is not True:
         raise ValueError("legacy color scale requires clip=True")
-    return LinearNormalize(norm["vmin"], norm["vmax"], clip=norm.get("clip", True))
+    return (LogNormalize if kind == "log" else LinearNormalize)(
+        norm["vmin"], norm["vmax"], clip=norm.get("clip", False if kind == "log" else True)
+    )
 
 
 def contour_bands_to_dict(bands) -> dict[str, object]:
@@ -223,6 +229,9 @@ def colorbar_to_dict(guide) -> dict[str, object]:
         label_markup=guide.label_markup.value,
         label_position=guide.label_position.value,
     )
+    if not extended:
+        for name in ("minor_tick_length_px", "minor_tick_width_px", "minor_tick_label_size_px"):
+            result["style"].pop(name)
     if extended:
         result.update(
             required_capabilities=[COLOR_PLAN_CAPABILITY],
@@ -232,6 +241,17 @@ def colorbar_to_dict(guide) -> dict[str, object]:
             inverted=guide.inverted,
             ends=asdict(guide.ends),
             anchor_fraction=guide.anchor_fraction,
+            auto_ticks=guide.auto_ticks,
+            tick_label_markups=None
+            if guide.tick_label_markups is None
+            else [mode.value for mode in guide.tick_label_markups],
+            minor_ticks=list(guide.minor_ticks),
+            minor_tick_labels=None
+            if guide.minor_tick_labels is None
+            else list(guide.minor_tick_labels),
+            minor_tick_label_markups=None
+            if guide.minor_tick_label_markups is None
+            else [mode.value for mode in guide.minor_tick_label_markups],
         )
     return result
 
@@ -272,7 +292,15 @@ def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]):
     }
     if extended:
         required |= {"required_capabilities", "body", "spacing", "axis_transform", "inverted"}
-        optional |= {"ends", "anchor_fraction"}
+        optional |= {
+            "ends",
+            "anchor_fraction",
+            "auto_ticks",
+            "tick_label_markups",
+            "minor_ticks",
+            "minor_tick_labels",
+            "minor_tick_label_markups",
+        }
     checked = _record(payload, required, optional)
     data = dict(
         linked_visual_ids=[],
@@ -288,14 +316,27 @@ def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]):
     data.update(checked)
     if extended and data["required_capabilities"] != [COLOR_PLAN_CAPABILITY]:
         raise ValueError("unsupported colorbar capabilities")
-    style = _record(
-        data["style"],
-        set(),
-        {"ramp_width_px", "tick_length_px", "label_gap_px", "min_length_px", "length_fraction"},
-    )
-    for name in ("linked_visual_ids", "ticks", "tick_labels"):
-        values = data[name]
-        if values is None and name == "tick_labels":
+    style_keys = {
+        "ramp_width_px",
+        "tick_length_px",
+        "label_gap_px",
+        "min_length_px",
+        "length_fraction",
+    }
+    if extended:
+        style_keys |= {"minor_tick_length_px", "minor_tick_width_px", "minor_tick_label_size_px"}
+    style = _record(data["style"], set(), style_keys)
+    for name in (
+        "linked_visual_ids",
+        "ticks",
+        "tick_labels",
+        "tick_label_markups",
+        "minor_ticks",
+        "minor_tick_labels",
+        "minor_tick_label_markups",
+    ):
+        values = data.get(name)
+        if values is None and name not in ("linked_visual_ids", "ticks"):
             continue
         if not isinstance(values, list) or len(values) > MAX_LISTED_PALETTE_ROWS:
             raise ValueError("invalid serialized colorbar array")
@@ -308,6 +349,11 @@ def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]):
             axis_transform=ColorbarAxisTransform(data["axis_transform"]),
             inverted=data["inverted"],
             anchor_fraction=data.get("anchor_fraction", 0.5),
+            auto_ticks=data.get("auto_ticks", True),
+            tick_label_markups=data.get("tick_label_markups"),
+            minor_ticks=tuple(data.get("minor_ticks", ())),
+            minor_tick_labels=data.get("minor_tick_labels"),
+            minor_tick_label_markups=data.get("minor_tick_label_markups"),
         )
         if "ends" in data:
             ends = _record(

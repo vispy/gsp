@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import numpy.typing as npt
@@ -41,6 +41,11 @@ class ColorGuidePlan:
     high_color: tuple[int, int, int, int] = (255, 255, 255, 255)
     rectangular: bool = False
     inverted: bool = False
+    minor_ticks: npt.NDArray[np.float64] = field(
+        default_factory=lambda: np.empty(0, dtype=np.float64)
+    )
+    minor_labels: tuple[str, ...] = ()
+    minor_markup: npt.NDArray[np.uint8] = field(default_factory=lambda: np.empty(0, dtype=np.uint8))
 
     def __post_init__(self) -> None:
         freeze_array_fields(self)
@@ -134,7 +139,9 @@ def _body_edges(
         return np.asarray(scale.normalize.edges, dtype=np.float64)
     if isinstance(scale.normalize, BoundaryNormalize):
         raise ValueError("boundary normalization requires an explicit bin or band guide body")
-    return np.linspace(scale.normalize.vmin, scale.normalize.vmax, len(palette_lut(scale)) + 1)
+    from .color_mapping import inverse_normalize
+
+    return inverse_normalize(scale, np.linspace(0, 1, len(palette_lut(scale)) + 1))
 
 
 def guide_fraction(
@@ -182,6 +189,8 @@ def guide_plan(
         colors = palette_lut(scale)
     if guide.ticks:
         ticks = np.asarray(guide.ticks, dtype=np.float64)
+    elif not guide.auto_ticks:
+        ticks = np.empty(0, dtype=np.float64)
     elif guide.body.kind is ColorbarBodyKind.CONTINUOUS:
         if guide.axis_transform is ColorbarAxisTransform.LOG:
             if body_edges[0] <= 0:
@@ -200,6 +209,23 @@ def guide_plan(
     )
     if len(labels) != len(ticks):
         raise ValueError("explicit tick labels require matching resolved ticks")
+    from .text_markup import TextMarkup
+
+    modes = guide.tick_label_markups
+    if modes is not None and len(modes) != len(ticks):
+        raise ValueError("explicit tick markup requires matching resolved ticks")
+    major_markup = (
+        np.asarray([0 if mode is TextMarkup.PLAIN else 1 for mode in modes], dtype=np.uint8)
+        if modes is not None
+        else np.zeros(len(ticks), dtype=np.uint8)
+    )
+    minor_ticks = np.asarray(guide.minor_ticks, dtype=np.float64)
+    minor_modes = guide.minor_tick_label_markups
+    minor_markup = (
+        np.asarray([0 if mode is TextMarkup.PLAIN else 1 for mode in minor_modes], dtype=np.uint8)
+        if minor_modes is not None
+        else np.zeros(len(minor_ticks), dtype=np.uint8)
+    )
     lut = palette_lut(scale)
     ends = (
         guide.ends
@@ -237,8 +263,15 @@ def guide_plan(
         ticks=ticks,
         positions=guide_fraction(scale, guide, ticks, bands=bands, apply_inversion=False),
         labels=labels,
-        markup=np.zeros(len(ticks), dtype=np.uint8),
-        minor_positions=np.empty(0, dtype=np.float64),
+        markup=major_markup,
+        minor_positions=guide_fraction(
+            scale, guide, minor_ticks, bands=bands, apply_inversion=False
+        ),
+        minor_ticks=minor_ticks,
+        minor_labels=guide.minor_tick_labels
+        if guide.minor_tick_labels is not None
+        else tuple("" for _ in minor_ticks),
+        minor_markup=minor_markup,
         low_color=tuple(map(int, low_color)),
         high_color=tuple(map(int, high_color)),
         inverted=guide.inverted,
