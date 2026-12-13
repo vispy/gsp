@@ -18,6 +18,8 @@ from .color import (
     ExtremeColors,
     ListedPalette,
     ScalarRangeClass,
+    ScalarInvalidReason,
+    validate_scalar_validity,
 )
 from .ownership import immutable_array
 
@@ -29,14 +31,16 @@ if TYPE_CHECKING:
 class ScalarColorResult:
     """One canonical scalar-to-RGBA mapping result."""
 
-    source_value: float
+    source_value: float | None
     normalized_value_raw: float | None
     normalized_value_clipped: float | None
-    range_class: ScalarRangeClass
+    range_class: ScalarRangeClass | None
     lut_index: int | None
     displayed_rgba: tuple[float, float, float, float]
     special_color: str | None = None
     bin_index: int | None = None
+    valid: bool = True
+    invalid_reason: str | None = None
 
 
 def resolve_color_scale(
@@ -94,12 +98,44 @@ def _validate_alpha(alpha: float) -> None:
         raise ValueError("alpha must be finite and in [0, 1]")
 
 
-def map_scalar_value(value: float, scale: ColorScale, *, alpha: float = 1.0) -> ScalarColorResult:
+def map_scalar_value(
+    value: float,
+    scale: ColorScale,
+    *,
+    alpha: float = 1.0,
+    valid: bool = True,
+    invalid_reason: str | ScalarInvalidReason | None = None,
+) -> ScalarColorResult:
     """Map a finite scalar with indexed lookup and explicit unclipped specials."""
     _validate_alpha(alpha)
     source = float(value)
     if not np.isfinite(source):
         raise ValueError("scalar must be finite")
+    if type(valid) is not bool:
+        raise TypeError("valid must be a bool")
+    if valid and invalid_reason not in (None, ScalarInvalidReason.VALID):
+        raise ValueError("valid source cannot carry an invalid reason")
+    if not valid:
+        if isinstance(invalid_reason, ScalarInvalidReason):
+            invalid_reason = invalid_reason.name.lower()
+        reason = invalid_reason or "masked"
+        if reason not in ("masked", "nonfinite", "nonpositive"):
+            raise ValueError("unknown invalid reason")
+        if reason == "nonpositive" and source > 0:
+            raise ValueError("nonpositive reason requires a nonpositive source")
+        rgba = np.asarray(scale.extremes.bad or (0, 0, 0, 0), dtype=np.float64) / 255
+        rgba[3] *= alpha
+        return ScalarColorResult(
+            None if reason == "nonfinite" else source,
+            None,
+            None,
+            None,
+            None,
+            tuple(map(float, rgba)),
+            "bad",
+            valid=False,
+            invalid_reason=reason,
+        )
     normalize = scale.normalize
     if isinstance(normalize, BoundaryNormalize):
         return _map_boundary_value(source, scale, alpha=alpha)
@@ -137,13 +173,25 @@ def map_scalar_value(value: float, scale: ColorScale, *, alpha: float = 1.0) -> 
 
 
 def map_scalar_values(
-    values: npt.ArrayLike, scale: ColorScale, *, alpha: float = 1.0
+    values: npt.ArrayLike,
+    scale: ColorScale,
+    *,
+    alpha: float = 1.0,
+    valid: npt.NDArray[np.bool_] | None = None,
+    invalid_reasons: npt.NDArray[np.uint8] | None = None,
 ) -> npt.NDArray[np.float64]:
     """Map scalar arrays with the exact same row and special-color semantics."""
     _validate_alpha(alpha)
     array = np.asarray(values, dtype=np.float64)
     if not np.isfinite(array).all():
         raise ValueError("scalar values must be finite")
+    validate_scalar_validity(array, valid, invalid_reasons)
+    if valid is not None:
+        safe = np.where(valid, array, scale.normalize.vmin)
+        rgba = map_scalar_values(safe, scale, alpha=alpha)
+        bad = np.asarray(scale.extremes.bad or (0, 0, 0, 0), dtype=np.float64) / 255
+        bad[3] *= alpha
+        return np.where(valid[..., None], rgba, bad)
     normalize = scale.normalize
     if isinstance(normalize, BoundaryNormalize):
         return _map_boundary_values(array, scale, alpha=alpha)
@@ -198,7 +246,7 @@ def scalar_query_payload(
         texel=texel,
         face_index=face_index,
     )
-    if requires_color_plan(scale) or bands_id is not None:
+    if requires_color_plan(scale) or bands_id is not None or not mapped.valid:
         return ScalarColorQueryV2(
             **common,
             palette_id=palette_id(scale),
@@ -209,6 +257,8 @@ def scalar_query_payload(
             band_id=bands_id,
             band_ordinal=band_ordinal,
             representative_value=representative_value,
+            valid=mapped.valid,
+            invalid_reason=mapped.invalid_reason,
         )
     return ScalarColorQueryPayload(**common, colormap_id=palette_id(scale))
 
@@ -336,7 +386,14 @@ def inspect_scalar_color(
         scale = resolve_color_scale(color_scales, visual.color_scale_id)
         return scalar_query_payload(
             scale,
-            map_scalar_value(float(visual.image[index]), scale),
+            map_scalar_value(
+                float(visual.image[index]),
+                scale,
+                valid=True if visual.valid is None else bool(visual.valid[index]),
+                invalid_reason=None
+                if visual.invalid_reasons is None
+                else ScalarInvalidReason(int(visual.invalid_reasons[index])),
+            ),
             visual_id=visual.id,
             item_kind="texel",
             color_slot="image",
@@ -356,6 +413,7 @@ def inspect_scalar_color(
         raise ValueError("visual has no inspectable scalar encoding")
     scale = resolve_color_scale(color_scales, encoding.color_scale_id)
     kwargs = {}
+    source_index = index
     item_kind = "path" if isinstance(visual, PathVisual) else "item"
     if isinstance(visual, PrimitiveVisual):
         if visual.topology is not PrimitiveTopology.TRIANGLE_LIST:
@@ -364,6 +422,15 @@ def inspect_scalar_color(
         if index >= len(triangles):
             raise ValueError("triangle source address outside geometry")
         triple = encoding.values[triangles[index]]
+        source_index = int(triangles[index, 0])
+        if encoding.valid is not None and not np.all(
+            encoding.valid[triangles[index]] == encoding.valid[source_index]
+        ):
+            raise ValueError("flat triangle validity must agree across its vertices")
+        if encoding.invalid_reasons is not None and not np.all(
+            encoding.invalid_reasons[triangles[index]] == encoding.invalid_reasons[source_index]
+        ):
+            raise ValueError("flat triangle invalid reasons must agree across vertices")
         if not np.all(triple == triple[0]):
             raise ValueError("triangle source inspection cannot invent an interpolated field value")
         source = float(triple[0])
@@ -395,11 +462,44 @@ def inspect_scalar_color(
             kwargs["face_index"] = index
     return scalar_query_payload(
         scale,
-        map_scalar_value(source, scale, alpha=encoding.alpha),
+        map_scalar_value(
+            source,
+            scale,
+            alpha=encoding.alpha,
+            valid=True if encoding.valid is None else bool(encoding.valid[source_index]),
+            invalid_reason=None
+            if encoding.invalid_reasons is None
+            else ScalarInvalidReason(int(encoding.invalid_reasons[source_index])),
+        ),
         visual_id=visual.id,
         item_kind=item_kind,
         color_slot=encoding.slot,
         item_id=index,
         scene_revision=scene_revision,
         **kwargs,
+    )
+
+
+def encoding_requires_color_plan(encoding) -> bool:
+    return encoding is not None and (
+        encoding.bands_id is not None
+        or encoding.valid is not None
+        or encoding.invalid_reasons is not None
+    )
+
+
+def image_requires_color_plan(image) -> bool:
+    return image.valid is not None or image.invalid_reasons is not None
+
+
+def guide_requires_color_plan(guide) -> bool:
+    from .color import ColorbarBody, ColorbarSpacing, ColorbarAxisTransform, GuideEnds
+
+    return (
+        guide.body != ColorbarBody()
+        or guide.spacing is not ColorbarSpacing.UNIFORM
+        or guide.axis_transform is not ColorbarAxisTransform.LINEAR
+        or guide.inverted
+        or guide.ends != GuideEnds()
+        or guide.anchor_fraction != 0.5
     )

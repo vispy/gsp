@@ -16,6 +16,7 @@ from .color import (
     ScalarColorEncoding,
     ScalarColorSlot,
     validate_scalar_encoding_shape,
+    validate_scalar_validity,
 )
 from .ids import validate_id
 from .ownership import freeze_array_fields
@@ -859,9 +860,14 @@ class ImageVisual:
     colormap: ImageColormap | None = None
     clim: tuple[float, float] | None = None
     color_scale_id: str | None = None
+    valid: npt.NDArray[np.bool_] | None = None
+    invalid_reasons: npt.NDArray[np.uint8] | None = None
 
     def __post_init__(self) -> None:
         validate_id(self.id)
+        validate_scalar_validity(self.image, self.valid, self.invalid_reasons)
+        if self.valid is not None and (self.image.ndim != 2 or self.color_scale_id is None):
+            raise ValueError("image validity requires a linked scalar image")
         if self.image.ndim not in (2, 3):
             raise ValueError("image must have shape (H, W), (H, W, 3), or (H, W, 4)")
         if self.image.ndim == 3 and self.image.shape[2] not in (3, 4):

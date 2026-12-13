@@ -20,7 +20,7 @@ from .color import (
     LinearNormalize,
     ListedPalette,
 )
-from .color_mapping import requires_color_plan
+from .color_mapping import requires_color_plan, guide_requires_color_plan
 
 
 def _record(
@@ -206,14 +206,8 @@ def contour_bands_from_dict(payload: object):
 
 def colorbar_to_dict(guide) -> dict[str, object]:
     from dataclasses import asdict
-    from .color import ColorbarBody, ColorbarSpacing, ColorbarAxisTransform
 
-    extended = (
-        guide.body != ColorbarBody()
-        or guide.spacing is not ColorbarSpacing.UNIFORM
-        or guide.axis_transform is not ColorbarAxisTransform.LINEAR
-        or guide.inverted
-    )
+    extended = guide_requires_color_plan(guide)
     result = dict(
         schema="gsp.colorbar@0.2" if extended else "gsp.colorbar@0.1",
         id=guide.id,
@@ -236,6 +230,8 @@ def colorbar_to_dict(guide) -> dict[str, object]:
             spacing=guide.spacing.value,
             axis_transform=guide.axis_transform.value,
             inverted=guide.inverted,
+            ends=asdict(guide.ends),
+            anchor_fraction=guide.anchor_fraction,
         )
     return result
 
@@ -250,6 +246,9 @@ def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]):
         ColorbarBodyKind,
         ColorbarSpacing,
         ColorbarAxisTransform,
+        GuideEnds,
+        ColorbarEndShape,
+        GuideEndLength,
     )
 
     if (
@@ -273,6 +272,7 @@ def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]):
     }
     if extended:
         required |= {"required_capabilities", "body", "spacing", "axis_transform", "inverted"}
+        optional |= {"ends", "anchor_fraction"}
     checked = _record(payload, required, optional)
     data = dict(
         linked_visual_ids=[],
@@ -307,7 +307,19 @@ def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]):
             spacing=ColorbarSpacing(data["spacing"]),
             axis_transform=ColorbarAxisTransform(data["axis_transform"]),
             inverted=data["inverted"],
+            anchor_fraction=data.get("anchor_fraction", 0.5),
         )
+        if "ends" in data:
+            ends = _record(
+                data["ends"], {"side", "shape", "low_fraction", "high_fraction"}, {"length_policy"}
+            )
+            extra["ends"] = GuideEnds(
+                ColorbarExtend(ends["side"]),
+                ColorbarEndShape(ends["shape"]),
+                ends["low_fraction"],
+                ends["high_fraction"],
+                GuideEndLength(ends.get("length_policy", "fixed")),
+            )
     return ColorbarGuide(
         id=data["id"],
         panel_id=data["panel_id"],

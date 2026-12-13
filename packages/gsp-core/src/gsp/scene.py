@@ -557,6 +557,14 @@ def _validate_color_bands(scene: Scene) -> None:
                 [bands.representative(int(ordinal)) for ordinal in ordinals], dtype=np.float64
             )
             actual = encoding.values[triangles]
+            for name in ("valid", "invalid_reasons"):
+                payload = getattr(encoding, name)
+                if payload is not None and np.any(
+                    payload[triangles] != payload[triangles[:, 0]][:, None]
+                ):
+                    raise ValueError(
+                        "contour triangle validity and reasons must agree across vertices"
+                    )
             if not np.array_equal(
                 actual, np.repeat(representatives.astype(encoding.values.dtype)[:, None], 3, axis=1)
             ):

@@ -75,3 +75,10 @@ explicit. The common guide plan and source-address inspection retain exact band/
 continuous query coordinates are absent for bins. Standalone band and guide codecs reject unknown
 versions/fields; old guide defaults and positional fields remain intact. Drawn ends, validity and
 log scalar normalization remain subsequent milestones, not inferred from these records.
+
+The third core milestone adds owned scalar validity with explicit invalid provenance and drawn
+end geometry independent of normalizer extension regions. End-length auto policies survive updates
+and retain the source basis even when a log contour changes its effective guide-axis transform.
+Shared guide inversion/hit semantics cover body and ends; adapters still own physical shape picking,
+resource lifetime and measured pixels. Finite source addresses remain inspectable through masks;
+nonfinite source provenance never invents a JSON numeric value.

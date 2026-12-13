@@ -276,3 +276,20 @@ transform are independent of scalar normalization; inversion applies once after 
 `guide_plan` supplies immutable flat colors/cell fractions, deterministic ticks and labels; source
 address inspection preserves point/path ordinals, (row, column) texels and original flat triangles.
 It performs no pointer picking or synthetic interpolation inside a contour face.
+
+Scalar encodings and linked scalar images may append owned boolean `valid` arrays and uint8
+`invalid_reasons` of exactly the scalar shape. Reason codes are valid=0, masked=1, nonfinite=2,
+nonpositive=3 and must agree with the mask. Stored scalar payloads remain finite; nonfinite source
+provenance uses a finite inert payload and an absent query source. Explicit masks retain a finite
+source value and resolve bad before clipping. Mapping and source-address inspection apply the bad
+color's alpha exactly once. Flat contour triangles require consistent validity across all vertices.
+
+`GuideEnds` specifies side, triangle/rectangle shape, positive low/high body fractions and a retained
+length policy: fixed, auto_uniform, auto_data or auto_guide. This separates source automatic end
+length conventions from effective guide-axis transforms. In particular log contour axes can draw
+proportional logarithmic bodies with data-proportional auto ends. Band ends map their original
+representatives through the shared scale; clipped normalizers ignore custom extremes when their
+source would select endpoint rows. `anchor_fraction` positions the shortened total guide. The
+shared guide hit helper inspects physical body fractions, applies inversion once and returns
+`gsp.colorbar-query@0.2` with semantic provenance and revision; extension hits have no invented
+body coordinate. Adapter picking additionally checks the actual extension triangle's lateral area.

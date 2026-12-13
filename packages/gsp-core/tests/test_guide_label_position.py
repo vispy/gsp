@@ -44,6 +44,15 @@ def _decode_guide(cls, payload):
             data["body"] = gp.ColorbarBody(gp.ColorbarBodyKind(body["kind"]), body["bands_id"])
             data["spacing"] = gp.ColorbarSpacing(data["spacing"])
             data["axis_transform"] = gp.ColorbarAxisTransform(data["axis_transform"])
+        if "ends" in data:
+            ends = data["ends"]
+            data["ends"] = gp.GuideEnds(
+                gp.ColorbarExtend(ends["side"]),
+                gp.ColorbarEndShape(ends["shape"]),
+                ends["low_fraction"],
+                ends["high_fraction"],
+                gp.GuideEndLength(ends.get("length_policy", "fixed")),
+            )
     return cls(**data)
 
 

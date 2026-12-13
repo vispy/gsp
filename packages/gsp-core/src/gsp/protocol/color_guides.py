@@ -13,6 +13,10 @@ from .color import (
     ColorbarBodyKind,
     ColorbarGuide,
     ColorbarSpacing,
+    ColorbarExtend,
+    ColorbarEndShape,
+    GuideEnds,
+    GuideEndLength,
     ColorScale,
     ContourBands,
 )
@@ -40,6 +44,76 @@ class ColorGuidePlan:
 
     def __post_init__(self) -> None:
         freeze_array_fields(self)
+
+
+@dataclass(frozen=True, slots=True)
+class ColorGuideQueryV2:
+    guide_id: str
+    color_scale_id: str
+    palette_id: str
+    scene_revision: int
+    region: str
+    coordinate: float | None
+    interval_index: int | None
+    band_id: str | None
+    displayed_rgba: tuple[float, float, float, float]
+    provenance: str = "semantic"
+
+    def __post_init__(self) -> None:
+        from .ids import validate_id
+
+        for value in (self.guide_id, self.color_scale_id):
+            validate_id(value)
+        if not isinstance(self.palette_id, str) or not self.palette_id:
+            raise ValueError("guide query requires palette identity")
+        if type(self.scene_revision) is not int or self.scene_revision < 0:
+            raise ValueError("guide query requires a nonnegative scene revision")
+        if self.region not in ("body", "low", "high") or self.provenance != "semantic":
+            raise ValueError("invalid guide query region or provenance")
+        if self.coordinate is not None and not np.isfinite(self.coordinate):
+            raise ValueError("guide coordinate must be finite")
+        if self.region != "body" and (
+            self.coordinate is not None or self.interval_index is not None
+        ):
+            raise ValueError("extension query cannot invent a body coordinate or interval")
+        if self.region == "body" and (
+            self.coordinate is None
+            or type(self.interval_index) is not int
+            or self.interval_index < 0
+        ):
+            raise ValueError("body query requires coordinate and interval")
+        if self.band_id is not None:
+            validate_id(self.band_id)
+        if (
+            not isinstance(self.displayed_rgba, tuple)
+            or len(self.displayed_rgba) != 4
+            or any(not np.isfinite(c) or not 0 <= c <= 1 for c in self.displayed_rgba)
+        ):
+            raise ValueError("invalid guide query RGBA")
+
+    def to_dict(self) -> dict[str, object]:
+        from dataclasses import asdict
+
+        data = asdict(self)
+        data["displayed_rgba"] = list(self.displayed_rgba)
+        return {"kind": "gsp.colorbar-query@0.2", **data}
+
+    @classmethod
+    def from_dict(cls, payload: object):
+        from dataclasses import fields
+
+        names = {field.name for field in fields(cls)}
+        if (
+            not isinstance(payload, dict)
+            or set(payload) != names | {"kind"}
+            or payload["kind"] != "gsp.colorbar-query@0.2"
+        ):
+            raise ValueError("unsupported guide query fields or kind")
+        data = {name: payload[name] for name in names}
+        if not isinstance(data["displayed_rgba"], list):
+            raise TypeError("serialized guide color must be a list")
+        data["displayed_rgba"] = tuple(data["displayed_rgba"])
+        return cls(**data)
 
 
 def _body_edges(
@@ -127,6 +201,36 @@ def guide_plan(
     if len(labels) != len(ticks):
         raise ValueError("explicit tick labels require matching resolved ticks")
     lut = palette_lut(scale)
+    ends = (
+        guide.ends
+        if guide.ends.length_policy is GuideEndLength.FIXED
+        else resolved_guide_ends(scale, guide, bands=bands)
+    )
+    low_color = scale.extremes.under if scale.extremes.under is not None else lut[0]
+    high_color = scale.extremes.over if scale.extremes.over is not None else lut[-1]
+    if scale.normalize.clip:
+        low_color = (
+            lut[int(scale.normalize.indices[0])]
+            if isinstance(scale.normalize, BoundaryNormalize)
+            else lut[0]
+        )
+        high_color = lut[-1]
+    if bands is not None:
+        for side, enabled in (
+            ("low", guide.ends.side in (ColorbarExtend.MIN, ColorbarExtend.BOTH)),
+            ("high", guide.ends.side in (ColorbarExtend.MAX, ColorbarExtend.BOTH)),
+        ):
+            end = getattr(bands, side)
+            if enabled and end is None:
+                raise ValueError("drawn contour ends require their original representatives")
+            if end is not None:
+                color = np.rint(map_scalar_values([end.representative], scale)[0] * 255).astype(
+                    np.uint8
+                )
+                if side == "low":
+                    low_color = color
+                else:
+                    high_color = color
     return ColorGuidePlan(
         edges=guide_fraction(scale, guide, body_edges, bands=bands, apply_inversion=False),
         colors=colors,
@@ -135,11 +239,116 @@ def guide_plan(
         labels=labels,
         markup=np.zeros(len(ticks), dtype=np.uint8),
         minor_positions=np.empty(0, dtype=np.float64),
-        low_color=tuple(
-            scale.extremes.under if scale.extremes.under is not None else map(int, lut[0])
-        ),
-        high_color=tuple(
-            scale.extremes.over if scale.extremes.over is not None else map(int, lut[-1])
-        ),
+        low_color=tuple(map(int, low_color)),
+        high_color=tuple(map(int, high_color)),
         inverted=guide.inverted,
+        low_fraction=ends.low_fraction
+        if guide.ends.side in (ColorbarExtend.MIN, ColorbarExtend.BOTH)
+        else 0,
+        high_fraction=ends.high_fraction
+        if guide.ends.side in (ColorbarExtend.MAX, ColorbarExtend.BOTH)
+        else 0,
+        rectangular=guide.ends.shape is ColorbarEndShape.RECTANGLE,
+    )
+
+
+def guide_value(
+    scale: ColorScale,
+    guide: ColorbarGuide,
+    fractions: npt.ArrayLike,
+    *,
+    bands: ContourBands | None = None,
+    apply_inversion: bool = True,
+):
+    """Invert body positions only, preserving the guide's independent transform."""
+    edges = _body_edges(scale, guide, bands)
+    t = np.asarray(fractions, dtype=np.float64)
+    if not np.isfinite(t).all() or np.any(t < 0) or np.any(t > 1):
+        raise ValueError("body fractions must lie inside [0,1]")
+    if guide.inverted and apply_inversion:
+        t = 1 - t
+    # Validate exactly the same transformed boundaries as the forward path.
+    guide_fraction(scale, guide, edges, bands=bands, apply_inversion=False)
+    transformed = np.log10(edges) if guide.axis_transform is ColorbarAxisTransform.LOG else edges
+    if (
+        guide.body.kind is not ColorbarBodyKind.CONTINUOUS
+        and guide.spacing is ColorbarSpacing.UNIFORM
+    ):
+        result = np.interp(t, np.linspace(0, 1, len(edges)), transformed)
+    else:
+        result = transformed[0] + t * (transformed[-1] - transformed[0])
+    return (
+        np.power(10.0, result)
+        if guide.axis_transform is ColorbarAxisTransform.LOG
+        else np.asarray(result)
+    )
+
+
+def resolved_guide_ends(
+    scale: ColorScale, guide: ColorbarGuide, *, bands: ContourBands | None = None
+) -> GuideEnds:
+    """Resolve source 'auto' lengths from first/last interval coordinates."""
+    edges = _body_edges(scale, guide, bands)
+    policy = guide.ends.length_policy
+    if policy is GuideEndLength.AUTO_UNIFORM:
+        fractions = np.linspace(0, 1, len(edges))
+    elif policy is GuideEndLength.AUTO_DATA:
+        fractions = (edges - edges[0]) / (edges[-1] - edges[0])
+    else:
+        fractions = guide_fraction(scale, guide, edges, bands=bands, apply_inversion=False)
+    return GuideEnds(
+        guide.ends.side,
+        guide.ends.shape,
+        float(fractions[1] - fractions[0]),
+        float(fractions[-1] - fractions[-2]),
+        GuideEndLength.AUTO_GUIDE if policy is GuideEndLength.FIXED else policy,
+    )
+
+
+def guide_hit(
+    scale: ColorScale,
+    guide: ColorbarGuide,
+    fraction: float,
+    *,
+    bands: ContourBands | None = None,
+    scene_revision: int = 0,
+) -> ColorGuideQueryV2 | None:
+    """Inspect an address along the guide centreline, including drawn ends.
+
+    Lateral triangle containment and panel-coordinate picking belong to adapters.
+    The input is physical distance relative to the body (0=start, 1=end).
+    """
+    from .color_mapping import palette_id
+
+    if not np.isfinite(fraction):
+        raise ValueError("guide hit fraction must be finite")
+    plan = guide_plan(scale, guide, bands=bands)
+    t = 1 - fraction if guide.inverted else fraction
+    if t < 0:
+        if not plan.low_fraction or t < -plan.low_fraction:
+            return None
+        region, color, index, coordinate = "low", plan.low_color, None, None
+    elif t > 1:
+        if not plan.high_fraction or t > 1 + plan.high_fraction:
+            return None
+        region, color, index, coordinate = "high", plan.high_color, None, None
+    else:
+        index = min(
+            len(plan.colors) - 1, max(0, int(np.searchsorted(plan.edges, t, side="right")) - 1)
+        )
+        region, color, coordinate = (
+            "body",
+            plan.colors[index],
+            float(guide_value(scale, guide, t, bands=bands, apply_inversion=False)),
+        )
+    return ColorGuideQueryV2(
+        guide.id,
+        scale.id,
+        palette_id(scale),
+        scene_revision,
+        region,
+        coordinate,
+        index,
+        guide.body.bands_id,
+        tuple(float(c) / 255 for c in color),
     )

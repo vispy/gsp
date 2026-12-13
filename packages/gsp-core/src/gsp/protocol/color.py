@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import Enum, IntEnum
 import hashlib
 from numbers import Real
 
@@ -71,6 +71,51 @@ class ColorbarSpacing(str, Enum):
 class ColorbarAxisTransform(str, Enum):
     LINEAR = "linear"
     LOG = "log"
+
+
+class ScalarInvalidReason(IntEnum):
+    VALID = 0
+    MASKED = 1
+    NONFINITE = 2
+    NONPOSITIVE = 3
+
+
+class ColorbarEndShape(str, Enum):
+    TRIANGLE = "triangle"
+    RECTANGLE = "rectangle"
+
+
+class GuideEndLength(str, Enum):
+    FIXED = "fixed"
+    AUTO_UNIFORM = "auto_uniform"
+    AUTO_DATA = "auto_data"
+    AUTO_GUIDE = "auto_guide"
+
+
+@dataclass(frozen=True, slots=True)
+class GuideEnds:
+    side: ColorbarExtend = ColorbarExtend.NEITHER
+    shape: ColorbarEndShape = ColorbarEndShape.TRIANGLE
+    low_fraction: float = 0.05
+    high_fraction: float = 0.05
+    length_policy: GuideEndLength = GuideEndLength.FIXED
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.side, ColorbarExtend) or not isinstance(
+            self.shape, ColorbarEndShape
+        ):
+            raise TypeError("guide end side and shape must be typed enums")
+        if not isinstance(self.length_policy, GuideEndLength):
+            raise TypeError("length_policy must be GuideEndLength")
+        for name in ("low_fraction", "high_fraction"):
+            value = getattr(self, name)
+            if (
+                not isinstance(value, Real)
+                or isinstance(value, (bool, np.bool_))
+                or not np.isfinite(value)
+                or value <= 0
+            ):
+                raise ValueError("guide end fractions must be positive finite numbers")
 
 
 class ScalarColorSlot(str, Enum):
@@ -430,12 +475,15 @@ class ScalarColorEncoding:
     domain: ScalarColorDomain | None = None
     bands_id: str | None = None
     band_ordinals: npt.NDArray[np.int64] | None = None
+    valid: npt.NDArray[np.bool_] | None = None
+    invalid_reasons: npt.NDArray[np.uint8] | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.slot, ScalarColorSlot):
             raise TypeError("slot must be a ScalarColorSlot")
         validate_id(self.color_scale_id)
         _validate_scalar_values(self.values, field_name="values")
+        validate_scalar_validity(self.values, self.valid, self.invalid_reasons)
         if not np.isfinite(self.alpha):
             raise ValueError("alpha must be finite")
         if self.alpha < 0.0 or self.alpha > 1.0:
@@ -498,6 +546,8 @@ class ColorbarGuide:
     spacing: ColorbarSpacing = ColorbarSpacing.UNIFORM
     axis_transform: ColorbarAxisTransform = ColorbarAxisTransform.LINEAR
     inverted: bool = False
+    ends: GuideEnds = field(default_factory=GuideEnds)
+    anchor_fraction: float = 0.5
 
     def __post_init__(self) -> None:
         for name in ("linked_visual_ids", "ticks", "tick_labels"):
@@ -534,6 +584,10 @@ class ColorbarGuide:
             raise TypeError("axis_transform must be ColorbarAxisTransform")
         if type(self.inverted) is not bool:
             raise TypeError("inverted must be a bool")
+        if not isinstance(self.ends, GuideEnds):
+            raise TypeError("ends must be GuideEnds")
+        if not np.isfinite(self.anchor_fraction) or not 0 <= self.anchor_fraction <= 1:
+            raise ValueError("anchor_fraction must be in [0, 1]")
         if any(not np.isfinite(tick) for tick in self.ticks):
             raise ValueError("ticks must be finite")
         if len(self.ticks) > MAX_LISTED_PALETTE_ROWS:
@@ -559,6 +613,32 @@ class ColorbarGuide:
         from .color_codec import colorbar_from_dict
 
         return colorbar_from_dict(payload, supported_schemas=supported_schemas)
+
+
+def validate_scalar_validity(
+    values: npt.NDArray, valid: npt.NDArray[np.bool_] | None, reasons: npt.NDArray[np.uint8] | None
+) -> None:
+    """Validate an owned explicit mask, keeping nonfinite source provenance separate."""
+    if valid is not None:
+        if np.ma.is_masked(valid):
+            raise ValueError("valid cannot itself contain masked values")
+        if not isinstance(valid, np.ndarray) or valid.dtype != np.bool_:
+            raise TypeError("valid must be a boolean array")
+        if valid.shape != values.shape:
+            raise ValueError("valid shape must match scalar values")
+    if reasons is not None:
+        if np.ma.is_masked(reasons):
+            raise ValueError("invalid_reasons cannot contain masked values")
+        if valid is None:
+            raise ValueError("invalid_reasons requires explicit validity")
+        if not isinstance(reasons, np.ndarray) or reasons.dtype != np.uint8:
+            raise TypeError("invalid_reasons must be a uint8 array")
+        if reasons.shape != values.shape or np.any(reasons > ScalarInvalidReason.NONPOSITIVE):
+            raise ValueError("invalid reason shape or code")
+        if np.any((reasons == ScalarInvalidReason.VALID) != valid):
+            raise ValueError("invalid reasons must agree with validity")
+        if np.any((reasons == ScalarInvalidReason.NONPOSITIVE) & (values > 0)):
+            raise ValueError("nonpositive reason requires a nonpositive source")
 
 
 def _validate_scalar_values(values: ScalarArray, *, field_name: str) -> None:

@@ -39,6 +39,10 @@ from .color import (
     ColorMapKind,
     ColorMapRef,
     ColorScale,
+    GuideEnds,
+    GuideEndLength,
+    ColorbarEndShape,
+    ScalarInvalidReason,
     BoundaryNormalize,
     ContourBands,
     ContourBandEnd,
@@ -664,6 +668,10 @@ __all__ = [
     "ColorMapKind",
     "ColorMapRef",
     "ColorScale",
+    "GuideEnds",
+    "GuideEndLength",
+    "ColorbarEndShape",
+    "ScalarInvalidReason",
     "BoundaryNormalize",
     "ContourBands",
     "ContourBandEnd",
@@ -1170,3 +1178,7 @@ __all__ += [
     "utf8_offset",
     "validate_markup_text",
 ]
+
+from .color_guides import ColorGuidePlan, ColorGuideQueryV2
+
+__all__ += ["ColorGuidePlan", "ColorGuideQueryV2"]
