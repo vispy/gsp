@@ -118,6 +118,10 @@ def _render_x_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
     side = guide.side.value
     axes.set_xlim(view.x_range)
     axes.xaxis.set_visible(guide.visible)
+    # A primary guide owns one side. Remove the implicit opposite frame
+    # line, which otherwise covers grid endpoints even with hidden spines.
+    # Secondary/twin guides have their own axes and draw their own spines.
+    axes.spines["bottom" if guide.side is AxisSide.TOP else "top"].set_visible(False)
     axes.spines[side].set_visible(guide.visible and guide.spine_visible)
     label_kwargs = _axis_label_kwargs(axes, guide)
     axes.set_xlabel(guide.label_text or "", **label_kwargs, **text_kwargs(guide.label_markup))
@@ -162,6 +166,7 @@ def _render_y_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
     side = guide.side.value
     axes.set_ylim(view.y_range)
     axes.yaxis.set_visible(guide.visible)
+    axes.spines["left" if guide.side is AxisSide.RIGHT else "right"].set_visible(False)
     axes.spines[side].set_visible(guide.visible and guide.spine_visible)
     label_kwargs = _axis_label_kwargs(axes, guide)
     axes.set_ylabel(guide.label_text or "", **label_kwargs, **text_kwargs(guide.label_markup))

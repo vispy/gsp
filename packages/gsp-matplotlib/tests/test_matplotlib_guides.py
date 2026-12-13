@@ -743,3 +743,24 @@ def test_hidden_axis_spine_and_no_ticks_follow_axis_guides():
         assert not ax.spines["bottom"].get_visible() and not ax.spines["left"].get_visible()
     finally:
         plt.close(fig)
+
+
+@pytest.mark.parametrize("top", [False, True])
+@pytest.mark.parametrize("right", [False, True])
+def test_primary_guides_hide_opposite_frame_even_when_spine_is_hidden(top, right):
+    fig, ax = plt.subplots()
+    view = View2D(id="view:main", panel_id="panel:main", x_range=(0.0, 1.0), y_range=(0.0, 1.0))
+    x = AxisGuide("guide:x", view.id, AxisDimension.X, AxisSide.TOP if top else AxisSide.BOTTOM)
+    y = AxisGuide("guide:y", view.id, AxisDimension.Y, AxisSide.RIGHT if right else AxisSide.LEFT)
+    try:
+        for visible in (True, False, True):
+            render_axis_guides(
+                ax, view, (replace(x, spine_visible=visible), replace(y, spine_visible=visible))
+            )
+            fig.canvas.draw()
+            assert {k for k, v in ax.spines.items() if v.get_visible()} == (
+                {x.side.value, y.side.value} if visible else set()
+            )
+            assert ax.xaxis.get_visible() and ax.yaxis.get_visible()
+    finally:
+        plt.close(fig)
