@@ -1394,8 +1394,18 @@ def datoviz_v04_axis_provider_capability(
         supports_visible_domain_readback=hasattr(dvz, "dvz_panel_visible_domain"),
         supports_tick_visibility=_tick_label_visibility_ready(dvz),
         supports_tick_label_rotation=_tick_label_rotation_ready(dvz),
+        # This provider probe also runs on a recording facade. Side qualification is
+        # separate from these style fields and belongs to the layout capability.
         supports_top_tick_label_rotation=_tick_label_rotation_ready(dvz)
-        and bool(_advertised_view2d_axes(dvz)),
+        and callable(getattr(dvz, "dvz_axis_set_side", None))
+        and all(
+            hasattr(dvz, name)
+            for name in (
+                "DVZ_AXIS_SIDE_TOP",
+                "DVZ_AXIS_TICK_LABEL_ANCHOR_LEFT",
+                "DVZ_AXIS_TICK_LABEL_ANCHOR_RIGHT",
+            )
+        ),
         supports_grid_dash=_axis_dash_ready(dvz, "grid_dash"),
         supports_spine_dash=_axis_dash_ready(dvz, "spine_dash"),
         supports_tick_dash=_axis_dash_ready(dvz, "tick_dash"),
