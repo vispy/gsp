@@ -121,3 +121,23 @@ No invisible paint or stale frame may yield a fabricated hit.
 Core round-trip, ownership, range, geometry, digest, replacement and CPU oracle
 checks do not qualify a runtime. Rendered alpha coverage, joins, replay, queries,
 DPI updates and WASM remain owner integration gates before advertisement.
+
+## Query payload
+
+A qualified frontmost rectangle hit carries one `PathRectangleHit` in the
+`value` fields of both `QueryResult` and its sole `QueryHit`. The two records
+agree on visual ID, family `path`, dense item ID and the original DATA position
+under the pointer. The caller supplies both committed snapshot IDs. The provider
+checks them again before returning the selected edge.
+
+`attachment_index` addresses the original scene attachment before sorting.
+`source_id` identifies the authored paint within its visual.
+`paint_revision` identifies the committed replacement. All three are plain
+integers in the range from 0 through 2⁶³−1. `run_index` ranges from 0 through
+65535 and `local_edge` ranges from 0 through 3. The last edge closes the ring.
+
+`PathRectangleHit.to_dict()` and `PathRectangleHit.from_dict()` use schema
+`gsp.path_rectangle_hit.v1`. The three wide integers use unsigned decimal
+strings without leading zeros. The two bounded indices use JSON integers.
+The value codec covers operation identity only. A provider must also check
+the request, committed resources and selection before reporting a hit.

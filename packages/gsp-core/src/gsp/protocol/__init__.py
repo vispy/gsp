@@ -1266,6 +1266,7 @@ __all__ += [
 from .path_paint import (
     PathCoverage,
     PathPaintOperation,
+    PathRectangleHit,
     PATH_SINGLE_PAINT_RECTANGLE_CAPABILITY,
     PATH_SINGLE_PAINT_RECTANGLE_QUERY_CAPABILITY,
     PATH_SINGLE_PAINT_RECTANGLE_MAX_COUNT,
@@ -1279,6 +1280,7 @@ from .path_paint import (
 __all__ += [
     "PathCoverage",
     "PathPaintOperation",
+    "PathRectangleHit",
     "PATH_SINGLE_PAINT_RECTANGLE_CAPABILITY",
     "PATH_SINGLE_PAINT_RECTANGLE_QUERY_CAPABILITY",
     "PATH_SINGLE_PAINT_RECTANGLE_MAX_COUNT",

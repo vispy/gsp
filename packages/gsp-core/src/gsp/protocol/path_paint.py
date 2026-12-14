@@ -417,3 +417,64 @@ def prepare_path_rectangle_replacement(scene: Scene, visual: PathVisual) -> Scen
     return replace(
         scene, visuals=tuple(visual if value.id == visual.id else value for value in scene.visuals)
     )
+
+
+@dataclass(frozen=True, slots=True)
+class PathRectangleHit:
+    """Identity of a retained rectangular paint and the selected local edge."""
+
+    attachment_index: int
+    paint_revision: int
+    source_id: int
+    run_index: int
+    local_edge: int
+
+    def __post_init__(self) -> None:
+        if type(self) is not PathRectangleHit:
+            raise TypeError("rectangle query values require an exact PathRectangleHit")
+        _integer(self.attachment_index, "attachment_index")
+        _integer(self.paint_revision, "paint_revision")
+        _integer(self.source_id, "source_id")
+        _integer(self.run_index, "run_index", PATH_SINGLE_PAINT_RECTANGLE_MAX_COUNT - 1)
+        _integer(self.local_edge, "local_edge", 3)
+
+    @property
+    def item_id(self) -> int:
+        return 4 * self.run_index + self.local_edge
+
+    def to_dict(self) -> dict[str, Any]:
+        """Keep all 63-bit identities exact on number-limited transports."""
+        return dict(
+            schema="gsp.path_rectangle_hit.v1",
+            attachment_index=str(self.attachment_index),
+            paint_revision=str(self.paint_revision),
+            source_id=str(self.source_id),
+            run_index=self.run_index,
+            local_edge=self.local_edge,
+        )
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> PathRectangleHit:
+        if (
+            type(data) is not dict
+            or any(type(k) is not str for k in data)
+            or set(data)
+            != {
+                "schema",
+                "attachment_index",
+                "paint_revision",
+                "source_id",
+                "run_index",
+                "local_edge",
+            }
+            or type(data["schema"]) is not str
+            or data["schema"] != "gsp.path_rectangle_hit.v1"
+        ):
+            raise ValueError("invalid path rectangle hit schema")
+        return cls(
+            _decimal(data["attachment_index"]),
+            _decimal(data["paint_revision"]),
+            _decimal(data["source_id"]),
+            data["run_index"],
+            data["local_edge"],
+        )

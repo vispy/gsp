@@ -8,6 +8,7 @@ from enum import Enum
 import numpy as np
 
 from .mixed_coordinates import CoordinateMapping2D
+from .path_paint import PathRectangleHit
 
 from .color import MAX_LISTED_PALETTE_ROWS, ScalarColorSlot, ScalarRangeClass
 from .ids import validate_id
@@ -836,6 +837,13 @@ class QueryHit:
     coordinate_mapping: CoordinateMapping2D | None = None
 
     def __post_init__(self) -> None:
+        if isinstance(self.value, PathRectangleHit):
+            if (
+                type(self) is not QueryHit
+                or self.contribution_kind is not QueryContributionKind.DATA
+            ):
+                raise ValueError("rectangle hits require exact DATA contributions")
+            _validate_rectangle_fields(self)
         if self.visual_family == VisualFamily.SURFACE_QUAD:
             raise ValueError(
                 "query.surfacequad.v1 is unsupported; render capability grants no hits"
@@ -903,6 +911,10 @@ class QueryResult:
         if self.status != QueryStatus.HIT and self.hit:
             raise ValueError("non-hit results must set hit=False")
         self._normalize_hit_payloads()
+        if isinstance(self.value, PathRectangleHit) or any(
+            isinstance(h.value, PathRectangleHit) for h in self.hits
+        ):
+            _validate_rectangle_result(self)
         if self.status == QueryStatus.HIT and (
             self.visual_family == VisualFamily.SURFACE_QUAD
             or any(hit.visual_family == VisualFamily.SURFACE_QUAD for hit in self.hits)
@@ -1055,3 +1067,61 @@ def _validate_mixed_query(mapping, visual_coordinate, data_coordinate):
         raise ValueError("mixed visual_coordinate exceeds float64 representation") from None
     _validate_finite_pair("mixed visual_coordinate", pair)
     return pair
+
+
+def _rectangle_pair(pair: object) -> bool:
+    return (
+        type(pair) is tuple
+        and len(pair) == 2
+        and all(type(v) is float and np.isfinite(v) for v in pair)
+    )
+
+
+def _validate_rectangle_fields(hit: QueryHit | QueryResult) -> None:
+    if (
+        type(hit.value) is not PathRectangleHit
+        or type(hit.visual_id) is not str
+        or type(hit.visual_family) is not str
+        or hit.visual_family != "path"
+        or type(hit.item_id) is not int
+        or hit.item_id != hit.value.item_id
+        or not _rectangle_pair(hit.data_coordinate)
+        or any(
+            v is not None
+            for v in (
+                hit.displayed_rgba,
+                hit.visual_coordinate,
+                hit.coordinate_mapping,
+                hit.texel,
+                hit.extension_payload_kind,
+                hit.extension_payload,
+            )
+        )
+    ):
+        raise ValueError("rectangle query requires exact edge identity and DATA coordinates")
+
+
+def _validate_rectangle_result(result: QueryResult) -> None:
+    if (
+        type(result) is not QueryResult
+        or result.status is not QueryStatus.HIT
+        or result.hit is not True
+        or type(result.request_id) is not str
+        or not _rectangle_pair(result.panel_coordinate)
+        or type(result.layout_snapshot_id) is not str
+        or type(result.view_snapshot_id) is not str
+        or len(result.hits) != 1
+        or type(result.hits[0]) is not QueryHit
+    ):
+        raise ValueError("rectangle result requires one hit and both committed frame identities")
+    first = result.hits[0]
+    _validate_rectangle_fields(result)
+    _validate_rectangle_fields(first)
+    if (
+        first.contribution_kind is not QueryContributionKind.DATA
+        or first.visual_id != result.visual_id
+        or first.item_id != result.item_id
+        or first.value != result.value
+        or first.data_coordinate != result.data_coordinate
+    ):
+        raise ValueError("rectangle result and nested hit disagree")
