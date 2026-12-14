@@ -480,8 +480,12 @@ class DatovizSession:
             else self._build_renderer(scene, layout_snapshot=layout_snapshot)
         )
         try:
-            if target is not None or _color_update is not None or prior_quads:
+            if target is not None or _color_update is not None or prior_quads or quads:
                 png = renderer.capture_png_bytes()
+                if quads and getattr(renderer, "surface_budget", None) is not None:
+                    from ._surface_runs import verify_surface_budget
+
+                    verify_surface_budget(renderer)
                 self._record_projected_states(renderer, scene)
                 if layout_snapshot is not None and scene.axis_guides:
                     active = renderer.panel_id
@@ -516,6 +520,7 @@ class DatovizSession:
             or scene.figure_layers
             or previous[0].figure_layers
             or prior_quads
+            or quads
         ):
             _, superseded = previous
             superseded.close()
@@ -1218,6 +1223,13 @@ class DatovizSession:
                 layout_snapshot,
                 self._scene_revisions.get(scene.id, -1) + 1,
             )
+        from ._surface_runs import plan_surfaces, emit_draws, require_live_surface_owner
+
+        runs = plan_surfaces(
+            scene, getattr(getattr(self, "capabilities", None), "max_buffer_bytes", None)
+        )
+        if runs:
+            require_live_surface_owner(self._dvz)
         first_panel = scene.panels[0]
         first_view = scene.primary_view_for_panel(first_panel.id)
         first_layout = (
@@ -1300,7 +1312,17 @@ class DatovizSession:
                         add_panel_title(renderer, title, panel_layout)
                 cuts = native_grid_cuts(self._dvz, scene, panel.id)
                 z_orders = attachment_z_orders(scene, panel.id) if cuts else {}
-                for visual in _canonical_visual_emission_order(scene.visuals_for_panel(panel.id)):
+                if runs:
+                    if cuts or renderer.grid_band:
+                        raise DatovizV04Unsupported(
+                            "surface_quad_unsupported: incompatible grid layering"
+                        )
+                    emit_draws(renderer, runs, self._scene_revisions.get(scene.id, -1) + 1)
+                for visual in (
+                    ()
+                    if runs
+                    else _canonical_visual_emission_order(scene.visuals_for_panel(panel.id))
+                ):
                     renderer.grid_band = grid_band(cuts, z_orders.get(visual.id, 0))
                     visual_id = getattr(visual, "id", "")
                     with (

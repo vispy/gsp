@@ -186,13 +186,7 @@ def _projected_precision(
             )
 
 
-def add_surface_quad_visual(renderer: Any, visual: SurfaceQuadVisual) -> Any:
-    """Create and attach one complete validated unit, publishing its ID only on success.
-
-    Constructor/attachment failure destroys a never-attached visual. Native scene
-    lifetime slots cannot be reclaimed; callers discard a failed candidate scene.
-    No post-attachment fallible setter, query registration or partial update runs.
-    """
+def _surface_arrays(renderer, visual):
     if type(visual) is not SurfaceQuadVisual or type(renderer.view3d) is not View3D:
         raise DatovizV04Unsupported(
             "surface_quad_unsupported: requires SurfaceQuadVisual on View3D"
@@ -232,6 +226,26 @@ def add_surface_quad_visual(renderer: Any, visual: SurfaceQuadVisual) -> Any:
         )
     fills = np.require(visual.fill_rgba8, dtype=np.uint8, requirements=["C", "A"])
     edges = np.require(visual.edge_rgba8, dtype=np.uint8, requirements=["C", "A"])
+    return positions, fills, edges, widths
+
+
+def add_surface_quad_visual(renderer: Any, visual: SurfaceQuadVisual) -> Any:
+    """Legacy single visual, including panels with unrelated primitives."""
+    arrays = _surface_arrays(renderer, visual)
+    handle = _attach_surface(renderer, visual, *arrays)
+    renderer.visuals[visual.id] = handle
+    return handle
+
+
+def emit_surface_draw(renderer, draw):
+    """Attach the complete prepared draw. Its handle is published by the owner."""
+    return _attach_surface(
+        renderer, draw.style, draw.positions, draw.fills, draw.edges, draw.widths
+    )
+
+
+def _attach_surface(renderer, visual, positions, fills, edges, widths):
+    order = round(visual.order)
     desc = _visual_attach_desc(
         renderer.dvz, coord_space="data", z_layer=order, controller_mode="apply"
     )
@@ -250,7 +264,7 @@ def add_surface_quad_visual(renderer: Any, visual: SurfaceQuadVisual) -> Any:
         widths,
         _stroke_join_value(renderer.dvz, visual.join),
         visual.miter_limit,
-        count=len(visual.polygon_ids),
+        count=len(positions),
     )
     if _is_null_handle(handle):
         raise DatovizV04Unsupported("surface_quad_unsupported: native constructor refused the unit")
@@ -259,5 +273,4 @@ def add_surface_quad_visual(renderer: Any, visual: SurfaceQuadVisual) -> Any:
     except Exception:
         _destroy_function(renderer.dvz)(handle)
         raise
-    renderer.visuals[visual.id] = handle
     return handle

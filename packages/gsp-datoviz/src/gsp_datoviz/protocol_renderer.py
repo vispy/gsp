@@ -981,6 +981,9 @@ class DatovizV04ProtocolRenderer:
         default_factory=dict, init=False
     )
     visuals: dict[str, Any] = field(default_factory=dict, init=False)
+    surface_slices: dict[str, Any] = field(default_factory=dict, init=False)
+    surface_handles: list[Any] = field(default_factory=list, init=False)
+    surface_budget: tuple[int, int] | None = field(default=None, init=False)
     retained_formula_baselines: list[_RetainedFormulaBaseline] = field(
         default_factory=list, init=False
     )

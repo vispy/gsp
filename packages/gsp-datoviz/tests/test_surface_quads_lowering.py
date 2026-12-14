@@ -342,3 +342,150 @@ def test_native_session_replaces_complete_surface_and_rejects_stale_content():
             session.render(invalid)
         assert session._query_target(s.id)[1] is current
         assert session.scene_revision(s.id) == 1
+
+
+def surface_scene(visuals, hidden=()):
+    return SimpleNamespace(
+        visuals=visuals,
+        attachments=tuple(
+            SimpleNamespace(panel_id="panel", visual_id=v.id, visible=i not in hidden, z_order=i)
+            for i, v in enumerate(visuals)
+        ),
+        panels=(SimpleNamespace(id="panel"),),
+        views3d=(renderer().view3d,),
+        legend_guides=(),
+        panel_text_guides=(),
+        figure_title_guides=(),
+        figure_layers=(),
+        colorbar_guides=(),
+        axis_guides=(),
+    )
+
+
+def test_ordered_surface_runs_keep_hidden_and_style_barriers():
+    from gsp_datoviz._surface_runs import plan_surfaces, surface_runs
+
+    vs = [quad(id=f"v{i}", order=0.25 if i == 4 else 0.0) for i in range(7)]
+    scene = surface_scene(vs, (2,))
+    runs = plan_surfaces(scene, None)
+    assert [[m.attachment_index for m in r] for r in runs] == [[0, 1], [3], [4], [5, 6]]
+    assert len(plan_surfaces(scene, 6 * 68)) == 6
+    scene.panels = (*scene.panels, SimpleNamespace(id="other"))
+    assert not plan_surfaces(scene, None)
+    scene.visuals[2] = SimpleNamespace(id=vs[2].id)
+    scene.attachments[2].visible = True
+    assert [len(r) for r in surface_runs(scene, "panel", 65536)] == [2, 1, 1, 2]
+
+
+def test_surface_run_limit_no_source_split():
+    from gsp_datoviz._surface_runs import plan_surfaces
+
+    n = 65536
+    v = quad(
+        id="big",
+        positions=np.tile(SQUARE, (n, 1, 1)),
+        fill_rgba8=np.tile(quad().fill_rgba8, (n, 1)),
+        edge_rgba8=np.tile(quad().edge_rgba8, (n, 1)),
+        widths_px=np.ones(n),
+        polygon_ids=tuple(range(n)),
+    )
+    scene = surface_scene((v, quad()))
+    assert [len(run) for run in plan_surfaces(scene, None)] == [1, 1]
+    with pytest.raises(DatovizV04Unsupported, match="buffer capacity"):
+        plan_surfaces(scene, 6 * 68 * n - 1)
+
+
+def test_surface_preflight_every_member_before_constructor():
+    from gsp_datoviz._surface_runs import plan_surfaces, prepare_draws
+
+    r = renderer()
+    scene = surface_scene([quad(id=f"v{i}") for i in range(632)])
+    runs = plan_surfaces(scene, None)
+    draws = prepare_draws(r, runs, 27)
+    assert len(draws) == 1
+    d = draws[0]
+    assert len(d.positions) == len(d.members) == 632
+    assert all(
+        (m.first, m.count, m.polygon_ids, m.rank, m.generation) == (i, 1, (9,), i, 27)
+        for i, m in enumerate(d.members)
+    )
+    assert all(
+        a.flags.aligned and a.flags.c_contiguous and a.flags.owndata
+        for a in (d.positions, d.fills, d.edges, d.widths)
+    )
+    scene.visuals[-1] = quad(id="v631", order=1.0, widths_px=np.array([4097.0]))
+    with pytest.raises(DatovizV04Unsupported, match="surface_quad_width"):
+        prepare_draws(r, plan_surfaces(scene, None), 28)
+    assert not r.dvz.calls
+
+
+def test_surface_budget_checks_both_slots_and_graph():
+    from gsp_datoviz._surface_runs import check_capacity, require_live_surface_owner
+
+    check_capacity((128, 256), 128)
+    for free in [(0, 256), (256, 0)]:
+        with pytest.raises(DatovizV04Unsupported, match="slots"):
+            check_capacity(free, 1)
+    with pytest.raises(DatovizV04Unsupported, match="render-node"):
+        check_capacity((256, 256), 129)
+    with pytest.raises(DatovizV04Unsupported, match="ownership"):
+        require_live_surface_owner(FakeDvz())
+
+
+def test_native_surface_batches_are_transactional_and_keep_source_ranges(monkeypatch):
+    import os
+    from dataclasses import replace
+    from conformance.p038_support import single_panel_scene
+    from gsp.backends import SessionRequest
+    from gsp.protocol import CanvasSize, prepare_surface_quad_replacement
+    from gsp_datoviz.protocol_renderer import DatovizV04ProtocolRenderer
+    from gsp_datoviz.session import DatovizSession
+
+    if os.environ.get("GSP_NATIVE_AXIS_QUALIFICATION") != "1":
+        pytest.skip("native GPU runtime required")
+    dvz = pytest.importorskip("datoviz")
+    if not lowering.surface_quads_ready(dvz) or not hasattr(
+        dvz, "dvz_scene_visual_slots_remaining"
+    ):
+        pytest.skip("surface quad slot counters unavailable")
+    first = quad(id="first")
+    last = quad(id="last", positions=SQUARE + 0.25)
+    scene = single_panel_scene(
+        id="scene",
+        view3d=renderer().view3d,
+        visuals=(first, last),
+        canvas_size=CanvasSize.pixel_exact(480, 360),
+    )
+    with DatovizSession(request=SessionRequest()) as session:
+        r = session.render(scene)
+        original = r.capture_png_bytes()
+        assert not r.visuals and len(r.surface_handles) == 1
+        assert [
+            (s.visual_id, s.batch, s.first, s.polygon_ids) for s in r.surface_slices.values()
+        ] == [("first", 0, 0, (9,)), ("last", 0, 1, (9,))]
+        updated = prepare_surface_quad_replacement(
+            scene, replace(last, revision=1, widths_px=last.widths_px * 4)
+        )
+        capture = DatovizV04ProtocolRenderer.capture_png_bytes
+        close = DatovizV04ProtocolRenderer.close
+        closed = []
+
+        def record_close(owner):
+            closed.append(id(owner))
+            return close(owner)
+
+        def fail_after_attach(owner):
+            if owner.surface_handles:
+                raise RuntimeError("forced right before publication")
+            return capture(owner)
+
+        with monkeypatch.context() as m:
+            m.setattr(DatovizV04ProtocolRenderer, "close", record_close)
+            m.setattr(DatovizV04ProtocolRenderer, "capture_png_bytes", fail_after_attach)
+            with pytest.raises(RuntimeError, match="forced"):
+                session.render(updated)
+        assert len(closed) == 1 and id(r) not in closed
+        assert session.scene_revision(scene.id) == 0 and original == r.capture_png_bytes()
+        nr = session.render(updated)
+        assert nr.surface_slices["last"].revision == nr.surface_slices["last"].generation == 1
+        assert nr.capture_png_bytes() != original
