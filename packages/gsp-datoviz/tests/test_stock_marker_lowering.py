@@ -270,3 +270,32 @@ def test_stock_refuses_anisotropic_scales_before_native_writes(monkeypatch, kind
     with pytest.raises(stock.DatovizV04Unsupported, match="isotropic"):
         stock.add_stock_marker_visual(renderer, v)
     assert not ops
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [
+        "configure_view2d_axes",
+        "update_view2d_axes",
+        "propagate_view2d_links",
+        "_reupload_retained_view2d_positions",
+        "apply_retained_view2d_navigation",
+        "apply_adapted_view2d_navigation_cpu_remap",
+        "apply_datoviz_data_view2d",
+    ],
+)
+def test_stock_view_mutation_refuses_before_changing_axes_or_view(operation):
+    from gsp_datoviz.protocol_renderer import DatovizV04ProtocolRenderer
+    from dataclasses import replace
+
+    renderer = object.__new__(DatovizV04ProtocolRenderer)
+    renderer.view = View2D("view", "main", x_range=(0.0, 1.0), y_range=(0.0, 1.0))
+    renderer.stock_scene = True
+    renderer._cpu_map_data_visuals_to_view = True
+    renderer.view2d_axis_state = object()
+    old = vars(renderer).copy()
+    new = replace(renderer.view, x_range=(-1.0, 2.0))
+    with pytest.raises(stock.DatovizV04Unsupported, match="stock marker"):
+        getattr(renderer, operation)(new)
+    assert vars(renderer) == old
+    assert renderer.view is old["view"]

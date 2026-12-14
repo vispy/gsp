@@ -1380,6 +1380,7 @@ class DatovizV04ProtocolRenderer:
         )
 
     def _reupload_retained_view2d_positions(self, view: View2D) -> None:
+        self._require_mutable_stock_view()
         return _visual_lowering._reupload_retained_view2d_positions(self, view)
 
     def add_colorbar_guide(self, guide: ColorbarGuide) -> Any:
@@ -1799,6 +1800,7 @@ class DatovizV04ProtocolRenderer:
         This is a capability-gated proof. It uses only the local v0.4-dev C ABI names
         verified in ``include/datoviz/scene.h`` and exposed by the supplied Python facade.
         """
+        self._require_mutable_stock_view()
         require_position(self.dvz, AXIS_SETTER, x_label_position)
         require_position(self.dvz, AXIS_SETTER, y_label_position)
         previous = self.view2d_axis_state
@@ -1954,6 +1956,7 @@ class DatovizV04ProtocolRenderer:
 
     def propagate_view2d_links(self, source: View2D) -> tuple[View2D, ...]:
         """Apply a navigated view's linked ranges to its linked live views (GSP-SCENE-021)."""
+        self._require_mutable_stock_view()
         if not self.view2d_links:
             return ()
         navigations = {nav.view.id: nav for nav in self.live_navigations.values()}
@@ -2129,6 +2132,7 @@ class DatovizV04ProtocolRenderer:
 
     def update_view2d_axes(self, view: View2D) -> None:
         """Refresh native Datoviz axes from the committed canonical View2D."""
+        self._require_mutable_stock_view()
         del view
         state = self.view2d_axis_state
         if state is None:
