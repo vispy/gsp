@@ -903,7 +903,7 @@ class QueryResult:
         if self.status != QueryStatus.HIT and self.hit:
             raise ValueError("non-hit results must set hit=False")
         self._normalize_hit_payloads()
-        if self.status is QueryStatus.HIT and (
+        if self.status == QueryStatus.HIT and (
             self.visual_family == VisualFamily.SURFACE_QUAD
             or any(hit.visual_family == VisualFamily.SURFACE_QUAD for hit in self.hits)
         ):

@@ -337,14 +337,17 @@ def test_every_changed_source_or_style_field_requires_new_revision():
 
 
 @pytest.mark.parametrize("family", (VisualFamily.SURFACE_QUAD, "surfacequad"))
-def test_surface_top_level_family_cannot_bypass_query_refusal_with_ordinary_explicit_hits(family):
+@pytest.mark.parametrize("status", (QueryStatus.HIT, "hit"))
+def test_surface_top_level_family_cannot_bypass_query_refusal_with_ordinary_explicit_hits(
+    family, status
+):
     ordinary = QueryHit(
         QueryContributionKind.DATA, visual_id="mesh", visual_family=VisualFamily.MESH
     )
     with pytest.raises(ValueError, match="query.surfacequad.v1 is unsupported"):
         QueryResult(
             "q",
-            QueryStatus.HIT,
+            status,
             True,
             (0.0, 0.0),
             visual_id="surface",
@@ -353,7 +356,8 @@ def test_surface_top_level_family_cannot_bypass_query_refusal_with_ordinary_expl
         )
 
 
-def test_surface_query_refusal_preserves_ordinary_hits_and_honest_unsupported_responses():
+@pytest.mark.parametrize("status", (QueryStatus.UNSUPPORTED, "unsupported"))
+def test_surface_query_refusal_preserves_ordinary_hits_and_honest_unsupported_responses(status):
     ordinary = QueryHit(
         QueryContributionKind.DATA, visual_id="mesh", visual_family=VisualFamily.MESH
     )
@@ -361,7 +365,7 @@ def test_surface_query_refusal_preserves_ordinary_hits_and_honest_unsupported_re
     assert result.visual_family is VisualFamily.MESH and result.hits == (ordinary,)
     unsupported = QueryResult(
         "q",
-        QueryStatus.UNSUPPORTED,
+        status,
         False,
         (0.0, 0.0),
         diagnostic="query.surfacequad.v1 is disabled",
