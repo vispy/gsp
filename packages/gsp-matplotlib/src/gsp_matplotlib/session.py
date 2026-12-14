@@ -199,6 +199,9 @@ class MatplotlibSession:
         self._require_open()
         if not isinstance(scene, Scene):
             raise TypeError("render() requires a gsp.Scene")
+        from ._calendar import preflight_calendar
+
+        preflight_calendar(scene, layout_snapshot, output_dpi)
         from gsp.protocol.mixed_coordinates import mixed_coordinate_capabilities
 
         for visual in scene.visuals:

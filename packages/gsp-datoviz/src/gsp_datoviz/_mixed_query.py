@@ -111,12 +111,22 @@ def mixed_query(renderer, request, mappings, revision):
         view,
     ):
         return stale()
+    plans = getattr(renderer, "calendar_plans", {})
+    origins = plans.get(renderer.view.id, {}) if plans and renderer.view is not None else {}
     if request.coordinate_space is QueryCoordinateSpace.DATA:
         pair = ctypes.c_double * 2
         pixel = pair()
         dvz = renderer.dvz
         if not dvz.dvz_panel_data_to_position(
-            renderer.panel, dvz.DVZ_PANEL_COORD_PANEL_PX, pair(*request.coordinate), pixel
+            renderer.panel,
+            dvz.DVZ_PANEL_COORD_PANEL_PX,
+            pair(
+                *(
+                    v - origins[i].origin if i in origins else v
+                    for i, v in enumerate(request.coordinate)
+                )
+            ),
+            pixel,
         ):
             return _unsupported_query_result(request, "panel position unavailable")
         request = replace(
@@ -145,5 +155,26 @@ def mixed_query(renderer, request, mappings, revision):
             result,
             coordinate_mapping=mapping,
             hits=tuple(replace(h, coordinate_mapping=mapping) for h in result.hits),
+        )
+    if result.hit and origins:
+
+        def restore(pair):
+            if pair is None:
+                return None
+            return tuple(
+                float(value) + origins[i].origin
+                if i in origins and (mapping is None or mapping.data_axis == i)
+                else value
+                for i, value in enumerate(pair)
+            )
+
+        def fields(hit):
+            return dict(
+                visual_coordinate=restore(hit.visual_coordinate),
+                data_coordinate=restore(hit.data_coordinate),
+            )
+
+        result = replace(
+            result, **fields(result), hits=tuple(replace(h, **fields(h)) for h in result.hits)
         )
     return replace(result, layout_snapshot_id=layout, view_snapshot_id=view)

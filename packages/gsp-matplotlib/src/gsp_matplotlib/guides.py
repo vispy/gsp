@@ -142,7 +142,11 @@ def _render_x_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
             labelrotation=math.degrees(guide.tick_label_rotation_rad),
             rotation_mode="xtick",
         )
-    if guide.visible:
+    if guide.visible and guide.tick_spec.kind is TickSpecKind.CALENDAR_V1:
+        from ._calendar import apply_calendar
+
+        apply_calendar(axes.xaxis, guide)
+    elif guide.visible:
         ticks = _resolve_guide_ticks(axes.xaxis, view.x_scale, guide, view.x_range)
         axes.set_xticks(ticks.values)
         axes.set_xticklabels(ticks.labels)
@@ -179,7 +183,11 @@ def _render_y_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
     axes.tick_params(
         axis="y", **{side: guide.tick_marks_visible, f"label{side}": guide.tick_labels_visible}
     )
-    if guide.visible:
+    if guide.visible and guide.tick_spec.kind is TickSpecKind.CALENDAR_V1:
+        from ._calendar import apply_calendar
+
+        apply_calendar(axes.yaxis, guide)
+    elif guide.visible:
         ticks = _resolve_guide_ticks(axes.yaxis, view.y_scale, guide, view.y_range)
         axes.set_yticks(ticks.values)
         axes.set_yticklabels(ticks.labels)

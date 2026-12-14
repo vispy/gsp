@@ -14,6 +14,10 @@ from gsp.protocol import (
     QueryResult,
     QueryStatus,
     QueryHitPolicy,
+    TickSpecKind,
+    AxisSide,
+    CalendarResolverInputV1,
+    resolve_calendar_ticks,
     View2D,
     resolve_ticks,
 )
@@ -43,6 +47,8 @@ def query_axis_guides(
             continue
         hit = _query_axis_guide(request, view, guide, tolerance)
         if hit is not None:
+            if not hit.hit:
+                return hit
             hits.append(hit)
     if hits:
         if request.hit_policy == QueryHitPolicy.ALL:
@@ -75,6 +81,36 @@ def _query_axis_guide(
     request: QueryRequest, view: View2D, guide: AxisGuide, tolerance: float
 ) -> QueryResult | None:
     x, y = request.coordinate
+    if guide.tick_spec.kind is TickSpecKind.CALENDAR_V1:
+        # Calendar v1 chooses a recurrence from the directional date range alone.
+        # This semantic helper has no measured plot. Session queries use layout.
+        horizontal = guide.dimension is AxisDimension.X
+        value, cross = (x, y) if horizontal else (y, x)
+        limits, other = (view.x_range, view.y_range) if horizontal else (view.y_range, view.x_range)
+        edge = other[1 if guide.side in (AxisSide.TOP, AxisSide.RIGHT) else 0]
+        if not _close(cross, edge, tolerance) or not _within(value, limits, tolerance):
+            return None
+        bounds = tuple(map(float, limits))
+        try:
+            ticks = resolve_calendar_ticks(
+                guide.tick_spec.calendar, CalendarResolverInputV1(bounds, bounds, 1.0, 1.0, 0)
+            )
+        except ValueError as exc:
+            return unsupported_query_result(request, str(exc))
+        if guide.tick_marks_visible or guide.tick_labels_visible:
+            for index, (position, label) in enumerate(zip(ticks.values, ticks.labels)):
+                if _within(position, limits, 0) and _close(value, position, tolerance):
+                    return _hit(
+                        request,
+                        guide,
+                        "tick",
+                        position,
+                        label if guide.tick_labels_visible else None,
+                        item_id=index,
+                    )
+        return (
+            _hit(request, guide, "spine", None, guide.label_text) if guide.spine_visible else None
+        )
     if guide.dimension == AxisDimension.X:
         axis_value = view.y_range[0]
         if not _close(y, axis_value, tolerance):

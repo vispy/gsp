@@ -958,6 +958,7 @@ class DatovizV04ProtocolRenderer:
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None
     panel_bounds: tuple[float, float, float, float] | None = None
     panel_id: str = "panel:default"
+    calendar_plans: dict = field(default_factory=dict)
     panel_layout: PanelLayoutIntent | None = None
     consumed_layout_snapshot: ResolvedLayoutSnapshot | None = None
     consumed_axes: bool = False
@@ -1870,6 +1871,9 @@ class DatovizV04ProtocolRenderer:
         # GSP-SCENE-031: 2D panels composite in attachment order, opaque included.
         if self.view3d is None:
             set_source_paint_order(self.dvz, self.panel)
+        from ._calendar import local_view
+
+        view = local_view(view, self.calendar_plans)
         # Scales first: a log domain is validated and fitted in scaled space.
         set_panel_scales(self.dvz, self.panel, view)
         has_panel_domain = hasattr(self.dvz, "dvz_panel_set_domain")
@@ -1939,6 +1943,10 @@ class DatovizV04ProtocolRenderer:
 
         # ARCH-XFORM-1 v1: refuse projected navigation before any renderer or native change.
         refuse_projected_navigation(self, view)
+        if self.calendar_plans.get(view.id):
+            from ._calendar import local_view
+
+            local_view(view, self.calendar_plans, dvz=self.dvz)
         self.view = view
         panel_view = self.apply_datoviz_data_view2d(view)
         self.update_view2d_axes(view)
@@ -2087,10 +2095,14 @@ class DatovizV04ProtocolRenderer:
         from ._axis_scales import apply_log_tick_policy, apply_minor_ticks
         from .guides import NATIVE_THEME_MIN_TICK_SPACING_PT, native_theme_px
 
-        if state.backend_auto_ticks and hasattr(self.dvz, "dvz_axis_clear_ticks"):
-            self.dvz.dvz_axis_clear_ticks(state.x_axis)
-            self.dvz.dvz_axis_clear_ticks(state.y_axis)
-        for axis, spec in ((state.x_axis, state.x_auto_log), (state.y_axis, state.y_auto_log)):
+        calendar = self.calendar_plans.get(self.view.id, {}) if self.view is not None else {}
+        for i, (axis, spec) in enumerate(
+            ((state.x_axis, state.x_auto_log), (state.y_axis, state.y_auto_log))
+        ):
+            if i in calendar:
+                continue
+            if state.backend_auto_ticks and hasattr(self.dvz, "dvz_axis_clear_ticks"):
+                self.dvz.dvz_axis_clear_ticks(axis)
             # One policy per axis: log_numticks applies to that axis only.
             tick_policy = self.dvz.dvz_axis_tick_policy()
             if hasattr(tick_policy, "min_pixel_spacing"):

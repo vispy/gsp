@@ -819,10 +819,12 @@ class DatovizSession:
             for v in scene.visuals_for_panel(request.panel_id)
             if getattr(v, "coordinate_mapping", None) is not None
         }
-        if mixed and request.scope is QueryScope.DATA:
+        if (
+            mixed or getattr(renderer, "calendar_plans", {}).get(getattr(panel_view, "id", None))
+        ) and request.scope is QueryScope.DATA:
             from ._mixed_query import mixed_query
 
-            if "query.mixed_coordinates.v1" not in self.capabilities.extensions:
+            if mixed and "query.mixed_coordinates.v1" not in self.capabilities.extensions:
                 return _unsupported_query_result(request, "mixed coordinate query unavailable")
             return mixed_query(renderer, request, mixed, self.scene_revision(scene.id))
         decision_request = request
@@ -1166,6 +1168,16 @@ class DatovizSession:
     ) -> DatovizV04ProtocolRenderer:
         if layout_snapshot is not None and scene.axis_guides:
             require_consumed_axes_api(self._dvz)
+        from ._calendar import prepare_calendar, install_calendar, local_visual
+        from .capabilities import DATOVIZ_V04_AXIS_PROVIDER
+
+        calendar_plans = prepare_calendar(
+            scene,
+            self._dvz,
+            self.capabilities.axis_provider(DATOVIZ_V04_AXIS_PROVIDER),
+            layout_snapshot,
+            self._scene_revisions.get(scene.id, -1) + 1,
+        )
         first_panel = scene.panels[0]
         first_view = scene.primary_view_for_panel(first_panel.id)
         first_layout = (
@@ -1177,6 +1189,7 @@ class DatovizSession:
         renderer = DatovizV04ProtocolRenderer(
             dvz=self._dvz,
             path_rendering=self._path_rendering,
+            calendar_plans=calendar_plans,
             figure_layers=scene.figure_layers,
             view2d_links=scene.view2d_links,
             color_scales={item.id: item for item in scene.color_scales},
@@ -1228,6 +1241,7 @@ class DatovizSession:
                 ):
                     self._diagnostics.append(VIEW3D_TRANSLUCENT_WBOIT_ADAPTATION)
                 self._configure_guides(renderer, scene, panel.id)
+                install_calendar(renderer, view)
                 # ARCH-POLAR-1 P6: the native polar axes, after the projection.
                 configure_polar_guide_panel(renderer, scene, panel.id)
                 # ARCH-AXES-2: sides, twin domains and secondary axes, before attachments.
@@ -1252,7 +1266,10 @@ class DatovizSession:
                         attach_domains_for(renderer, scene, panel.id, visual_id),
                         attach_interpolation_for(scene, panel.id, visual_id),
                     ):
-                        _add_visual(renderer, visual)
+                        _add_visual(
+                            renderer,
+                            local_visual(visual, calendar_plans.get(getattr(view, "id", None))),
+                        )
                 renderer.grid_band = 0
                 for guide in scene.colorbar_guides:
                     if guide.panel_id == panel.id:

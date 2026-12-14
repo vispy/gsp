@@ -1,0 +1,248 @@
+"""Retained UTC date guides, local float32 geometry and source-epoch query conversion."""
+
+from __future__ import annotations
+
+import ctypes
+from dataclasses import dataclass, replace
+from typing import Any
+import numpy as np
+from gsp.protocol import (
+    TickSpecKind,
+    CalendarResolverInputV1,
+    calendar_missing_capabilities,
+    resolve_calendar_ticks,
+    PathVisual,
+    PointVisual,
+    MarkerVisual,
+    PrimitiveVisual,
+    CoordinateSpace,
+    View2D,
+    CoordinateRebaseV1,
+)
+from ._state import DatovizV04Unsupported
+
+_FREQUENCIES = (0, 1, 3, 4, 5, 6, 7)
+
+
+def calendar_capabilities(dvz: Any) -> dict[str, Any]:
+    if getattr(dvz, "gsp_probe_runtime", None) is not None or not all(
+        callable(getattr(dvz, k, None))
+        for k in (
+            "dvz_axis_set_calendar",
+            "dvz_axis_calendar_readings",
+            "dvz_calendar_resolve",
+            "dvz_panel_data_to_position",
+            "DvzCalendarTickSpec",
+            "DvzCalendarResolverInput",
+            "DvzCalendarReadings",
+        )
+    ):
+        return {}
+    # Do not advertise a recorder shim or a stale binding as an axis provider.
+    try:
+        axis = ctypes.POINTER(dvz.DvzAxis)
+        spec = ctypes.POINTER(dvz.DvzCalendarTickSpec)
+        request = ctypes.POINTER(dvz.DvzCalendarResolverInput)
+        output = ctypes.POINTER(dvz.DvzCalendarReadings)
+        for func, args in (
+            (dvz.dvz_calendar_resolve, [spec, request, output]),
+            (dvz.dvz_axis_set_calendar, [axis, spec, request]),
+            (dvz.dvz_axis_calendar_readings, [axis, output]),
+        ):
+            if (
+                not isinstance(func, ctypes._CFuncPtr)
+                or func.argtypes != args
+                or func.restype is not ctypes.c_int32
+            ):
+                return {}
+    except (AttributeError, TypeError, RuntimeError):
+        return {}
+    return dict(
+        supports_calendar_descriptor=True,
+        supports_calendar_regeneration=True,
+        supports_calendar_offset_reading=True,
+        supports_calendar_coordinate_rebase=True,
+        calendar_zones=("utc",),
+        calendar_formatter_kinds=("date-format", "concise-date"),
+        calendar_algorithms=("matplotlib-3.11.2",),
+        calendar_max_ticks=64,
+        calendar_runtime="native",
+        calendar_frequencies=_FREQUENCIES[:-1],
+        calendar_interval_multiples=(True,),
+    )
+
+
+def _literal(s):
+    raw = s.encode("utf-8")
+    if len(raw) >= 128:
+        raise DatovizV04Unsupported("calendar format exceeds 127 UTF-8 bytes")
+    return raw
+
+
+def encode(dvz, descriptor, request, origin):
+    spec = dvz.DvzCalendarTickSpec()
+    spec.epoch = descriptor.coordinates.epoch.encode("ascii")
+    loc = descriptor.locator
+    spec.minticks = loc.minticks
+    spec.max_ticks = descriptor.max_ticks
+    spec.interval_multiples = int(loc.interval_multiples)
+    for i, freq in enumerate(_FREQUENCIES):
+        spec.maxticks[i] = dict(loc.maxticks)[freq]
+        values = dict(loc.intervals)[freq]
+        if len(values) > 64 or any(v >= 2**32 for v in values):
+            raise DatovizV04Unsupported("calendar intervals exceed the native capacity")
+        spec.interval_counts[i] = len(values)
+        spec.intervals[i][: len(values)] = values
+    fmt = descriptor.formatter
+    spec.formatter = int(fmt.kind == "concise-date")
+    spec.show_offset = int(fmt.show_offset)
+    spec.format = _literal(fmt.format)
+    for key in ("formats", "zero_formats", "offset_formats"):
+        for i, s in enumerate(getattr(fmt, key)):
+            getattr(spec, key)[i].value = _literal(s)
+    inp = dvz.DvzCalendarResolverInput()
+    inp.view_limits[:] = request.view_limits
+    inp.data_limits[:] = request.data_limits
+    inp.pixel_extent = request.pixel_length
+    inp.dpi = request.dpi
+    inp.revision = request.revision
+    inp.coordinate_origin = origin
+    return spec, inp
+
+
+def verify_reading(dvz, descriptor, request, origin):
+    spec, inp = encode(dvz, descriptor, request, origin)
+    expected = resolve_calendar_ticks(descriptor, request)
+    out = dvz.DvzCalendarReadings()
+    if dvz.dvz_calendar_resolve(ctypes.byref(spec), ctypes.byref(inp), ctypes.byref(out)) != 0:
+        raise DatovizV04Unsupported("native UTC calendar refused the source view")
+    if (
+        out.count != len(expected.values)
+        or tuple(out.positions[: out.count]) != expected.values
+        or tuple(out.labels[i].value.decode() for i in range(out.count)) != expected.labels
+        or out.offset.decode() != expected.offset_text
+        or out.revision != expected.revision
+        or out.coordinate_origin != origin
+        or out.epoch.decode() != descriptor.coordinates.epoch
+    ):
+        raise DatovizV04Unsupported(
+            "native calendar source readings disagree with the portable resolver"
+        )
+    return spec, inp
+
+
+@dataclass(frozen=True)
+class CalendarAxis:
+    descriptor: Any
+    origin: float
+    request: CalendarResolverInputV1
+
+
+def prepare_calendar(scene, dvz, provider, layout_snapshot, revision):
+    plans = {}
+    for guide in scene.axis_guides:
+        if guide.tick_spec.kind is not TickSpecKind.CALENDAR_V1:
+            continue
+        view = next(v for v in scene.views2d if v.id == guide.view_id)
+        if (
+            layout_snapshot is not None
+            or not isinstance(view, View2D)
+            or guide.converter is not None
+            or guide.domain_id is not None
+            or view.constrains_plot_box
+            or scene.axis_domains
+            or view.projected
+        ):
+            raise DatovizV04Unsupported(
+                "calendar requires live primary Cartesian linear coordinates"
+            )
+        i = 0 if guide.dimension.value == "x" else 1
+        limits = tuple(map(float, (view.x_range, view.y_range)[i]))
+        descriptor = guide.tick_spec.calendar
+        dpi = float(scene.canvas_size.reference_dpi) if scene.canvas_size else 96.0
+        pixels = (
+            (scene.canvas_size.width, scene.canvas_size.height)[i]
+            if scene.canvas_size
+            else (640.0, 480.0)[i]
+        )
+        low, high = np.inf, -np.inf
+        for visual in scene.visuals_for_panel(view.panel_id):
+            mapping = getattr(visual, "coordinate_mapping", None)
+            if (
+                getattr(visual, "coordinate_space", None) is CoordinateSpace.DATA
+                and (mapping is None or mapping.fraction_axis != i)
+                and hasattr(visual, "positions")
+                and len(visual.positions)
+            ):
+                values = visual.positions[:, i]
+                low = min(low, float(np.min(values)))
+                high = max(high, float(np.max(values)))
+        request = CalendarResolverInputV1(
+            limits, (low, high) if low < high else limits, float(pixels), dpi, revision
+        )
+        missing = calendar_missing_capabilities(descriptor, provider, request)
+        if missing:
+            raise DatovizV04Unsupported(f"unsupported calendar capabilities: {missing}")
+        origin = limits[0] + (limits[1] - limits[0]) * 0.5
+        if (view.x_scale, view.y_scale)[i].kind.value != "linear":
+            raise DatovizV04Unsupported("calendar requires linear coordinates")
+        verify_reading(dvz, descriptor, request, origin)
+        plans.setdefault(view.id, {})[i] = CalendarAxis(descriptor, origin, request)
+        for visual in scene.visuals_for_panel(view.panel_id):
+            if getattr(visual, "coordinate_space", None) is not CoordinateSpace.DATA:
+                continue
+            if (
+                not isinstance(visual, (PointVisual, MarkerVisual, PathVisual, PrimitiveVisual))
+                or getattr(visual, "transform", None) is not None
+                or visual.positions.shape[1] != 2
+            ):
+                raise DatovizV04Unsupported(
+                    "calendar requires planar positions without custom transforms"
+                )
+    return plans
+
+
+def local_view(view, plans, *, dvz=None):
+    changes = {}
+    for i, plan in plans.get(view.id, {}).items():
+        key = ("x_range", "y_range")[i]
+        values = tuple(map(float, getattr(view, key)))
+        req = replace(plan.request, view_limits=values)
+        if (view.x_scale, view.y_scale)[i].kind.value != "linear":
+            raise DatovizV04Unsupported("calendar navigation requires linear coordinates")
+        if dvz is not None:
+            verify_reading(dvz, plan.descriptor, req, plan.origin)
+        else:
+            resolve_calendar_ticks(plan.descriptor, req)
+        limits = tuple(CoordinateRebaseV1(plan.origin).forward(v) for v in values)
+        if len(set(np.float32(limits))) != 2 or not np.isfinite(np.float32(limits)).all():
+            raise DatovizV04Unsupported("calendar view loses precision under the retained origin")
+        changes[key] = limits
+    return replace(view, **changes) if changes else view
+
+
+def local_visual(visual, plan):
+    if not plan or getattr(visual, "coordinate_space", None) is not CoordinateSpace.DATA:
+        return visual
+    values = visual.positions.astype(np.float64, copy=True)
+    mapping = getattr(visual, "coordinate_mapping", None)
+    for i, axis in plan.items():
+        if mapping is not None and mapping.fraction_axis == i:
+            continue
+        values[:, i] -= axis.origin
+        if not np.isfinite(values[:, i]).all() or len(
+            np.unique(values[:, i].astype(np.float32))
+        ) != len(np.unique(values[:, i])):
+            raise DatovizV04Unsupported("calendar source positions collide after float32 rebasing")
+    return replace(visual, positions=values)
+
+
+def install_calendar(renderer, view):
+    if not isinstance(view, View2D):
+        return
+    for i, plan in renderer.calendar_plans.get(view.id, {}).items():
+        state = renderer.view2d_axis_state
+        axis = (state.x_axis, state.y_axis)[i]
+        spec, inp = encode(renderer.dvz, plan.descriptor, plan.request, plan.origin)
+        if renderer.dvz.dvz_axis_set_calendar(axis, ctypes.byref(spec), ctypes.byref(inp)) != 0:
+            raise DatovizV04Unsupported("native calendar axis install failed")

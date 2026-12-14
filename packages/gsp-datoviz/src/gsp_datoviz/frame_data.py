@@ -37,6 +37,8 @@ from gsp.protocol.color_mapping import resolve_color_scale
 
 
 def prepare(scene: Scene, old: Scene, renderer: Any, canvas: ResolvedCanvas) -> list[Any]:
+    if getattr(renderer, "calendar_plans", {}):
+        raise ValueError("calendar geometry requires complete scene replacement")
     previous = {v.id: v for v in old.visuals}
     plan: list[Any] = []
     for visual in scene.visuals:

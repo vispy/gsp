@@ -1412,11 +1412,14 @@ def datoviz_v04_axis_provider_capability(
         else "all-rendered-guides-unsupported: all-rendered guide contributions require guide query support"
     )
 
+    from ._calendar import calendar_capabilities
+
     return AxisProviderCapability(
         provider_id=DATOVIZ_V04_AXIS_PROVIDER,
         backend_id="datoviz",
         provider_status="adapted",
         supports_explicit_ticks=supports_explicit_ticks,
+        **calendar_capabilities(dvz),
         supports_auto_ticks_gsp_policy=False,
         supports_backend_auto_ticks=True,
         supports_tick_labels=True,
