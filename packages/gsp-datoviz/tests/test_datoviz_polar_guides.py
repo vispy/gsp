@@ -67,7 +67,8 @@ def test_polar_pin_is_probed_but_guide_polar_waits_for_a_qualified_transform():
     assert _polar_guides.datoviz_polar_guide_capabilities(datoviz) == ()
     # The polar axes ABI itself matches the probe (sizes, style prefix and fields).
     for record, size in _polar_guides.NATIVE_POLAR_GUIDE_RECORD_SIZES:
-        assert ctypes.sizeof(getattr(datoviz, record)) == size
+        sizes = size if isinstance(size, tuple) else (size,)
+        assert ctypes.sizeof(getattr(datoviz, record)) in sizes
     assert _polar_guides._style_prefix_gaps(datoviz) == []
     for record, names in _polar_guides.NATIVE_POLAR_GUIDE_RECORD_FIELDS:
         assert set(names) <= {f[0] for f in getattr(datoviz, record)._fields_}
@@ -87,10 +88,26 @@ def _fake_probe_dvz(*, drop=None, sizes=None, fields=True) -> SimpleNamespace:
         *_polar_guides.NATIVE_POLAR_GUIDE_RECORD_SIZES,
         _polar_guides.NATIVE_POLAR_GUIDE_STYLE_PREFIX,
     ):
+        size = size[-1] if isinstance(size, tuple) else size
         names[record] = _record((sizes or {}).get(record, size), record_fields.get(record, ()))
     if drop:
         names.pop(drop)
     return SimpleNamespace(**names)
+
+
+def test_tick_policy_size_is_versioned(monkeypatch):
+    monkeypatch.setattr(_xform, "datoviz_xform_diagnostics", lambda dvz: ())
+    # Matrix guides (DESIGN-r2) append major_locator: V3 (168) and V4 (176) both qualify.
+    for size in (168, 176):
+        dvz = _fake_probe_dvz(sizes={"DvzAxisTickPolicy": size})
+        assert not any(
+            "DvzAxisTickPolicy" in item
+            for item in _polar_guides.datoviz_polar_guide_diagnostics(dvz)
+        )
+    other = _polar_guides.datoviz_polar_guide_diagnostics(
+        _fake_probe_dvz(sizes={"DvzAxisTickPolicy": 160})
+    )
+    assert "datoviz_polar_guide_record_size:DvzAxisTickPolicy=160!=168|176" in other
 
 
 def test_probe_needs_transform_symbols_sizes_and_fields(monkeypatch):

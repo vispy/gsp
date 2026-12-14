@@ -99,7 +99,9 @@ NATIVE_POLAR_GUIDE_CONSTANTS = (
 # Record sizes of the polar axes ABI (x86_64); a mismatch means a different ABI.
 NATIVE_POLAR_GUIDE_RECORD_SIZES = (
     ("DvzPolarAxesState", 48),
-    ("DvzAxisTickPolicy", 168),
+    # Versioned by struct_size: matrix guides (DESIGN-r2) append major_locator (168 -> 176);
+    # polar axes keep the default NICE locator, which both sizes carry.
+    ("DvzAxisTickPolicy", (168, 176)),
     ("DvzAxisTicks", 32),
 )
 # DvzAxisStyle is versioned by ``struct_size``: native code resolves every earlier size, and later
@@ -204,8 +206,10 @@ def _probe(dvz: Any) -> tuple[str, ...]:
             actual = ctypes.sizeof(cls) if cls is not None else None
         except TypeError:
             actual = None
-        if actual != size:
-            out.append(f"datoviz_polar_guide_record_size:{record}={actual}!={size}")
+        sizes = size if isinstance(size, tuple) else (size,)
+        if actual not in sizes:
+            expected = "|".join(str(item) for item in sizes)
+            out.append(f"datoviz_polar_guide_record_size:{record}={actual}!={expected}")
     for record, names in NATIVE_POLAR_GUIDE_RECORD_FIELDS:
         fields = {item[0] for item in getattr(getattr(dvz, record, None), "_fields_", ())}
         absent = [name for name in names if name not in fields]
