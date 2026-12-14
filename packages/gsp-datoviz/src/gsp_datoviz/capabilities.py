@@ -976,7 +976,10 @@ def gsp_capability_snapshot_from_datoviz(
     from ._surface_quads import surface_quads_ready
     from gsp.protocol import SURFACE_QUAD_CAPABILITY
 
+    from ._stock_markers import stock_marker_capabilities
+
     supports_quads = surface_quads_ready(dvz)
+    stock = stock_marker_capabilities(dvz) if _paint_order_ready(dvz) else ()
     return CapabilitySnapshot(
         server_name="datoviz-v0.4-protocol-slice",
         protocol_versions=("0.2",),
@@ -1016,6 +1019,7 @@ def gsp_capability_snapshot_from_datoviz(
             ),
             *_mixed_capabilities(dvz),
             *((SURFACE_QUAD_CAPABILITY,) if supports_quads else ()),
+            *stock,
             *(("markervisual.disc.opaque_inset.v1",) if _opaque_disc_inset_ready(dvz) else ()),
             *((GUIDE_LABEL_POSITION_CAPABILITY,) if label_position_ready(dvz) else ()),
             *((COLORBAR_TITLE_DIRECTION_CAPABILITY,) if title_direction_ready(dvz) else ()),

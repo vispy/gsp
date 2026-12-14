@@ -83,6 +83,7 @@ from gsp.protocol import (
     MarkerVisual,
     MeshVisual,
     SurfaceQuadVisual,
+    StockMarkerBatchV1,
     Panel,
     PanelTextRole,
     PathVisual,
@@ -298,6 +299,14 @@ class DatovizSession:
         if missing:
             raise DatovizV04Unsupported("; ".join(missing))
         previous_scene = getattr(self, "_scene_renderers", {}).get(scene.id)
+        from gsp._stock_session import preflight_stock_scene
+
+        try:
+            stock = preflight_stock_scene(
+                scene, previous_scene[0] if previous_scene else None, extensions
+            )
+        except ValueError as exc:
+            raise DatovizV04Unsupported(str(exc)) from exc
         quads = [v for v in scene.visuals if isinstance(v, SurfaceQuadVisual)]
         from gsp._rectangle_query import check_paint_replacement
 
@@ -492,6 +501,7 @@ class DatovizSession:
                 or quads
                 or rectangles
                 or prior_rectangles
+                or stock
             ):
                 png = renderer.capture_png_bytes()
                 if quads and getattr(renderer, "surface_budget", None) is not None:
@@ -516,6 +526,12 @@ class DatovizSession:
                     renderer.rectangle_state = bind_rectangles(
                         renderer, scene, self._scene_revisions.get(scene.id, -1) + 1
                     )
+                if stock:
+                    from ._stock_markers import verify_stock_capacity
+
+                    verify_stock_capacity(renderer)
+                    if self._scene_renderers.get(scene.id) is not previous_scene:
+                        raise RuntimeError("stale stock marker candidate")
                 if target is not None:
                     Path(target).write_bytes(png)
             if _color_update is not None:
@@ -542,6 +558,7 @@ class DatovizSession:
             or previous[0].figure_layers
             or prior_quads
             or prior_rectangles
+            or stock
             or rectangles
             or quads
         ):
@@ -803,6 +820,12 @@ class DatovizSession:
                 f"panel {request.panel_id!r} is not present in scene {scene.id!r}",
             )
 
+        if request.scope is not QueryScope.GUIDES and any(
+            isinstance(v, StockMarkerBatchV1) for v in scene.visuals_for_panel(request.panel_id)
+        ):
+            return _unsupported_query_result(
+                request, "stock_marker_query_unsupported: no qualified picking"
+            )
         if request.scope is not QueryScope.GUIDES and any(
             isinstance(v, SurfaceQuadVisual) for v in scene.visuals_for_panel(request.panel_id)
         ):
@@ -1516,6 +1539,10 @@ def _add_visual(renderer: DatovizV04ProtocolRenderer, visual: object) -> None:
         renderer.add_primitive_visual(visual)
     elif isinstance(visual, MarkerVisual):
         renderer.add_marker_visual(visual)
+    elif isinstance(visual, StockMarkerBatchV1):
+        from ._stock_markers import add_stock_marker_visual
+
+        add_stock_marker_visual(renderer, visual)
     elif isinstance(visual, SegmentVisual):
         renderer.add_segment_visual(visual)
     elif isinstance(visual, PathVisual):

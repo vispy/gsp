@@ -1,0 +1,155 @@
+"""GSP ordered stock marker submission, independently of native pixel qualification."""
+
+import ctypes
+import sys
+from types import SimpleNamespace
+import numpy as np
+import pytest
+from gsp.protocol import StockMarkerBatchV1, StockMarkerProfile, StockMarkerStyleV1, View2D
+from gsp_datoviz import _stock_markers as stock
+
+
+def _visual(profile):
+    rgba = np.array([[128, 64, 32, 127], [64, 128, 255, 255]], np.uint8)
+    return StockMarkerBatchV1(
+        "stock:1",
+        np.array([[0.25, 0.25], [0.5, 0.75]]),
+        np.array([3, 5], np.uint32),
+        np.array([0.25, 4.0]),
+        StockMarkerStyleV1(
+            profile,
+            stroke_width_px=2.5,
+            quarter_turns=3
+            if profile in (StockMarkerProfile.TRIANGLE_MITER, StockMarkerProfile.TRIANGLE_ROUND)
+            else 0,
+        ),
+        6,
+        face_rgba8=None if profile is StockMarkerProfile.OPEN_PLUS else rgba,
+        edge_rgba8=rgba[::-1],
+        revision=100,
+        order=42.5,
+    )
+
+
+def _fake(monkeypatch, profile):
+    ops = []
+    handle = object()
+    desc = SimpleNamespace()
+    name, code, _ = stock._PROFILES[profile]
+    api = SimpleNamespace(**{"DVZ_STOCK_MARKER_PROFILE_V1_" + name: code})
+
+    def create(*args, **kwargs):
+        ops.append(("array", args, kwargs))
+        return handle
+
+    api.stock_marker_v1 = create
+    renderer = SimpleNamespace(
+        dvz=api,
+        scene=object(),
+        panel=object(),
+        grid_band=-3,
+        view=View2D("view:1", "panel:1"),
+        view3d=None,
+        _cpu_map_data_visuals_to_view=False,
+        _canvas_px_scale=lambda: 1.75,
+        visuals={},
+    )
+    monkeypatch.setattr(stock, "_live", lambda dvz: api)
+    monkeypatch.setattr(stock, "_capacity", lambda renderer, need: (147 + need, 240 + need))
+
+    def create_desc(dvz, **kw):
+        ops.append(("desc", kw))
+        return desc
+
+    monkeypatch.setattr(stock, "_visual_attach_desc", create_desc)
+    monkeypatch.setattr(stock, "_add_visual_to_panel", lambda *args: ops.append(("attach", args)))
+    monkeypatch.setitem(
+        sys.modules,
+        "datoviz._ctypes",
+        SimpleNamespace(dvz_visual_destroy=lambda h: ops.append(("destroy", h))),
+    )
+    return renderer, ops, handle
+
+
+@pytest.mark.parametrize("profile", list(StockMarkerProfile))
+def test_one_batch_one_native_operation_in_grid_band(monkeypatch, profile):
+    renderer, ops, handle = _fake(monkeypatch, profile)
+    v = _visual(profile)
+    assert stock.add_stock_marker_visual(renderer, v) is handle
+    assert renderer.visuals == {v.id: handle}
+    assert [op[0] for op in ops] == ["desc", "array", "attach"]
+    assert ops[0][1] == dict(coord_space="data", z_layer=-3)
+    args, kwargs = ops[1][1:]
+    assert args[1] is v.positions and args[2] is v.source_indices
+    assert args[3] is v.nominal_sizes_px and args[4] == v.source_count
+    assert kwargs["canvas_to_logical_scale"] == 1.75
+    assert kwargs["face_rgba8"] is v.face_rgba8 and kwargs["edge_rgba8"] is v.edge_rgba8
+    assert kwargs["stroke_width_px"] == 2.5 and kwargs["revision"] == 100
+    assert kwargs["profile"] == stock._PROFILES[profile][1]
+    assert kwargs["quarter_turns"] == v.style.quarter_turns
+    assert ops[-1][1][2] is handle
+
+
+@pytest.mark.parametrize(
+    "failure", ["null", "attach", "capacity", "after", "scale", "mapped", "foreign"]
+)
+def test_failed_admission_never_publishes_handle(monkeypatch, failure):
+    v = _visual(StockMarkerProfile.DISC)
+    renderer, ops, handle = _fake(monkeypatch, v.style.profile)
+
+    def fault(*args):
+        raise ValueError("refused")
+
+    if failure == "null":
+        renderer.dvz.stock_marker_v1 = lambda *args, **kw: None
+    if failure == "attach":
+        monkeypatch.setattr(stock, "_add_visual_to_panel", fault)
+    if failure == "capacity":
+        monkeypatch.setattr(stock, "_capacity", fault)
+    if failure == "after":
+        monkeypatch.setattr(stock, "_capacity", lambda *args: (126, 125))
+    if failure == "scale":
+        renderer._canvas_px_scale = lambda: float("nan")
+    if failure == "mapped":
+        renderer._cpu_map_data_visuals_to_view = True
+    if failure == "foreign":
+        renderer.dvz.DVZ_STOCK_MARKER_PROFILE_V1_DISC = 2
+    with pytest.raises((stock.DatovizV04Unsupported, ValueError)):
+        stock.add_stock_marker_visual(renderer, v)
+    assert renderer.visuals == {}
+    assert (("destroy", handle) in ops) == (failure == "attach")
+
+
+def test_unknown_recorders_and_legacy_libraries_are_never_probed(monkeypatch):
+    def forbidden(*args, **kwargs):
+        raise AssertionError("foreign constructor executed")
+
+    legacy = SimpleNamespace(dvz_scene=forbidden)
+    monkeypatch.setitem(sys.modules, "datoviz", legacy)
+    assert stock.stock_marker_capabilities(legacy) == ()
+    fake = SimpleNamespace(_real=legacy, stock_marker_v1=forbidden)
+    assert stock.stock_marker_capabilities(fake) == ()
+    legacy.stock_marker_v1 = forbidden
+    monkeypatch.setitem(sys.modules, "datoviz._ctypes", SimpleNamespace())
+    assert stock.stock_marker_capabilities(legacy) == ()
+
+
+def test_scene_panel_and_node_counters_have_distinct_limits(monkeypatch):
+    class Owner(ctypes.Structure):
+        _fields_ = [("slot", ctypes.c_uint32)]
+
+    live = SimpleNamespace(DvzScene=Owner, DvzPanel=Owner)
+    for name in ("scene", "panel"):
+        counter = ctypes.CFUNCTYPE(ctypes.c_uint32, ctypes.POINTER(Owner))(
+            lambda p: p.contents.slot
+        )
+        setattr(live, "dvz_" + name + "_visual_slots_remaining", counter)
+    monkeypatch.setitem(sys.modules, "datoviz._ctypes", live)
+    renderer = SimpleNamespace(
+        dvz=live, scene=ctypes.pointer(Owner(1)), panel=ctypes.pointer(Owner(129))
+    )
+    assert stock._capacity(renderer, 1) == (1, 129)
+    for counters in ((1, 128), (0, 256), (257, 256), (1, 257)):
+        renderer.scene.contents.slot, renderer.panel.contents.slot = counters
+        with pytest.raises(stock.DatovizV04Unsupported):
+            stock._capacity(renderer, 1)
