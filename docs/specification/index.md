@@ -23,6 +23,7 @@ The words **must**, **must not**, **should**, and **may** describe requirements.
 | [Resources and data](resources.md) | Buffers, textures, data locality, and virtual sources
 | [Visual semantics](visuals.md) | Shared visual rules and each accepted visual family
 | [Views, transforms, and layout](views-layout.md) | Coordinate spaces, View2D, View3D, navigation, and resolved layout
+| [Explicit rectangle paints](path-paint.md) | One authored closed rectangle run per ordered paint operation |
 | [Atomic surface quads](surface-quads.md) | Opaque planar 3D quads, original boundary rings and whole-unit revisions |
 | [Mixed coordinates](mixed-coordinates.md) | Retained paths/spans with independent DATA and plot-fraction channels |
 | [Detached UTC calendar axes](calendar.md) | Detached calendar authority, bounded CPU resolution, epoch coordinates and granular capabilities |

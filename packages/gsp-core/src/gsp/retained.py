@@ -11,6 +11,7 @@ from .protocol import (
     MarkerVisual,
     PointVisual,
     PathVisual,
+    PathCoverage,
     PrimitiveVisual,
     TextVisual,
 )
@@ -90,6 +91,11 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
     for path in paths.values():
         prior_path = previous[path.id]
         assert isinstance(prior_path, PathVisual)
+        if (
+            prior_path.coverage is PathCoverage.SINGLE_PAINT_RECTANGLE
+            or path.coverage is PathCoverage.SINGLE_PAINT_RECTANGLE
+        ):
+            raise ValueError("single-paint rectangles require prepare_path_rectangle_replacement")
         if prior_path.positions.shape != path.positions.shape:
             raise ValueError("retained path update cannot change vertex count or dimension")
         for field in fields(path):

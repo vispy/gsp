@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://gsp.dev/schema/0.2/path-single-paint-rectangle.schema.json",
+  "title": "One-paint rectangle path structural encoding; geometry, length agreement, ordinal ranges and uint63 bounds require semantic validation",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "id", "coverage", "paint_revision", "paint_operations", "positions_dtype", "positions", "path_lengths", "colors", "widths_dtype", "widths"],
+  "properties": {
+    "schema": {"const": "gsp.path_single_paint_rectangle.v1"},
+    "id": {"type": "string", "minLength": 1},
+    "coverage": {"const": "single-paint-rectangle"},
+    "paint_revision": {"$ref": "#/$defs/ordinal"},
+    "paint_operations": {"type": "array", "minItems": 1, "maxItems": 65536, "items": {"type": "object", "additionalProperties": false, "required": ["first_run", "run_count", "source_id"], "properties": {"first_run": {"type": "integer", "minimum": 0, "maximum": 65535}, "run_count": {"const": 1}, "source_id": {"$ref": "#/$defs/ordinal"}}}},
+    "positions_dtype": {"enum": ["float32", "float64"]},
+    "positions": {"type": "array", "minItems": 5, "maxItems": 327680, "items": {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}},
+    "path_lengths": {"type": "array", "minItems": 1, "maxItems": 65536, "items": {"const": 5}},
+    "colors": {"type": "array", "minItems": 1, "maxItems": 65536, "items": {"type": "array", "minItems": 4, "maxItems": 4, "items": {"type": "integer", "minimum": 0, "maximum": 255}}},
+    "widths_dtype": {"enum": ["scalar", "float32", "float64"]},
+    "widths": {}
+  },
+  "oneOf": [
+    {"properties": {"widths_dtype": {"const": "scalar"}, "widths": {"$ref": "#/$defs/width"}}},
+    {"properties": {"widths_dtype": {"enum": ["float32", "float64"]}, "widths": {"type": "array", "minItems": 1, "maxItems": 65536, "items": {"$ref": "#/$defs/width"}}}}
+  ],
+  "$defs": {
+    "ordinal": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,18})$", "description": "Canonical unsigned decimal; semantic value <= 9223372036854775807"},
+    "width": {"type": "number", "exclusiveMinimum": 0, "maximum": 4096}
+  }
+}

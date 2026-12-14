@@ -54,6 +54,7 @@ from .protocol.axes3d import Axes3DGuide, validate_scene_axes3d_guides
 from .protocol.figure_title import rects_intersect
 from .protocol.ids import validate_id
 from .protocol.mixed_coordinates import validate_mixed_view
+from .protocol.path_paint import validate_path_rectangle_view
 from .protocol.coord_transforms import Interpolation
 from .protocol.panels import ClipScope
 
@@ -239,6 +240,8 @@ class Scene:
                     f"attachment panel_id {attachment.panel_id!r} does not match "
                     f"view panel_id {view.panel_id!r}"
                 )
+            if type(visual) is PathVisual:
+                validate_path_rectangle_view(visual, view, attachment)
             if getattr(visual, "coordinate_mapping", None) is not None:
                 validate_mixed_view(visual, view)
                 if (

@@ -24,6 +24,7 @@ from .protocol import (
     MarkerVisual,
     MeshVisual,
     PathVisual,
+    PathCoverage,
     PointVisual,
     PrimitiveVisual,
     PrimitiveTopology,
@@ -86,6 +87,12 @@ def _hash_value(digest, value):
     elif is_dataclass(value) and not isinstance(value, type):
         chunk(b"record", (type(value).__module__ + "." + type(value).__qualname__).encode())
         for field in fields(value):
+            if (
+                type(value) is PathVisual
+                and value.coverage is PathCoverage.LEGACY
+                and field.name in ("coverage", "paint_operations", "paint_revision")
+            ):
+                continue
             # Absent additive mixed mapping retains the legacy scene digest.
             if field.name == "coordinate_mapping" and getattr(value, field.name) is None:
                 continue

@@ -21,6 +21,7 @@ from .color import (
 from .ids import validate_id
 from .mixed_coordinates import CoordinateMapping2D, validate_mixed_visual
 from .ownership import freeze_array_fields
+from .path_paint import PathCoverage, PathPaintOperation, validate_path_paint
 from .text_markup import TextMarkup, markup_field
 from .transforms import VisualTransformBinding
 
@@ -675,9 +676,13 @@ class PathVisual:
     color_encoding: ScalarColorEncoding | None = None
     dash: StrokeDash | None = None
     coordinate_mapping: CoordinateMapping2D | None = None
+    coverage: PathCoverage = field(default=PathCoverage.LEGACY, kw_only=True)
+    paint_operations: tuple[PathPaintOperation, ...] = field(default=(), kw_only=True)
+    paint_revision: int = field(default=0, kw_only=True)
 
     def __post_init__(self) -> None:
         validate_id(self.id)
+        validate_path_paint(self)
         _validate_visual_transform(self.transform)
         validate_optional_stroke_dash("PathVisual dash", self.dash)
         point_count = _validate_positions(self.positions)
@@ -711,6 +716,18 @@ class PathVisual:
 
     def width_values(self) -> npt.NDArray[np.float32]:
         """Return one pixel stroke width per subpath."""
+        if self.coverage is PathCoverage.SINGLE_PAINT_RECTANGLE:
+            with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+                values = (
+                    np.ascontiguousarray(self.widths, dtype=np.float32)
+                    if isinstance(self.widths, np.ndarray)
+                    else np.full((len(self.path_lengths),), self.widths, dtype=np.float32)
+                )
+            if not np.all(np.isfinite(values)) or np.any(values <= 0):
+                raise ValueError(
+                    "single-paint rectangles lose positive widths at float32 conversion"
+                )
+            return values
         if isinstance(self.widths, np.ndarray):
             return np.ascontiguousarray(np.asarray(self.widths, dtype=np.float32).reshape(-1))
         return np.full((len(self.path_lengths),), float(self.widths), dtype=np.float32)

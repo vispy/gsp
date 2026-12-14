@@ -1262,3 +1262,29 @@ __all__ += [
     "negotiate_surface_quad_capabilities",
     "prepare_surface_quad_replacement",
 ]
+
+from .path_paint import (
+    PathCoverage,
+    PathPaintOperation,
+    PATH_SINGLE_PAINT_RECTANGLE_CAPABILITY,
+    PATH_SINGLE_PAINT_RECTANGLE_QUERY_CAPABILITY,
+    PATH_SINGLE_PAINT_RECTANGLE_MAX_COUNT,
+    path_rectangle_to_dict,
+    path_rectangle_from_dict,
+    path_rectangle_required_capabilities,
+    negotiate_path_rectangle_capabilities,
+    prepare_path_rectangle_replacement,
+)
+
+__all__ += [
+    "PathCoverage",
+    "PathPaintOperation",
+    "PATH_SINGLE_PAINT_RECTANGLE_CAPABILITY",
+    "PATH_SINGLE_PAINT_RECTANGLE_QUERY_CAPABILITY",
+    "PATH_SINGLE_PAINT_RECTANGLE_MAX_COUNT",
+    "path_rectangle_to_dict",
+    "path_rectangle_from_dict",
+    "path_rectangle_required_capabilities",
+    "negotiate_path_rectangle_capabilities",
+    "prepare_path_rectangle_replacement",
+]

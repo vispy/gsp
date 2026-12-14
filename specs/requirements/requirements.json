@@ -1745,6 +1745,18 @@
       ]
     },
     {
+      "destination": "docs/specification/path-paint.md",
+      "domain": "vis",
+      "id": "GSP-VIS-025",
+      "notes": "Detached core only; explicit ordered operation ownership, no multi-run union or runtime advertisement; render/paint-order/query capabilities remain separate.",
+      "source": "Authored reviewed one-paint rectangle contract, 2026-12-14",
+      "statement": "Opted-in rectangle paths assign one explicitly closed run to each immutable ordered paint operation with stable source IDs, strict linear DATA/style/codec bounds and whole-record revisioned replacement, preserving legacy path payloads and digests.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_path_paint_protocol.py"
+      ]
+    },
+    {
       "destination": "docs/specification/transports-extensions.md",
       "domain": "xport",
       "id": "GSP-XPORT-001",
