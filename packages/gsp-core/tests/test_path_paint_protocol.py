@@ -569,3 +569,41 @@ def test_opt_in_ids_require_plain_strings_while_legacy_ids_keep_previous_accepta
     assert type(path_rectangle_to_dict(visual)["id"]) is str
     legacy = PathVisual(np.str_("legacy"), RUN, (5,), np.array([[0, 0, 0, 255]], np.uint8), 3.0)
     assert legacy.id == "legacy" and legacy.coverage is PathCoverage.LEGACY
+
+
+@pytest.mark.parametrize(
+    "space,coverage",
+    [
+        (CoordinateSpace.NDC, PathCoverage.SINGLE_PAINT_RECTANGLE),
+        (CoordinateSpace.DATA, PathCoverage.SINGLE_PAINT_RECTANGLE.value),
+        (CoordinateSpace.NDC, PathCoverage.LEGACY),
+    ],
+)
+def test_unchecked_reader_cannot_disguise_a_rectangle_as_legacy(space, coverage):
+    class Unchecked(PathVisual):
+        def __post_init__(self):
+            pass
+
+    values = {f.name: getattr(rectangle(), f.name) for f in fields(PathVisual)}
+    item = Unchecked(**dict(values, coordinate_space=space, coverage=coverage))
+    with pytest.raises((TypeError, ValueError), match="exact Path|legacy paths"):
+        Scene(
+            "s",
+            (Panel("panel"),),
+            full_target_panel_layout("panel"),
+            visuals=(item,),
+            views2d=(View2D("view", "panel", x_range=(0.0, 2.0), y_range=(0.0, 2.0)),),
+            attachments=(
+                VisualAttachment(
+                    item.id,
+                    "panel",
+                    "view" if space is CoordinateSpace.DATA else None,
+                    clip_scope=ClipScope.PANEL if space is CoordinateSpace.DATA else ClipScope.PLOT,
+                ),
+            ),
+        )
+    for query in [False, True]:
+        with pytest.raises((TypeError, ValueError), match="exact Path|legacy paths"):
+            path_rectangle_required_capabilities(
+                SimpleNamespace(visuals=(rectangle(), item)), query=query
+            )

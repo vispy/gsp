@@ -54,7 +54,7 @@ from .protocol.axes3d import Axes3DGuide, validate_scene_axes3d_guides
 from .protocol.figure_title import rects_intersect
 from .protocol.ids import validate_id
 from .protocol.mixed_coordinates import validate_mixed_view
-from .protocol.path_paint import validate_path_rectangle_view
+from .protocol.path_paint import validate_path_identity, validate_path_rectangle_view
 from .protocol.coord_transforms import Interpolation
 from .protocol.panels import ClipScope
 
@@ -204,6 +204,8 @@ class Scene:
             )
 
         for visual in self.visuals:
+            if isinstance(visual, PathVisual):
+                validate_path_identity(visual)
             attachment = attachments_by_visual[visual.id]
             dimension = _visual_dimension(visual)
             if (

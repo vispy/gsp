@@ -83,9 +83,9 @@ def _rectangles(rows: Any, count: int) -> None:
             raise ValueError("single-paint rectangle edges must alternate horizontal and vertical")
 
 
-def validate_path_paint(visual: PathVisual) -> None:
-    """Validate opt-in intent before array ownership; never infer it from shape."""
-    from .visuals import CoordinateSpace, PathVisual, StrokeCap, StrokeJoin
+def validate_path_identity(visual: PathVisual) -> None:
+    """Check declared paint authority before branching on coordinates or capabilities."""
+    from .visuals import CoordinateSpace, PathVisual
 
     if type(visual.coverage) is not PathCoverage:
         raise TypeError("PathVisual coverage requires an exact PathCoverage member")
@@ -102,6 +102,17 @@ def validate_path_paint(visual: PathVisual) -> None:
         )
     if type(visual.id) is not str:
         raise TypeError("single-paint rectangle coverage requires a plain string ID")
+    if visual.coordinate_space is not CoordinateSpace.DATA:
+        raise ValueError("single-paint rectangles require DATA coordinates")
+
+
+def validate_path_paint(visual: PathVisual) -> None:
+    """Validate opt-in intent before array ownership; never infer it from shape."""
+    from .visuals import StrokeCap, StrokeJoin
+
+    validate_path_identity(visual)
+    if visual.coverage is PathCoverage.LEGACY:
+        return
     count = len(visual.paint_operations)
     if not 1 <= count <= PATH_SINGLE_PAINT_RECTANGLE_MAX_COUNT:
         raise ValueError("single-paint rectangle count must be in [1, 65536]")
@@ -161,7 +172,6 @@ def validate_path_paint(visual: PathVisual) -> None:
         or visual.color_encoding is not None
         or visual.transform is not None
         or visual.coordinate_mapping is not None
-        or visual.coordinate_space is not CoordinateSpace.DATA
     ):
         raise ValueError(
             "single-paint rectangle requires fixed butt/miter4, linear DATA and no other style or mapping"
@@ -174,14 +184,10 @@ def validate_path_rectangle_view(visual: PathVisual, view: View2D, attachment: A
     from .coord_transforms import Interpolation
     from .panels import ClipScope, View2D
     from .scales import AxisScaleKind
-    from .visuals import PathVisual
 
-    if visual.coverage is not PathCoverage.SINGLE_PAINT_RECTANGLE:
+    validate_path_identity(visual)
+    if visual.coverage is PathCoverage.LEGACY:
         return
-    if type(visual) is not PathVisual:
-        raise TypeError(
-            "single-paint rectangle coverage requires an exact PathVisual, not a subclass"
-        )
     if (
         type(view) is not View2D
         or view.projected
@@ -360,15 +366,10 @@ def path_rectangle_required_capabilities(scene: Scene, *, query: bool = False) -
 
     present = False
     for visual in scene.visuals:
-        if (
-            isinstance(visual, PathVisual)
-            and visual.coverage is PathCoverage.SINGLE_PAINT_RECTANGLE
-        ):
-            if type(visual) is not PathVisual:
-                raise TypeError(
-                    "single-paint rectangle coverage requires an exact PathVisual, not a subclass"
-                )
-            present = True
+        if isinstance(visual, PathVisual):
+            validate_path_identity(visual)
+            if visual.coverage is PathCoverage.SINGLE_PAINT_RECTANGLE:
+                present = True
     if not present:
         return ()
     required = (PATH_SINGLE_PAINT_RECTANGLE_CAPABILITY, SCENE_PAINT_ORDER_2D_CAPABILITY)
