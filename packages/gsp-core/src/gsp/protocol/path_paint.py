@@ -430,6 +430,10 @@ class PathRectangleHit:
     local_edge: int
 
     def __post_init__(self) -> None:
+        self._validate()
+
+    def _validate(self) -> None:
+        """Recheck invariants after restoration and at nested envelope boundaries."""
         if type(self) is not PathRectangleHit:
             raise TypeError("rectangle query values require an exact PathRectangleHit")
         _integer(self.attachment_index, "attachment_index")
@@ -440,10 +444,12 @@ class PathRectangleHit:
 
     @property
     def item_id(self) -> int:
+        self._validate()
         return 4 * self.run_index + self.local_edge
 
     def to_dict(self) -> dict[str, Any]:
         """Keep all 63-bit identities exact on number-limited transports."""
+        self._validate()
         return dict(
             schema="gsp.path_rectangle_hit.v1",
             attachment_index=str(self.attachment_index),

@@ -11,7 +11,7 @@ from .mixed_coordinates import CoordinateMapping2D
 from .path_paint import PathRectangleHit
 
 from .color import MAX_LISTED_PALETTE_ROWS, ScalarColorSlot, ScalarRangeClass
-from .ids import validate_id
+from .ids import _ID_RE, validate_id
 from .guides import AxisDimension
 from .mesh_pick_geometry import (
     QUERY_VIEW3D_MESH_TRIANGLE_PICK_FACING_CAPABILITY,
@@ -1077,10 +1077,14 @@ def _rectangle_pair(pair: object) -> bool:
     )
 
 
+def _rectangle_id(value: object) -> bool:
+    return type(value) is str and _ID_RE.fullmatch(value) is not None
+
+
 def _validate_rectangle_fields(hit: QueryHit | QueryResult) -> None:
     if (
         type(hit.value) is not PathRectangleHit
-        or type(hit.visual_id) is not str
+        or not _rectangle_id(hit.visual_id)
         or type(hit.visual_family) is not str
         or hit.visual_family != "path"
         or type(hit.item_id) is not int
@@ -1106,10 +1110,11 @@ def _validate_rectangle_result(result: QueryResult) -> None:
         type(result) is not QueryResult
         or result.status is not QueryStatus.HIT
         or result.hit is not True
-        or type(result.request_id) is not str
+        or not _rectangle_id(result.request_id)
+        or (result.diagnostic is not None and type(result.diagnostic) is not str)
         or not _rectangle_pair(result.panel_coordinate)
-        or type(result.layout_snapshot_id) is not str
-        or type(result.view_snapshot_id) is not str
+        or not _rectangle_id(result.layout_snapshot_id)
+        or not _rectangle_id(result.view_snapshot_id)
         or len(result.hits) != 1
         or type(result.hits[0]) is not QueryHit
     ):

@@ -126,3 +126,40 @@ def test_nested_metadata_cannot_bypass_top_level_validation():
     # Ordinary scalar queries can still report paths.
     ordinary = replace(h, value=None, data_coordinate=None)
     assert replace(r, hits=(ordinary,), value=None).visual_family == "path"
+
+
+@pytest.mark.parametrize(
+    "value", [[], {}, np.str_("mutable"), type("StringSubclass", (str,), {})("custom")]
+)
+def test_rectangle_hit_rejects_nonplain_diagnostic(value):
+    with pytest.raises(ValueError):
+        replace(result(), diagnostic=value)
+    assert replace(result(), diagnostic="note").diagnostic == "note"
+
+
+@pytest.mark.parametrize(
+    "name", ["visual_id", "request_id", "layout_snapshot_id", "view_snapshot_id"]
+)
+def test_rectangle_hit_rejects_trailing_linefeed(name):
+    current = result()
+    with pytest.raises(ValueError):
+        replace(current, **{name: getattr(current, name) + "\n"})
+    if name == "visual_id":
+        with pytest.raises(ValueError):
+            replace(current.hits[0], visual_id="v\n")
+
+
+@pytest.mark.parametrize(
+    "state", [[0, -1, True, 65536, 3], [0, 0, 0, 65536, 3], [0, 0, False, 0, 3], [0, 0, 0, 0, 4]]
+)
+def test_rectangle_hit_revalidates_restored_value(state):
+    value = object.__new__(PathRectangleHit)
+    value.__setstate__(state)
+    with pytest.raises(ValueError):
+        value.to_dict()
+    with pytest.raises(ValueError):
+        _ = value.item_id
+    with pytest.raises(ValueError):
+        replace(result().hits[0], value=value, item_id=4 * state[-2] + state[-1])
+    with pytest.raises(ValueError):
+        replace(result(), value=value, item_id=4 * state[-2] + state[-1])
