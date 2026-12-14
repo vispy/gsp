@@ -78,7 +78,7 @@ from gsp_matplotlib.guides import (
     unscaled_dashes,
 )
 from gsp_matplotlib.layout import resolve_matplotlib_layout_snapshot
-from gsp.protocol import SurfaceQuadVisual
+from gsp.protocol import SurfaceQuadVisual, StockMarkerBatchV1
 from gsp.protocol.visuals import (
     CoordinateSpace,
     DepthMode,
@@ -206,6 +206,7 @@ ProtocolVisual = (
     | PathVisual
     | MeshVisual
     | SurfaceQuadVisual
+    | StockMarkerBatchV1
     | ImageVisual
     | TextVisual
 )
@@ -961,6 +962,10 @@ def _create_protocol_visual(
                 axes, visual, plan, color_scales=color_scales, mapped=mapped
             )
         return render_image_visual(axes, visual, color_scales=color_scales)
+    if isinstance(visual, StockMarkerBatchV1):
+        from ._stock_markers import render_stock_markers
+
+        return render_stock_markers(axes, visual)
     if isinstance(visual, MarkerVisual):
         return render_marker_visual(
             axes,

@@ -1,0 +1,97 @@
+"""Agg reference for immutable, ordered stock marker batches."""
+
+from __future__ import annotations
+
+import numpy as np
+from gsp.protocol import StockMarkerBatchV1, StockMarkerProfile
+from matplotlib.collections import PathCollection
+from matplotlib.lines import Line2D
+from matplotlib.markers import MarkerStyle
+from matplotlib.transforms import IdentityTransform
+
+from .guides import _px_to_points
+
+
+def _rows(colors):
+    return None if colors is None else colors.astype(np.float64) / 255.0
+
+
+def _runs(sizes, faces, edges):
+    """Only collapse successive equal styles, preserving source-over order."""
+    changed = sizes[1:] != sizes[:-1]
+    for channel in (faces, edges):
+        if channel is not None:
+            changed |= np.any(channel[1:] != channel[:-1], axis=1)
+    cuts = np.r_[0, np.flatnonzero(changed) + 1, len(sizes)]
+    return zip(cuts[:-1], cuts[1:], strict=True)
+
+
+def render_stock_markers(axes, visual: StockMarkerBatchV1):
+    """Paint the offset-relative paths at their nominal diameter plus centered edge."""
+    if type(visual) is not StockMarkerBatchV1:
+        raise TypeError("expected StockMarkerBatchV1")
+    if axes.name != "rectilinear" or axes.get_xscale() != "linear" or axes.get_yscale() != "linear":
+        raise ValueError("stock markers require linear Cartesian axes")
+    style = visual.style
+    scale = _px_to_points(axes, 1.0)
+    width = scale * style.stroke_width_px
+    with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+        sizes = visual.nominal_sizes_px * scale
+        areas = np.square(sizes)
+    if (
+        not np.all(np.isfinite(areas) & (areas > 0))
+        or not np.isfinite(width)
+        or (style.stroke_width_px > 0 and width <= 0)
+    ):
+        raise ValueError("stock marker size or width cannot be represented in points")
+    faces = _rows(visual.face_rgba8)
+    edges = _rows(visual.edge_rgba8)
+    key = {StockMarkerProfile.DISC: "o", StockMarkerProfile.OPEN_PLUS: "+"}.get(
+        style.profile, "^<v>"[style.quarter_turns]
+    )
+    artists = []
+    try:
+        if style.profile in (StockMarkerProfile.DISC, StockMarkerProfile.TRIANGLE_ROUND):
+            marker = MarkerStyle(key)
+            path = marker.get_path().transformed(marker.get_transform())
+            uniform = next(_runs(sizes, faces, edges))[1] == len(sizes)
+            keep = slice(1) if uniform else slice(None)
+            collection = PathCollection(
+                [path],
+                sizes=areas[keep],
+                offsets=visual.positions,
+                offset_transform=axes.transData,
+                facecolors=faces[keep],
+                edgecolors="none" if edges is None else edges[keep],
+                linewidths=width,
+                joinstyle="round",
+                antialiaseds=True,
+            )
+            collection.set_transform(IdentityTransform())
+            collection.set_gid(visual.id)
+            artists.append(collection)
+            axes.add_collection(collection, autolim=False)
+        else:
+            for index, end in _runs(sizes, faces, edges):
+                points = visual.positions[index:end]
+                line = Line2D(
+                    points[:, 0],
+                    points[:, 1],
+                    linestyle="none",
+                    marker=key,
+                    markersize=sizes[index],
+                    markeredgewidth=width,
+                    markerfacecolor="none" if faces is None else tuple(faces[index]),
+                    markeredgecolor="none" if edges is None else tuple(edges[index]),
+                    antialiased=True,
+                    transform=axes.transData,
+                )
+                line.set_gid(visual.id)
+                artists.append(line)
+                axes.add_artist(line)
+    except Exception:
+        for artist in artists:
+            if artist.axes is axes:
+                artist.remove()
+        raise
+    return tuple(artists)

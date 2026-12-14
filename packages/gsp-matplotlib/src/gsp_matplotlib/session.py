@@ -52,6 +52,7 @@ from gsp.protocol import (
     MarkerVisual,
     MeshVisual,
     SurfaceQuadVisual,
+    StockMarkerBatchV1,
     PointVisual,
     QueryCoordinateSpace,
     PathVisual,
@@ -214,6 +215,9 @@ class MatplotlibSession:
 
         quads = [v for v in scene.visuals if isinstance(v, SurfaceQuadVisual)]
         prior = getattr(self, "_scene_results", {}).get(scene.id)
+        from gsp._stock_session import preflight_stock_scene
+
+        stock = preflight_stock_scene(scene, prior[0] if prior else None, extensions)
         from gsp._rectangle_query import check_paint_replacement
 
         rectangles, prior_rectangles = check_paint_replacement(scene, prior[0] if prior else None)
@@ -415,6 +419,8 @@ class MatplotlibSession:
             if layout_snapshot is not None:
                 figure.canvas.draw()
                 _assert_consumed_axis_fit(result, scene, layout_snapshot)
+            if stock and layout_snapshot is None:
+                result.figure.canvas.draw()
             if rectangles:
                 from ._rectangle_query import bind_rectangles
 
@@ -471,6 +477,8 @@ class MatplotlibSession:
                 else:
                     result.figure.savefig(target, **savefig_kwargs)
 
+            if stock and self._scene_results.get(scene.id) is not prior:
+                raise RuntimeError("stale stock marker candidate")
             if _color_update is not None:
                 self._colorbar_rects(scene, result)
                 current, _ = self._query_target(scene.id)
@@ -500,6 +508,7 @@ class MatplotlibSession:
             or previous[0].figure_layers
             or prior_quads
             or prior_rectangles
+            or stock
             or rectangles
         ):
             _, superseded = previous
@@ -772,6 +781,12 @@ class MatplotlibSession:
                 f"panel {request.panel_id!r} is not present in scene {scene.id!r}",
             )
 
+        if request.scope is not QueryScope.GUIDES and any(
+            isinstance(v, StockMarkerBatchV1) for v in scene.visuals_for_panel(request.panel_id)
+        ):
+            return unsupported_query_result(
+                request, diagnostic="stock_marker_query_unsupported: no qualified picking"
+            )
         if request.scope is not QueryScope.GUIDES and any(
             isinstance(v, SurfaceQuadVisual) for v in scene.visuals_for_panel(request.panel_id)
         ):

@@ -235,6 +235,10 @@ def capability_snapshot() -> CapabilitySnapshot:
             # GSP-SCENE-031: sessions give every artist its attachment z_order and
             # Matplotlib draws equal zorders in insertion order.
             SCENE_PAINT_ORDER_2D_CAPABILITY,
+            "marker.stock.disc.v1",
+            "marker.stock.plus.v1",
+            "marker.stock.triangle.round.v1",
+            "marker.stock.triangle.miter.v1",
         ),
         supports_extension_manifests=True,
         supports_virtual_data_sources=True,

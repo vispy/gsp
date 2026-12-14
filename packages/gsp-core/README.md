@@ -31,6 +31,13 @@ includes omitted rows and never determines an allocation size.
 The triangle's y-up unit vertices are `(0,.5), (-.5,-.5), (.5,-.5), (0,.5)`.
 Only triangles rotate: quarter turns `0,1,2,3` mean up, left, down, right around
 `StockMarkerOrigin.SOURCE_OFFSET`. Sizes multiply this path before the stroke.
+
+For a stock disc, the face keeps radius d/2. With a positive full edge width w,
+paint the face first, then the ring between radii abs(d−w)/2 and (d+w)/2.
+At w=d the edge covers the center. For w>d the inner contour reopens.
+At w>2d a gap separates the face from the ring. An absent edge contributes
+no paint. Legacy inset markers and triangle joins retain their own geometry.
+
 Full edge width is independent of nominal size and may exceed it; tiny positive
 sizes and all-transparent paint remain present. Zero width requires an absent
 edge. Antialiasing is always literal `True`. Paint follows attachment z-order and
