@@ -1296,3 +1296,23 @@ __all__ += [
     "negotiate_path_rectangle_capabilities",
     "prepare_path_rectangle_replacement",
 ]
+
+from .stock_markers import (
+    StockMarkerProfile,
+    StockMarkerOrigin,
+    StockMarkerStyleV1,
+    StockMarkerBatchV1,
+    prepare_stock_marker_replacement,
+    stock_marker_required_capabilities,
+    negotiate_stock_marker_capabilities,
+)
+
+__all__ += [
+    "StockMarkerProfile",
+    "StockMarkerOrigin",
+    "StockMarkerStyleV1",
+    "StockMarkerBatchV1",
+    "prepare_stock_marker_replacement",
+    "stock_marker_required_capabilities",
+    "negotiate_stock_marker_capabilities",
+]

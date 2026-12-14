@@ -37,6 +37,7 @@ from .protocol import (
     TransformDiagnosticCode,
     SphereVisual,
     SurfaceQuadVisual,
+    StockMarkerBatchV1,
     TextVisual,
     Texture2D,
     TickSpecKind,
@@ -57,6 +58,7 @@ from .protocol.mixed_coordinates import validate_mixed_view
 from .protocol.path_paint import validate_path_identity, validate_path_rectangle_view
 from .protocol.coord_transforms import Interpolation
 from .protocol.panels import ClipScope
+from .protocol.stock_markers import validate_stock_marker_scene_inputs
 
 SceneVisual = (
     PointVisual
@@ -71,6 +73,7 @@ SceneVisual = (
     | TextVisual
     | MeshVisual
     | SurfaceQuadVisual
+    | StockMarkerBatchV1
 )
 
 
@@ -112,6 +115,7 @@ class Scene:
 
     def __post_init__(self) -> None:
         """Reject ambiguous panel, view, visual, attachment, and guide relationships."""
+        validate_stock_marker_scene_inputs(self.visuals, self.views2d, self.attachments)
         validate_id(self.id)
         background = tuple(float(v) for v in self.background_rgba)
         if len(background) != 4 or not all(

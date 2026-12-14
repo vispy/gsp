@@ -14,6 +14,7 @@ from .protocol import (
     PathCoverage,
     PrimitiveVisual,
     TextVisual,
+    StockMarkerBatchV1,
 )
 from .updates import prepare_visual_replacements
 
@@ -40,13 +41,28 @@ def require_retained_2d(scene: Scene) -> None:
         raise TypeError("retained 2D operations require a Scene")
     if scene.figure_layers or scene.views3d or not scene.views2d:
         raise ValueError("retained 2D profile requires ordinary 2D views without figure layers")
+    from .protocol.stock_markers import _validate_batch
+
+    for visual in scene.visuals:
+        if isinstance(visual, StockMarkerBatchV1):
+            _validate_batch(visual)
     if any(
-        type(v)
-        not in (PointVisual, ImageVisual, PathVisual, PrimitiveVisual, MarkerVisual, TextVisual)
+        not any(
+            type(v) is cls
+            for cls in (
+                PointVisual,
+                ImageVisual,
+                PathVisual,
+                PrimitiveVisual,
+                MarkerVisual,
+                TextVisual,
+                StockMarkerBatchV1,
+            )
+        )
         for v in scene.visuals
     ):
         raise ValueError(
-            "retained 2D profile supports point/image/path/primitive/marker/text visuals only"
+            "retained 2D profile supports point/image/path/primitive/marker/text/stock visuals only"
         )
 
 
@@ -72,6 +88,9 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
             raise ValueError("retained 2D update can change only view ranges")
     if [(v.id, type(v)) for v in old.visuals] != [(v.id, type(v)) for v in proposed.visuals]:
         raise ValueError("retained 2D update cannot change visual topology")
+    for before, after in zip(old.visuals, proposed.visuals):
+        if type(before) is StockMarkerBatchV1 and not same_value(before, after):
+            raise ValueError("stock markers require prepare_stock_marker_replacement")
     replacements = tuple(
         replace(
             b,
