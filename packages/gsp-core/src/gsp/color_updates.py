@@ -96,6 +96,9 @@ def _hash_value(digest, value):
             # Absent additive mixed mapping retains the legacy scene digest.
             if field.name == "coordinate_mapping" and getattr(value, field.name) is None:
                 continue
+            # Likewise an absent infinite line (Matplotlib AxLine slice).
+            if field.name == "infinite_line" and getattr(value, field.name) is None:
+                continue
             if not field.name.startswith("_"):
                 chunk(b"field", field.name.encode())
                 _hash_value(digest, getattr(value, field.name))

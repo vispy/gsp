@@ -74,6 +74,11 @@ def _capture_offscreen_png_bytes(self: DatovizV04ProtocolRenderer, view: Any) ->
 
         # DESIGN-r2 R3/R8: committed matrix ticks gate every readback.
         verify_committed_major_ticks(self.dvz, checks)
+    if getattr(self, "infinite_line_checks", None):
+        from .visual_lowering import verify_committed_infinite_lines
+
+        # Infinite-line DESIGN section 5: committed segments gate every readback.
+        verify_committed_infinite_lines(self)
 
     if all(hasattr(self.dvz, name) for name in ("dvz_view_canvas", "dvz_canvas_capture_rgba_into")):
         width = self.resolved_canvas.framebuffer_width

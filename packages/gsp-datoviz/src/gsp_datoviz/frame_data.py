@@ -50,6 +50,11 @@ def prepare(scene: Scene, old: Scene, renderer: Any, canvas: ResolvedCanvas) -> 
             or getattr(prior, "coordinate_mapping", None) is not None
         ):
             raise ValueError("mixed coordinates require full scene replacement")
+        if (
+            getattr(visual, "infinite_line", None) is not None
+            or getattr(prior, "infinite_line", None) is not None
+        ):
+            raise ValueError("infinite lines require full scene replacement")
         attachment = scene.attachment_for_visual(visual.id)
         native = renderer.visuals.get(visual.id)
         if native is None:

@@ -977,6 +977,10 @@ class DatovizV04ProtocolRenderer:
     consumed_axes: bool = False
     path_rendering: PathRenderingOptions = field(default=PathRenderingOptions(), kw_only=True)
     path_decisions: dict[str, _path_lines.PathDecision] = field(default_factory=dict, init=False)
+    # Native AxLine state per visual id at attach time (status, case, view, worst A1 ratio).
+    infinite_line_states: dict[str, dict[str, Any]] = field(default_factory=dict, init=False)
+    # (visual id, panel, native visual, spec, source view, witness) checked before readback.
+    infinite_line_checks: list[tuple[Any, ...]] = field(default_factory=list, init=False)
     scene: Any = field(init=False)
     figure: Any = field(init=False)
     panel: Any = field(init=False)

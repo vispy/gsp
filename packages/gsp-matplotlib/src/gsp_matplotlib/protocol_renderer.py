@@ -1943,6 +1943,8 @@ def render_path_visual(
         from ._path_rectangle import render_path_rectangles
 
         return render_path_rectangles(axes, visual)
+    if visual.infinite_line is not None:
+        return (_render_infinite_line(axes, visual),)  # type: ignore[return-value]
     positions, transform, _ = _render_line_point_positions(
         axes, visual, visual.positions, view, view3d, transform_resources
     )
@@ -1991,6 +1993,40 @@ def render_path_visual(
         axes.add_patch(patch)
         patches.append(patch)
     return tuple(patches)
+
+
+def _render_infinite_line(axes: matplotlib.axes.Axes, visual: PathVisual) -> Any:
+    """Matplotlib's own AxLine with the spec's arguments: exact for every view."""
+    from gsp.protocol import InfiniteLineSpace
+
+    spec = visual.infinite_line
+    assert spec is not None and visual.colors is not None
+    rgba = _rgba_for_matplotlib(visual.colors)[0]
+    linewidth = _linewidth_values_from_pixel_widths(axes, visual.widths)
+    if isinstance(linewidth, np.ndarray):
+        linewidth = linewidth[0]
+    kwargs: dict[str, Any] = {}
+    if spec.space is InfiniteLineSpace.PLOT_FRACTION:
+        kwargs["transform"] = axes.transAxes
+    dash = None if visual.dash is None else matplotlib_dashes(axes, visual.dash)
+    cap = _STROKE_CAPS_MPL[visual.cap]
+    join = _STROKE_JOINS_MPL[visual.join]
+    with unscaled_dashes():
+        line = axes.axline(
+            spec.anchor,
+            spec.through,
+            slope=spec.slope,
+            color=rgba,
+            linewidth=float(linewidth),
+            linestyle="solid" if dash is None else dash,
+            solid_capstyle=cap,
+            dash_capstyle=cap,
+            solid_joinstyle=join,
+            dash_joinstyle=join,
+            **kwargs,
+        )
+    line.set_gid(visual.id)
+    return line
 
 
 def render_mesh_visual(

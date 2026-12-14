@@ -257,6 +257,10 @@ class Scene:
                 )
             if isinstance(visual, PathVisual):
                 validate_path_rectangle_view(visual, view, attachment)
+                if visual.infinite_line is not None:
+                    from .protocol.infinite_lines import validate_infinite_line_view
+
+                    validate_infinite_line_view(visual, view, attachment)
             if getattr(visual, "coordinate_mapping", None) is not None:
                 validate_mixed_view(visual, view)
                 if (

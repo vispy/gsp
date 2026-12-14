@@ -396,6 +396,13 @@ from .ticks import (
     symlog_tick_label,
     symlog_tick_values,
 )
+from .infinite_lines import (
+    INFINITE_LINE_CAPABILITY,
+    InfiniteLineCase,
+    InfiniteLineSpace,
+    InfiniteLineSpec,
+    infinite_line_segment,
+)
 from .visuals import (
     CoordinateSpace,
     FontRole,
@@ -798,6 +805,11 @@ __all__ = [
     "PanByAction",
     "pan_view2d",
     "PathVisual",
+    "INFINITE_LINE_CAPABILITY",
+    "InfiniteLineCase",
+    "InfiniteLineSpace",
+    "InfiniteLineSpec",
+    "infinite_line_segment",
     "PixelVisual",
     "PIXEL_VISUAL_CAPABILITY",
     "PIXEL_VISUAL_EXACT_LOGICAL_SIZE_CAPABILITY",

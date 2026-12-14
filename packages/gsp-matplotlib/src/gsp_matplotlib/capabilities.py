@@ -223,6 +223,7 @@ def capability_snapshot() -> CapabilitySnapshot:
                 for scale in ("linear", "log", "symlog")
             ),
             "query.mixed_coordinates.v1",
+            "visual.infinite-line-v1",
             GUIDE_LABEL_POSITION_CAPABILITY,
             COLORBAR_TITLE_DIRECTION_CAPABILITY,
             TILED_IMAGE_EXTENSION_CAPABILITY,

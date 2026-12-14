@@ -268,6 +268,16 @@ class MatplotlibSession:
         from gsp.protocol.mixed_coordinates import mixed_coordinate_capabilities
 
         for visual in scene.visuals:
+            if getattr(visual, "infinite_line", None) is not None:
+                from gsp.protocol.infinite_lines import infinite_line_capabilities
+
+                if layout_snapshot is not None:
+                    raise ValueError("infinite lines require a live plot rectangle")
+                missing = set(infinite_line_capabilities(visual)) - set(
+                    self.capabilities.extensions
+                )
+                if missing:
+                    raise ValueError(f"unsupported infinite line: {sorted(missing)}")
             if getattr(visual, "coordinate_mapping", None) is None:
                 continue
             if layout_snapshot is not None:

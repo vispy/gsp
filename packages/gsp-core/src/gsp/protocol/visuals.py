@@ -19,6 +19,7 @@ from .color import (
     validate_scalar_validity,
 )
 from .ids import validate_id
+from .infinite_lines import InfiniteLineSpec
 from .mixed_coordinates import CoordinateMapping2D, validate_mixed_visual
 from .ownership import freeze_array_fields
 from .path_paint import PathCoverage, PathPaintOperation, validate_path_paint
@@ -679,6 +680,8 @@ class PathVisual:
     coverage: PathCoverage = field(default=PathCoverage.LEGACY, kw_only=True)
     paint_operations: tuple[PathPaintOperation, ...] = field(default=(), kw_only=True)
     paint_revision: int = field(default=0, kw_only=True)
+    # Matplotlib AxLine: positions hold the source-view segment (see infinite_lines.py).
+    infinite_line: InfiniteLineSpec | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -712,6 +715,23 @@ class PathVisual:
         if self.miter_limit < 0:
             raise ValueError("miter_limit must be non-negative")
         validate_mixed_visual(self)
+        if self.infinite_line is not None:
+            if type(self.infinite_line) is not InfiniteLineSpec:
+                raise TypeError("infinite_line must be an InfiniteLineSpec")
+            if self.path_lengths != (2,) or self.coordinate_space is not CoordinateSpace.DATA:
+                raise ValueError("an infinite line is one two-point DATA path")
+            if (
+                self.coordinate_mapping is not None
+                or self.color_encoding is not None
+                or self.transform is not None
+                or self.paint_operations
+            ):
+                raise ValueError(
+                    "an infinite line has no coordinate mapping, color encoding, transform or "
+                    "paint operations"
+                )
+            if not np.all(np.isfinite(np.asarray(self.positions, dtype=np.float64))):
+                raise ValueError("infinite line witness positions must be finite")
         freeze_array_fields(self)
 
     def width_values(self) -> npt.NDArray[np.float32]:

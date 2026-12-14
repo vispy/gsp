@@ -743,6 +743,15 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
         from ._rectangle_query import add_rectangles
 
         return add_rectangles(self, visual)
+    if visual.infinite_line is not None and (
+        self._cpu_map_data_visuals_to_view
+        or active_data_offset(self) is not None
+        or self.consumed_layout_snapshot is not None
+        or self.view is None
+    ):
+        raise DatovizV04Unsupported(
+            "infinite_line_unsupported: requires a retained linear 2D data transform"
+        )
     path_diagnostics = _datoviz_path_diagnostics(self.dvz)
     if path_diagnostics:
         raise DatovizV04Unsupported(
@@ -797,7 +806,8 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
     # GSP-VIS-022: lengths scale with the canvas exactly like stroke widths.
     _set_path_dash(self.dvz, dvz_visual, visual.dash, self._canvas_px_scale(), visual.cap)
     _set_alpha_mode_if_translucent(self.dvz, dvz_visual, colors)
-    _set_query_capabilities(self.dvz, dvz_visual, DVZ_QUERY_CAPABILITY_ITEM)
+    if visual.infinite_line is None:
+        _set_query_capabilities(self.dvz, dvz_visual, DVZ_QUERY_CAPABILITY_ITEM)
     _set_visual_data(self.dvz, dvz_visual, "position", positions)
     _set_visual_data(self.dvz, dvz_visual, "color", colors)
     _set_visual_data(self.dvz, dvz_visual, "stroke_width_px", widths)
@@ -805,17 +815,21 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
     decision = path_lines.request_mode(
         self.dvz, dvz_visual, path_lines.decide_new(self, visual, positions)
     )
-    _add_visual_to_panel(
+    attach_desc = _visual_attach_desc(
         self.dvz,
-        self.panel,
-        dvz_visual,
-        _visual_attach_desc(
-            self.dvz,
-            coord_space=self._visual_coord_space(visual.coordinate_space),
-            z_layer=self.grid_band,
-        ),
-        coordinate_mapping=visual.coordinate_mapping,
+        coord_space=self._visual_coord_space(visual.coordinate_space),
+        z_layer=self.grid_band,
     )
+    if visual.infinite_line is not None:
+        _attach_infinite_line(self, dvz_visual, attach_desc, visual)
+    else:
+        _add_visual_to_panel(
+            self.dvz,
+            self.panel,
+            dvz_visual,
+            attach_desc,
+            coordinate_mapping=visual.coordinate_mapping,
+        )
     self.visuals[visual.id] = dvz_visual
     if visual.color_encoding is not None:
         encoding = visual.color_encoding
@@ -843,6 +857,137 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
         visual.coordinate_space,
     )
     return dvz_visual
+
+
+def _attach_infinite_line(
+    self: DatovizV04ProtocolRenderer, dvz_visual: Any, attach_desc: Any, visual: PathVisual
+) -> None:
+    """Attach a native per-frame AxLine and check its committed segment against the witness.
+
+    Native computes the segment from the panel's view at every frame; the state call computes
+    it as the next frame will. A1: the witness (Matplotlib's segment for the source view) must
+    match it (view-limit coordinates bit-equal, others within the A1 bound). The renderer keeps
+    the status, case, generation, view and worst error ratio as diagnostics.
+    """
+    from gsp.protocol import InfiniteLineSpace
+    from gsp.protocol.infinite_lines import segment_matches
+
+    dvz = self.dvz
+    spec = visual.infinite_line
+    assert spec is not None
+    desc = dvz.DvzInfiniteLineDesc()
+    desc.struct_size = ctypes.sizeof(desc)
+    desc.mode = (
+        dvz.DVZ_INFINITE_LINE_THROUGH if spec.through is not None else dvz.DVZ_INFINITE_LINE_SLOPE
+    )
+    desc.anchor_space = (
+        dvz.DVZ_INFINITE_LINE_SPACE_PLOT_FRACTION
+        if spec.space is InfiniteLineSpace.PLOT_FRACTION
+        else dvz.DVZ_INFINITE_LINE_SPACE_DATA
+    )
+    desc.flags = 0
+    desc.anchor[0], desc.anchor[1] = spec.anchor
+    if spec.through is not None:
+        desc.through[0], desc.through[1] = spec.through
+    else:
+        desc.slope = float(spec.slope)  # type: ignore[arg-type]
+    _require_datoviz_success(
+        dvz.dvz_panel_add_visual_infinite_line(self.panel, dvz_visual, attach_desc, desc),
+        "Datoviz infinite line attachment failed",
+    )
+    state = dvz.DvzInfiniteLineState()
+    state.struct_size = ctypes.sizeof(state)
+    _require_datoviz_success(
+        dvz.dvz_panel_infinite_line_state(self.panel, dvz_visual, state),
+        "Datoviz infinite line state query failed",
+    )
+    record: dict[str, Any] = {
+        "status": int(state.status),
+        "reason": int(state.reason),
+        "case": int(state.line_case),
+        "generation": int(state.generation),
+        "view_x": (state.view_x[0], state.view_x[1]),
+        "view_y": (state.view_y[0], state.view_y[1]),
+        "start": (state.start[0], state.start[1]),
+        "stop": (state.stop[0], state.stop[1]),
+    }
+    self.infinite_line_states[visual.id] = record
+    view = self.view
+    self.infinite_line_checks.append(
+        (
+            visual.id,
+            self.panel,
+            dvz_visual,
+            spec,
+            (tuple(map(float, view.x_range)), tuple(map(float, view.y_range))),
+            (
+                (float(visual.positions[0][0]), float(visual.positions[0][1])),
+                (float(visual.positions[1][0]), float(visual.positions[1][1])),
+            ),
+        )
+    )
+    if state.status != dvz.DVZ_INFINITE_LINE_OK:
+        raise DatovizV04Unsupported(
+            f"infinite_line_refused: native status {record['status']} reason {record['reason']}"
+        )
+    positions = np.asarray(visual.positions, dtype=np.float64)
+    witness = (
+        (float(positions[0, 0]), float(positions[0, 1])),
+        (float(positions[1, 0]), float(positions[1, 1])),
+    )
+    ok, worst = segment_matches(
+        spec, record["view_x"], record["view_y"], witness, (record["start"], record["stop"])
+    )
+    record["worst_ratio"] = worst
+    if not ok:
+        raise DatovizV04Unsupported(
+            f"infinite_line_stale: native segment does not match the witness for view "
+            f"{record['view_x']}, {record['view_y']} (worst {worst:.3g} of the bound)"
+        )
+
+
+def verify_committed_infinite_lines(self: DatovizV04ProtocolRenderer) -> None:
+    """Gate every readback (DESIGN section 5): each line committed Matplotlib's segment.
+
+    The state must be OK with a nonzero generation (a prepared frame), the panel must still
+    show the source view (else STALE: the witness covers the static source view only), and the
+    committed segment must match the witness under A1. Diagnostics keep the worst ratio.
+    """
+    from gsp.protocol.infinite_lines import segment_matches
+
+    dvz = self.dvz
+    for visual_id, panel, dvz_visual, spec, (vx, vy), witness in self.infinite_line_checks:
+        state = dvz.DvzInfiniteLineState()
+        state.struct_size = ctypes.sizeof(state)
+        _require_datoviz_success(
+            dvz.dvz_panel_infinite_line_state(panel, dvz_visual, state),
+            "Datoviz infinite line state query failed",
+        )
+        if int(state.status) != int(dvz.DVZ_INFINITE_LINE_OK) or int(state.generation) == 0:
+            raise DatovizV04Unsupported(
+                f"infinite_line_refused: {visual_id!r} committed no segment "
+                f"(status {int(state.status)}, reason {int(state.reason)}, "
+                f"generation {int(state.generation)})"
+            )
+        committed = (
+            (float(state.view_x[0]), float(state.view_x[1])),
+            (float(state.view_y[0]), float(state.view_y[1])),
+        )
+        if committed != (vx, vy):
+            raise DatovizV04Unsupported(
+                f"infinite_line_stale: {visual_id!r} view {committed} left the source view "
+                f"{(vx, vy)}"
+            )
+        got = ((state.start[0], state.start[1]), (state.stop[0], state.stop[1]))
+        ok, worst = segment_matches(spec, vx, vy, witness, got)
+        if not ok:
+            raise DatovizV04Unsupported(
+                f"infinite_line_mismatch: {visual_id!r} committed {got}, Matplotlib drew "
+                f"{witness} (worst {worst:.3g} of the A1 bound)"
+            )
+        self.infinite_line_states[visual_id].update(
+            committed_generation=int(state.generation), committed_worst_ratio=worst
+        )
 
 
 def add_image_visual(self: DatovizV04ProtocolRenderer, visual: ImageVisual) -> Any:

@@ -297,6 +297,24 @@ def datoviz_single_mesh_pick_ready(dvz: Any) -> bool:
         return False
 
 
+def _infinite_line_ready(dvz: Any) -> bool:
+    """Per-frame native AxLine segments (private ``visual.infinite-line-v1``)."""
+    return (
+        all(
+            callable(getattr(dvz, name, None))
+            for name in (
+                "dvz_panel_add_visual_infinite_line",
+                "dvz_panel_infinite_line_state",
+                "dvz_panel_remove_infinite_line",
+                "dvz_path",
+            )
+        )
+        and getattr(dvz, "DvzInfiniteLineDesc", None) is not None
+        and getattr(dvz, "DvzInfiniteLineState", None) is not None
+        and getattr(dvz, "DVZ_INFINITE_LINE_OK", None) == 1
+    )
+
+
 def _mixed_capabilities(dvz: Any) -> tuple[str, ...]:
     if not callable(getattr(dvz, "dvz_panel_add_visual_mixed", None)) or not all(
         getattr(dvz, f"DVZ_PLOT_FRACTION_AXIS_{name}", None) == value
@@ -1020,6 +1038,7 @@ def gsp_capability_snapshot_from_datoviz(
                 else ()
             ),
             *_mixed_capabilities(dvz),
+            *(("visual.infinite-line-v1",) if _infinite_line_ready(dvz) else ()),
             *((SURFACE_QUAD_CAPABILITY,) if supports_quads else ()),
             *stock,
             *((LAYOUT_PLOT_TRACKS_CAPABILITY,) if tracks_ready(dvz) else ()),

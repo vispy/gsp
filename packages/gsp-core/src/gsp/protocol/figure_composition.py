@@ -459,7 +459,7 @@ def _path(value):
         or value.join is not StrokeJoin.MITER
     ):
         raise ValueError(f"base path {value.id}: unsupported path profile")
-    for name in ("transform", "color_encoding", "dash", "coordinate_mapping"):
+    for name in ("transform", "color_encoding", "dash", "coordinate_mapping", "infinite_line"):
         if getattr(value, name) is not None:
             raise ValueError(f"base path {value.id}.{name}: optional extension unsupported")
     if (
