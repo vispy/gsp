@@ -32,6 +32,8 @@ class _Nav:
 
 
 class _Renderer:
+    stock_scene = False
+    _require_mutable_stock_view = DatovizV04ProtocolRenderer._require_mutable_stock_view
     propagate_view2d_links = DatovizV04ProtocolRenderer.propagate_view2d_links
 
     def __init__(self, views: tuple[View2D, ...], links: tuple[View2DLink, ...]) -> None:
@@ -68,6 +70,18 @@ def test_propagation_refuses_links_without_live_navigation_on_every_view() -> No
     renderer = _Renderer(scene.views2d[:1], scene.view2d_links)
     with pytest.raises(DatovizV04Unsupported, match="live navigation"):
         renderer.propagate_view2d_links(scene.views2d[0])
+
+
+def test_stock_view_link_refusal_precedes_propagation() -> None:
+    scene = shared_x_scene()
+    renderer = _Renderer(scene.views2d, scene.view2d_links)
+    renderer.stock_scene = True
+    top = scene.views2d[0]
+    with pytest.raises(DatovizV04Unsupported, match="fresh offscreen scene"):
+        renderer.propagate_view2d_links(replace(top, x_range=(-2.0, 7.0)))
+    assert renderer.active == top.panel_id
+    assert renderer.applied == []
+    assert all(not nav.accepted for nav in renderer.live_navigations.values())
 
 
 def test_unlinked_renderer_does_nothing() -> None:
