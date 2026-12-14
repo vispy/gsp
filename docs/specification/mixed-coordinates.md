@@ -47,7 +47,7 @@ an already resolved top-left-origin plot rectangle. DATA first passes through it
 own scale and effective directional view limits; fractions use the plot rectangle
 directly. `mixed_from_plot_pixels` inverts the same mapping at the actual queried
 point. Both use float64, apply the existing DATALIM aspect-limit policy, preserve
-input arrays and reject nonfinite results. The caller supplies the actual resolved
+input arrays and reject complex, boolean, nonnumeric or nonfinite inputs/results. The caller supplies the actual resolved
 plot rectangle, including aspect constraints, guide reserves and viewport snapping;
 panel allocation or target dimensions are not substitutes.
 
@@ -66,7 +66,9 @@ requires an owned immutable finite `visual_coordinate=(x,y)` in the named source
 `data_coordinate=None`. The separate ordinary panel DATA readout remains available.
 The mixed pair describes the queried point, including off-center stroke hits; the
 CPU inverse cannot establish that a real visual was hit or that clipping passed.
-Top-level and first-hit coordinate metadata must agree, and normalization copies
+Hit sequences are copied into immutable tuples before normalization. Top-level and
+first-hit visual identity, item identity, family and coordinate metadata must agree,
+and normalization copies
 mapping alongside the coordinate pair in both directions. Existing extension
 payload kind/value fields remain available for native metadata. Unmapped legacy
 results retain their prior meaning. A result's layout/view snapshot identity applies

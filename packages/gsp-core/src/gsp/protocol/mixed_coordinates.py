@@ -148,7 +148,19 @@ def _context(mapping: CoordinateMapping2D, positions: Any, view: View2D, plot: L
         raise ValueError("mixed resolution requires a typed mapping and primary Cartesian View2D")
     if not isinstance(plot, LogicalPixelRect) or plot.width <= 0 or plot.height <= 0:
         raise ValueError("mixed resolution requires a nonempty resolved plot rectangle")
-    points = np.asarray(positions, dtype=np.float64)
+    if type(positions) in (tuple, list):
+        for row in positions:
+            if type(row) not in (tuple, list, np.ndarray):
+                raise ValueError("mixed positions require real numeric coordinates")
+            if any(
+                isinstance(value, (bool, np.bool_, complex, np.complexfloating)) for value in row
+            ):
+                raise ValueError("mixed positions require real numeric coordinates")
+    raw = np.asarray(positions)
+    if raw.dtype.kind not in "iuf":
+        raise ValueError("mixed positions require real numeric coordinates")
+    with np.errstate(over="ignore", invalid="ignore"):
+        points = np.asarray(raw, dtype=np.float64)
     if points.ndim != 2 or points.shape[1] != 2 or not np.all(np.isfinite(points)):
         raise ValueError("mixed positions require finite N x 2 coordinates")
     return points, fixed_aspect_view_limits(view, plot)

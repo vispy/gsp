@@ -877,6 +877,11 @@ class QueryResult:
     coordinate_mapping: CoordinateMapping2D | None = None
 
     def __post_init__(self) -> None:
+        if type(self.hits) not in (tuple, list) or any(
+            not isinstance(hit, QueryHit) for hit in self.hits
+        ):
+            raise TypeError("query hits must be a tuple or list of QueryHit records")
+        object.__setattr__(self, "hits", tuple(self.hits))
         validate_id(self.request_id)
         if self.layout_snapshot_id is not None:
             try:
@@ -908,6 +913,9 @@ class QueryResult:
                 self.coordinate_mapping != first.coordinate_mapping
                 or self.visual_coordinate != first.visual_coordinate
                 or self.data_coordinate != first.data_coordinate
+                or self.visual_id != first.visual_id
+                or self.item_id != first.item_id
+                or self.visual_family != first.visual_family
             ):
                 raise ValueError("mixed result and first hit coordinate metadata must agree")
         if self.status in (

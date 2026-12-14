@@ -367,3 +367,39 @@ def test_mixed_uses_effective_aspect_limits_and_actual_resolved_plot_box():
         [[PLOT.x + PLOT.width / 4, PLOT.y + PLOT.height], [PLOT.x + 3 * PLOT.width / 4, PLOT.y]],
     )
     np.testing.assert_allclose(mixed_from_plot_pixels(XY, pixels, view, PLOT), source)
+
+
+def test_mixed_result_owns_hit_sequence_and_checks_first_hit_identity():
+    hit = QueryHit(
+        QueryContributionKind.DATA,
+        visual_id="original",
+        item_id=1,
+        visual_family="pathvisual",
+        visual_coordinate=(1.0, 2.0),
+        coordinate_mapping=XY,
+    )
+    hits = [hit]
+    result = QueryResult("q", QueryStatus.HIT, True, (0.0, 0.0), hits=hits)
+    hits[0] = replace(hit, visual_id="other", coordinate_mapping=YX)
+    assert result.hits == (hit,)
+    assert result.hits[0].coordinate_mapping == result.coordinate_mapping
+    for changes in ({"visual_id": "other"}, {"item_id": 9}, {"visual_family": "primitivevisual"}):
+        with pytest.raises(ValueError, match="must agree"):
+            QueryResult("q", QueryStatus.HIT, True, (0.0, 0.0), hits=(hit,), **changes)
+
+
+@pytest.mark.parametrize("project", (mixed_to_plot_pixels, mixed_from_plot_pixels))
+@pytest.mark.parametrize(
+    "points",
+    (
+        np.array([[1.0 + 2j, 1.0]]),
+        np.array([["1", "2"]]),
+        np.array([[True, False]]),
+        np.array([[1.0, object()]], dtype=object),
+        [[True, 1.0]],
+        [[1.0 + 0j, 2.0]],
+    ),
+)
+def test_mixed_projection_rejects_lossy_or_nonnumeric_coordinates(project, points):
+    with pytest.raises(ValueError, match="real numeric"):
+        project(XY, points, View2D("view", "panel"), PLOT)
