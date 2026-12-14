@@ -435,6 +435,9 @@ def negotiate_stock_marker_capabilities(scene: Scene, available: Any) -> tuple[s
 def prepare_stock_marker_replacement(scene: Scene, visual: StockMarkerBatchV1) -> Scene:
     _validate_batch(visual)
     _validated_scene(scene)
+    from gsp.scene import _require_explicit_mutation_layout
+
+    _require_explicit_mutation_layout(scene)
     existing = next((item for item in scene.visuals if item.id == visual.id), None)
     if type(existing) is not StockMarkerBatchV1:
         raise ValueError(

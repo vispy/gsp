@@ -269,6 +269,9 @@ def prepare_surface_quad_replacement(scene: Scene, visual: SurfaceQuadVisual) ->
 
     if type(scene) is not Scene or type(visual) is not SurfaceQuadVisual:
         raise TypeError("surface quad replacement requires a Scene and SurfaceQuadVisual")
+    from gsp.scene import _require_explicit_mutation_layout
+
+    _require_explicit_mutation_layout(scene)
     existing = next((value for value in scene.visuals if value.id == visual.id), None)
     if type(existing) is not SurfaceQuadVisual:
         raise ValueError("surface quad replacement requires an existing matching visual ID")

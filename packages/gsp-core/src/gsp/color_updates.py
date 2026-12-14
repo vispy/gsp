@@ -14,7 +14,7 @@ import struct
 
 import numpy as np
 
-from .scene import Scene
+from .scene import Scene, _require_explicit_mutation_layout
 from .retained import same_value
 from .protocol import (
     COLOR_PLAN_CAPABILITY,
@@ -116,6 +116,14 @@ def color_scene_fingerprint(scene: Scene) -> str:
     """Fingerprint every semantic scene field, including new color arrays/metadata."""
     if not isinstance(scene, Scene):
         raise TypeError("fingerprint requires a Scene")
+    from .scene import _scene_layout_kind
+
+    if _scene_layout_kind(scene) == "tracks":
+        from dataclasses import replace
+        from .scene import _validate_plot_track_scene
+
+        _validate_plot_track_scene(scene)
+        replace(scene)
     digest = hashlib.sha256()
     _hash_value(digest, scene)
     return "scene-color:sha256:" + digest.hexdigest()
@@ -228,6 +236,8 @@ def prepare_color_scene_update(
         raise ValueError("color update has a stale or invalid expected_revision")
     if not isinstance(old, Scene) or not isinstance(proposed, Scene):
         raise TypeError("color update requires Scene snapshots")
+    _require_explicit_mutation_layout(old)
+    _require_explicit_mutation_layout(proposed)
     _validate_color_graph(old)
     _validate_color_graph(proposed)
     for field in fields(old):

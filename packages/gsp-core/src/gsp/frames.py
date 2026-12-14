@@ -326,6 +326,9 @@ class FrameCoordinator:
             raise RuntimeError("scene requires a frame preparer")
         handler, on_outcome = self._handler, self._on_outcome
         scene, revision, old_layout = self._current()
+        from .scene import _require_explicit_mutation_layout
+
+        _require_explicit_mutation_layout(scene)
         if type(expected_revision) is not int or expected_revision != revision:
             raise ValueError("frame update has a stale expected_revision")
         if type(source_generation) is not int or source_generation < self.source_generation:

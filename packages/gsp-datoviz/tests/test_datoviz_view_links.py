@@ -33,6 +33,7 @@ class _Nav:
 
 class _Renderer:
     stock_scene = False
+    track_proof = None
     _require_mutable_stock_view = DatovizV04ProtocolRenderer._require_mutable_stock_view
     propagate_view2d_links = DatovizV04ProtocolRenderer.propagate_view2d_links
 

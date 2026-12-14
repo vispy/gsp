@@ -397,6 +397,9 @@ def prepare_path_rectangle_replacement(scene: Scene, visual: PathVisual) -> Scen
         or visual.coverage is not PathCoverage.SINGLE_PAINT_RECTANGLE
     ):
         raise TypeError("rectangle replacement requires an opted-in PathVisual and Scene")
+    from gsp.scene import _require_explicit_mutation_layout
+
+    _require_explicit_mutation_layout(scene)
     existing = next((value for value in scene.visuals if value.id == visual.id), None)
     if (
         type(existing) is not PathVisual

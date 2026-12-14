@@ -925,10 +925,13 @@ from .text import (
 class DatovizV04ProtocolRenderer:
     """Minimal point/image renderer using Datoviz v0.4 top-level functions."""
 
+    track_proof: Any = field(default=None, init=False)
     stock_scene: bool = field(default=False, init=False)
     stock_reservations: tuple[int, dict[str, int]] | None = field(default=None, init=False)
 
     def _require_mutable_stock_view(self):
+        if self.track_proof is not None:
+            raise DatovizV04Unsupported("plot tracks require full offscreen replacement")
         if self.stock_scene:
             raise DatovizV04Unsupported(
                 "stock marker navigation and layout changes require a fresh offscreen scene"
@@ -1683,6 +1686,10 @@ class DatovizV04ProtocolRenderer:
 
     def capture_png_bytes(self) -> bytes:
         """Render one offscreen frame and return PNG screenshot/export bytes."""
+        if self.track_proof is not None:
+            from ._plot_tracks import verified_capture
+
+            return verified_capture(self)
         return _capture_execution.capture_png_bytes(self)
 
     def _ensure_offscreen_view(self) -> Any:
@@ -1705,6 +1712,8 @@ class DatovizV04ProtocolRenderer:
         self, request: QueryRequest, *, native_target: int = DVZ_SCENE_TARGET_ITEM
     ) -> QueryResult:
         """Queue and poll one Datoviz panel query for data-scope panel coordinates."""
+        if self.track_proof is not None:
+            raise DatovizV04Unsupported("plot tracks have no query capability")
         return _query_execution.query_panel(self, request, native_target=native_target)
 
     def _semantic_visual_id(self, native_visual_id: int) -> str | None:

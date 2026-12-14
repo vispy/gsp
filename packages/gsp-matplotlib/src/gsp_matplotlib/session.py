@@ -179,6 +179,8 @@ class MatplotlibSession:
         )
 
     def _require_open(self) -> None:
+        if getattr(self, "_track_active", False):
+            raise RuntimeError("session is busy committing a plot track frame")
         if self._closed:
             raise RuntimeError("session is closed")
         for coordinator in self._frame_coordinators.values():
@@ -203,6 +205,13 @@ class MatplotlibSession:
             raise TypeError("render() requires a gsp.Scene")
         from ._calendar import preflight_calendar
 
+        from gsp.protocol.plot_tracks import PlotTrackLayoutV1
+
+        if any(
+            isinstance(old.panel_layout, PlotTrackLayoutV1) and old.id != scene.id
+            for old, _ in getattr(self, "_scene_results", {}).values()
+        ):
+            raise ValueError("plot tracks require an isolated session")
         from gsp.protocol import negotiate_path_rectangle_capabilities
 
         extensions = getattr(self.capabilities, "extensions", ())
@@ -215,6 +224,21 @@ class MatplotlibSession:
 
         quads = [v for v in scene.visuals if isinstance(v, SurfaceQuadVisual)]
         prior = getattr(self, "_scene_results", {}).get(scene.id)
+        if isinstance(scene.panel_layout, PlotTrackLayoutV1) or (
+            prior is not None and isinstance(prior[0].panel_layout, PlotTrackLayoutV1)
+        ):
+            if (
+                _color_update is not None
+                or output_dpi is not None
+                or layout_snapshot is not None
+                or depth_order != "legacy"
+                or interactive_frames
+                or savefig_kwargs
+            ):
+                raise ValueError("unsupported plot-track request")
+            from ._plot_tracks import publish
+
+            return publish(self, scene, prior, target)
         from gsp._stock_session import preflight_stock_scene
 
         stock = preflight_stock_scene(scene, prior[0] if prior else None, extensions)
@@ -767,6 +791,10 @@ class MatplotlibSession:
         frame_outcome: FrameOutcomeHandler | None = None,
         **kwargs: Any,
     ) -> MatplotlibProtocolRenderResult:
+        from gsp.protocol.plot_tracks import PlotTrackLayoutV1
+
+        if isinstance(scene.panel_layout, PlotTrackLayoutV1):
+            raise ValueError("plot tracks require offscreen rendering")
         if frame_outcome is not None and (frame_preparer is None or not callable(frame_outcome)):
             raise ValueError("frame_outcome requires a frame_preparer and callable observer")
         if scene.figure_layers and frame_preparer is None:
@@ -818,6 +846,10 @@ class MatplotlibSession:
         if not isinstance(request, QueryRequest):
             raise TypeError("query() requires a QueryRequest")
         scene, result = self._query_target(scene_id)
+        if getattr(self, "_track_proof", None) is not None:
+            return unsupported_query_result(
+                request, diagnostic="plot tracks have no query capability"
+            )
         if request.panel_id not in _scene_panel_ids(scene):
             return unsupported_query_result(
                 request,
@@ -1161,7 +1193,15 @@ class MatplotlibSession:
             raise RuntimeError("capture requires the owning GUI thread")
         from io import BytesIO
 
-        _, result = self._query_target(scene_id)
+        scene, result = self._query_target(scene_id)
+        if getattr(self, "_track_proof", None) is not None:
+            from ._plot_tracks import verified_capture
+
+            self._track_active = True
+            try:
+                return verified_capture(scene, result, self._track_proof)
+            finally:
+                self._track_active = False
         output = BytesIO()
         from matplotlib import rc_context
 
@@ -1222,6 +1262,8 @@ class MatplotlibSession:
         plt.show()
 
     def close(self) -> None:
+        if getattr(self, "_track_active", False):
+            raise RuntimeError("session is busy committing a plot track frame")
         if self._closed:
             return
         if any(c.state in ("preparing", "committing") for c in self._frame_coordinators.values()):
@@ -1235,6 +1277,14 @@ class MatplotlibSession:
         for binding3d in self._view3d_bindings.values():
             binding3d.close()
         for result in self._results:
+            if getattr(self, "_track_proof", None) is not None:
+                from ._plot_tracks import retire
+
+                self._track_active = True
+                try:
+                    retire(self, result)
+                finally:
+                    self._track_active = False
             if result.figure_layer_images:
                 result.figure.clear()
                 object.__setattr__(result, "figure_layer_images", ())

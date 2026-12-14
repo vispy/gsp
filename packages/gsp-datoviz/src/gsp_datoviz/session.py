@@ -288,6 +288,13 @@ class DatovizSession:
         )
         from gsp.protocol.mixed_coordinates import mixed_coordinate_capabilities
 
+        from gsp.protocol.plot_tracks import PlotTrackLayoutV1
+
+        if any(
+            isinstance(old.panel_layout, PlotTrackLayoutV1) and old.id != scene.id
+            for old, _ in getattr(self, "_scene_renderers", {}).values()
+        ):
+            raise ValueError("plot tracks require an isolated session")
         from gsp.protocol import negotiate_path_rectangle_capabilities
 
         extensions = getattr(self.capabilities, "extensions", ())
@@ -299,6 +306,15 @@ class DatovizSession:
         if missing:
             raise DatovizV04Unsupported("; ".join(missing))
         previous_scene = getattr(self, "_scene_renderers", {}).get(scene.id)
+        if isinstance(scene.panel_layout, PlotTrackLayoutV1) or (
+            previous_scene is not None
+            and isinstance(previous_scene[0].panel_layout, PlotTrackLayoutV1)
+        ):
+            from ._plot_tracks import publish
+
+            if kwargs or _color_update is not None or layout_snapshot is not None:
+                raise DatovizV04Unsupported("unsupported plot-track request")
+            return publish(self, scene, previous_scene, target)
         from gsp._stock_session import preflight_stock_scene
 
         try:
@@ -786,6 +802,10 @@ class DatovizSession:
         frame_outcome: FrameOutcomeHandler | None = None,
         **kwargs: Any,
     ) -> DatovizV04ProtocolRenderer:
+        from gsp.protocol.plot_tracks import PlotTrackLayoutV1
+
+        if isinstance(scene.panel_layout, PlotTrackLayoutV1):
+            raise ValueError("plot tracks require offscreen rendering")
         if frame_outcome is not None and (frame_preparer is None or not callable(frame_outcome)):
             raise ValueError("frame_outcome requires a frame_preparer and callable observer")
         if scene.figure_layers and frame_preparer is None:
@@ -843,6 +863,8 @@ class DatovizSession:
         if not isinstance(request, QueryRequest):
             raise TypeError("query() requires a QueryRequest")
         scene, renderer = self._query_target(scene_id)
+        if getattr(renderer, "track_proof", None) is not None:
+            return _unsupported_query_result(request, "plot tracks have no query capability")
         if request.panel_id not in _scene_panel_ids(scene):
             return _unsupported_query_result(
                 request,
@@ -1092,6 +1114,12 @@ class DatovizSession:
         if get_ident() != self._host_owner:
             raise RuntimeError("capture requires the owning GUI thread")
         scene, renderer = self._query_target(scene_id)
+        if getattr(renderer, "track_proof", None) is not None:
+            self._track_active = True
+            try:
+                return renderer.capture_png_bytes()
+            finally:
+                self._track_active = False
         png = renderer.capture_png_bytes()
         self._record_projected_states(renderer, scene)
         return png
@@ -1173,6 +1201,8 @@ class DatovizSession:
         renderer.show(frame_count=0)
 
     def close(self) -> None:
+        if getattr(self, "_track_active", False):
+            raise RuntimeError("session is busy committing a plot track frame")
         self._check_rectangle_owner()
         if self._closed:
             return
@@ -1223,6 +1253,8 @@ class DatovizSession:
             raise RuntimeError("rectangle query sessions require the owner thread")
 
     def _require_open(self) -> None:
+        if getattr(self, "_track_active", False):
+            raise RuntimeError("session is busy committing a plot track frame")
         self._check_rectangle_owner()
         if self._closed:
             raise RuntimeError("session is closed")
@@ -1309,6 +1341,7 @@ class DatovizSession:
         scene: Scene,
         *,
         layout_snapshot: ResolvedLayoutSnapshot | None = None,
+        track_demand: int | None = None,
     ) -> DatovizV04ProtocolRenderer:
         if layout_snapshot is not None and scene.axis_guides:
             require_consumed_axes_api(self._dvz)
@@ -1375,6 +1408,10 @@ class DatovizSession:
             background_rgba8=tuple(int(round(255.0 * v)) for v in scene.background_rgba),
         )
         try:
+            if track_demand is not None:
+                from ._stock_markers import _capacity
+
+                _capacity(renderer, track_demand - 2)
             if marker_reserve is not None:
                 renderer.stock_reservations = marker_reserve
             from gsp.protocol import path_rectangle_required_capabilities

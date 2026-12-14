@@ -64,3 +64,65 @@ belong to that revision, with no identity inferred across replacement tables.
 The publisher must compare the original committed generation again before
 publishing. Generic partial updates refuse changed stock batches; unrelated view
 range updates can retain unchanged batches.
+
+## Opt-in plot tracks and measured candidates
+
+`PlotTrackLayoutV1` is a separate `Scene.panel_layout` authority. It stores a
+scene-scoped ID and uint63 revision, a full-target normalized region, ordered rows
+and columns, and cells with explicit stable source and panel IDs. Tracks use
+`TrackKind.FIXED_PT`, `FIXED_LOGICAL_PX` or `WEIGHT`. Points use `value * dpi / 72`
+in that order; logical pixels are never scaled by DPI. Remaining space is split
+by weight. With no weights, unused width stays on the right and unused height
+on top. Spans include every interior track; occupied slots cannot overlap.
+
+All new records are frozen, slotted, recursively validated values. They accept
+exact tuples and named records, plain integer fields and finite binary64 real
+inputs. Normalized regions are copied defensively. Only layout intent has a
+standalone dictionary codec: `plot_track_layout_to_dict` and
+`plot_track_layout_from_dict`. It carries the tag `layout.panel.plot_tracks.v1`
+and a canonical decimal string revision. Legacy scene transports remain separate.
+
+`track_request_for_scene` in `gsp.scene` captures the current scene and view
+identities, ordered range endpoints, target, optional title, supplied scene
+revision, generation and per-view revisions. The initial scene profile has one
+exact primary linear AUTO `View2D` per panel, default aspect parameters, and no
+projection, twin domains, links, 3D, image layers, legend or colorbar guides.
+Stock axis/text guides and one figure title may remain. Title bands exclude
+plots and measured panels; they never shrink or rescale the source region.
+
+`resolve_track_plots(request)` quantizes each shared logical boundary once using
+`floor(edge + .5)`. `TrackTargetV1` maps the full logical target to an explicit
+integral physical viewport. Physical edges use exact integer P038 arithmetic;
+there is no extra device scale. The solver rejects collapsed tracks or gaps.
+Boxes use top-left, y-down half-open edges.
+
+`resolve_track_frame(request, measurements)` accepts one complete measurement
+round numbered 1 through 8. External reserves already include all padding,
+guides, outward paint and safety; each side rounds outward once. The result
+contains ordered logical/physical plot and panel boxes, a separate title band,
+and per-view row-major data-to-logical matrices. Forward, inverse and midpoint
+checks must stay within a quarter logical pixel and a quarter physical pixel.
+A bounded ULP certificate covers the complete data and inverse pixel intervals,
+including separate arithmetic rounding and coefficient error, at the actual
+anisotropic viewport scale. The solver conservatively refuses transforms whose
+whole-interval precision cannot be certified, even when endpoint samples agree.
+`validate_track_frame` recomputes every derived field and compares the entire
+request. A resolved frame is an arithmetic candidate, with no renderer, query or
+publication qualification.
+
+`require_plot_track_support` requires exact explicit capability evidence for
+`layout.plot_tracks.v1`. Ordinary explicit layouts are unchanged. Existing
+explicit-only resolution, retained mutation and frame refresh refuse tracks.
+`replace_plot_track_layout` accepts a complete same-ID intent only with an exact
+expected revision and a strictly newer revision, preserving panel/source mapping
+and unrelated scene content. It does not publish a scene or frame.
+
+The offscreen adapters accept a bounded subset with four stock spines, a
+single centered plain label per plot, hidden ticks and one figure title.
+The native subset requires unit ranges, an untranslated target at device
+scale one, one to seven logical pixel spine widths and at most four plots.
+Only a qualifying provider may advertise the extension. Core defaults omit
+it. Both adapters compare successive actual draw measurements, verify the
+consumed transform and stage a whole replacement before publication.
+A stale or failed candidate leaves the old frame available. These sessions
+do not enable queries, live navigation or partial updates for plot tracks.

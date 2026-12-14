@@ -215,6 +215,7 @@ def capability_snapshot() -> CapabilitySnapshot:
         ),
         output_formats=("png", "svg", "pdf"),
         extensions=(
+            "layout.plot_tracks.v1",
             *(COLOR_PLAN_CAPABILITY, COLORBAR_QUERY_V2_CAPABILITY, COLOR_SCENE_UPDATE_CAPABILITY),
             *(
                 f"{family}.mixed_coordinates.{scale}.v1"

@@ -8,7 +8,7 @@ from dataclasses import replace
 
 import numpy as np
 
-from .scene import Scene, SceneVisual
+from .scene import Scene, SceneVisual, _require_explicit_mutation_layout
 from .protocol import FigureImageLayer, PointVisual, ImageVisual, VisualTransformBinding
 from .protocol.figure_layers import validate_figure_layer_size
 
@@ -26,6 +26,7 @@ def prepare_figure_layer_update(
     height: int,
 ) -> Scene:
     """Preflight a complete, same-target layer replacement with no side effects."""
+    _require_explicit_mutation_layout(scene)
     if type(expected_revision) is not int or expected_revision != current_revision:
         raise ValueError("figure layer update has a stale or invalid expected_revision")
     if not scene.figure_layers:
@@ -52,6 +53,7 @@ def _same_transform(a: VisualTransformBinding | None, b: VisualTransformBinding 
 
 def prepare_point_update(scene: Scene, visual: PointVisual) -> Scene:
     """Validate a value replacement completely before touching a renderer."""
+    _require_explicit_mutation_layout(scene)
     if not isinstance(visual, PointVisual):
         raise TypeError("update_point requires a PointVisual")
     existing = next((item for item in scene.visuals if item.id == visual.id), None)
@@ -110,6 +112,7 @@ def prepare_visual_replacements(
     This profile retains point count/dimension and RGBA8 image shape. Other
     structural changes require a full render. Unchanged visuals must be omitted.
     """
+    _require_explicit_mutation_layout(scene)
     if type(replacements) is not tuple:
         raise TypeError("frame visuals must be a tuple")
     old = {visual.id: visual for visual in scene.visuals}

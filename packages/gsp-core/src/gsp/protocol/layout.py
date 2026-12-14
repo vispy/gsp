@@ -282,7 +282,9 @@ class ExplicitPanelLayoutV1:
         return ExplicitPanelLayoutV1(self.placements)
 
 
-PanelLayoutIntent: TypeAlias = ExplicitPanelLayoutV1
+from .plot_tracks import PlotTrackLayoutV1  # noqa: E402
+
+PanelLayoutIntent: TypeAlias = ExplicitPanelLayoutV1 | PlotTrackLayoutV1
 
 
 def full_target_panel_layout(panel_id: str) -> ExplicitPanelLayoutV1:

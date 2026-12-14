@@ -5,7 +5,7 @@ from typing import Any
 
 import numpy as np
 
-from .scene import Scene
+from .scene import Scene, _require_explicit_mutation_layout
 from .protocol import (
     ImageVisual,
     MarkerVisual,
@@ -39,6 +39,7 @@ def same_value(a: Any, b: Any) -> bool:
 def require_retained_2d(scene: Scene) -> None:
     if not isinstance(scene, Scene):
         raise TypeError("retained 2D operations require a Scene")
+    _require_explicit_mutation_layout(scene)
     if scene.figure_layers or scene.views3d or not scene.views2d:
         raise ValueError("retained 2D profile requires ordinary 2D views without figure layers")
     from .protocol.stock_markers import _validate_batch
