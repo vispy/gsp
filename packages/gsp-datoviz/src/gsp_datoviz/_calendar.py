@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ctypes
+import sys
 from dataclasses import dataclass, replace
 from typing import Any
 import numpy as np
@@ -44,11 +45,24 @@ def calendar_capabilities(dvz: Any) -> dict[str, Any]:
         spec = ctypes.POINTER(dvz.DvzCalendarTickSpec)
         request = ctypes.POINTER(dvz.DvzCalendarResolverInput)
         output = ctypes.POINTER(dvz.DvzCalendarReadings)
-        for func, args in (
-            (dvz.dvz_calendar_resolve, [spec, request, output]),
-            (dvz.dvz_axis_set_calendar, [axis, spec, request]),
-            (dvz.dvz_axis_calendar_readings, [axis, output]),
+        for name, args in (
+            ("dvz_calendar_resolve", [spec, request, output]),
+            ("dvz_axis_set_calendar", [axis, spec, request]),
+            ("dvz_axis_calendar_readings", [axis, output]),
         ):
+            func = getattr(dvz, name)
+            if not isinstance(func, ctypes._CFuncPtr):
+                # Call observers must forward the exact loaded symbol and its ABI.
+                # All invocations still go through the supplied facade.
+                native = getattr(sys.modules.get("datoviz"), name, None)
+                if (
+                    not isinstance(native, ctypes._CFuncPtr)
+                    or getattr(func, "__wrapped__", None) is not native
+                    or func.argtypes != native.argtypes
+                    or func.restype is not native.restype
+                ):
+                    return {}
+                func = native
             if (
                 not isinstance(func, ctypes._CFuncPtr)
                 or func.argtypes != args

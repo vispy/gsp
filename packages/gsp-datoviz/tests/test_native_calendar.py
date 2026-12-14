@@ -132,3 +132,37 @@ def test_native_calendar_rebased_readings_and_revisioned_queries(dimension, kind
             renderer.apply_retained_view2d_navigation(unsupported)
         assert renderer.view is committed
         assert sess.query(request).hit
+
+
+def test_calendar_observer_requires_matching_runtime_and_abi():
+    dvz = pytest.importorskip("datoviz")
+    if not calendar_capabilities(dvz):
+        pytest.skip("native calendar ABI absent")
+
+    seen = []
+
+    class Observer:
+        def __init__(self, symbol):
+            self.__wrapped__ = symbol
+            self.argtypes = symbol.argtypes
+            self.restype = symbol.restype
+
+        def __call__(self, *args):
+            seen.append(self.__wrapped__)
+            return self.__wrapped__(*args)
+
+    class Facade:
+        def __getattr__(self, name):
+            return getattr(dvz, name)
+
+    proxy = Facade()
+    proxy.dvz_calendar_resolve = Observer(dvz.dvz_calendar_resolve)
+    assert calendar_capabilities(proxy) == calendar_capabilities(dvz)
+    proxy.dvz_calendar_resolve.argtypes = []
+    assert calendar_capabilities(proxy) == {}
+    proxy.dvz_calendar_resolve = Observer(dvz.dvz_axis_set_calendar)
+    assert calendar_capabilities(proxy) == {}
+    proxy.dvz_calendar_resolve = Observer(dvz.dvz_calendar_resolve)
+    proxy.gsp_probe_runtime = dvz
+    assert calendar_capabilities(proxy) == {}
+    assert not seen
