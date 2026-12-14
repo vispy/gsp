@@ -146,3 +146,66 @@ def test_disc_wide_centered_stroke_retains_nominal_face_and_reopens(width):
     if width == 24.0:
         np.testing.assert_array_equal(pixels[h // 2, w // 2 + 6], [255, 255, 255, 255])
         np.testing.assert_array_equal(pixels[h // 2, w // 2 + 11], [255, 127, 127, 255])
+
+
+@pytest.mark.parametrize("event", ["stale", "failed", "crop", "dpi", "ok"])
+def test_stock_marker_export_publishes_only_valid_generation(monkeypatch, tmp_path, event):
+    v = _batch(Profile.OPEN_PLUS, 0, 72)
+    view = View2D("view:stock", "panel:main", x_range=(0.0, 4.0), y_range=(0.0, 4.0))
+    scene = single_panel_scene(
+        id="scene:stock", view2d=view, visuals=(v,), canvas_size=CanvasSize.pixel_exact(300, 200)
+    )
+    path = tmp_path / "proof.png"
+    path.write_bytes(b"prior")
+    with MatplotlibSession(request=SessionRequest()) as session:
+        first = session.render(scene)
+        revision = session.scene_revision(scene.id)
+        original = type(first.figure).savefig
+
+        def export(fig, target, **kwargs):
+            original(fig, target, **kwargs)
+            assert path.read_bytes() == b"prior"
+            if event == "stale":
+                session.render(scene)
+            elif event == "failed":
+                raise OSError("staged output failure")
+
+        monkeypatch.setattr(type(first.figure), "savefig", export)
+        options = {"crop": {"bbox_inches": "tight"}, "dpi": {"dpi": 333}}.get(event, {})
+        if event == "ok":
+            session.render(scene, target=path)
+            assert path.read_bytes().startswith(b"\x89PNG")
+        else:
+            with pytest.raises({"stale": RuntimeError, "failed": OSError}.get(event, ValueError)):
+                session.render(scene, target=path, **options)
+            assert path.read_bytes() == b"prior"
+        if event not in ("stale", "ok"):
+            assert session._query_target(scene.id)[1] is first
+            assert session.scene_revision(scene.id) == revision
+        else:
+            assert session.scene_revision(scene.id) == revision + 1
+        assert list(tmp_path.iterdir()) == [path]
+
+
+def test_stock_reference_caps_runs_across_batches_before_creation():
+    from gsp_matplotlib._stock_markers import preflight_stock_artists
+
+    v = _batch(Profile.OPEN_PLUS, 0, 72)
+
+    def batch(n):
+        return replace(
+            v,
+            positions=np.zeros((n, 2)),
+            source_indices=np.arange(n, dtype=np.uint32),
+            source_count=n,
+            nominal_sizes_px=np.arange(n, dtype=float) % 2 + 1.0,
+            edge_rgba8=np.tile(v.edge_rgba8[0], (n, 1)),
+        )
+
+    preflight_stock_artists((batch(128), batch(128)))
+    with pytest.raises(ValueError, match="run budget"):
+        preflight_stock_artists((batch(128), batch(129)))
+    fig, ax = _panel(72)
+    with pytest.raises(ValueError, match="run budget"):
+        render_stock_markers(ax, batch(65536))
+    assert not ax.lines and not ax.collections

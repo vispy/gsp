@@ -218,6 +218,14 @@ class MatplotlibSession:
         from gsp._stock_session import preflight_stock_scene
 
         stock = preflight_stock_scene(scene, prior[0] if prior else None, extensions)
+        if stock:
+            from ._stock_markers import preflight_stock_artists
+
+            if get_ident() != self._host_owner:
+                raise RuntimeError("stock markers require the session owner thread")
+            preflight_stock_artists(scene.visuals)
+            stock_revision = self._scene_revisions.get(scene.id)
+            staged_png = None
         from gsp._rectangle_query import check_paint_replacement
 
         rectangles, prior_rectangles = check_paint_replacement(scene, prior[0] if prior else None)
@@ -462,7 +470,24 @@ class MatplotlibSession:
                 ):
                     raise ValueError("figure layers require uncropped export at the resolved DPI")
                 savefig_kwargs.setdefault("dpi", result.figure.dpi)
-                if scene.figure_layers:
+                if stock:
+                    from io import BytesIO
+                    from matplotlib import rc_context
+
+                    if (
+                        Path(target).suffix.lower() != ".png"
+                        or savefig_kwargs.get("format") not in (None, "png")
+                        or savefig_kwargs.get("dpi") != result.figure.dpi
+                        or savefig_kwargs.get("bbox_inches") is not None
+                    ):
+                        raise ValueError(
+                            "stock markers require uncropped PNG export at the resolved DPI"
+                        )
+                    staged_png = BytesIO()
+                    savefig_kwargs["format"] = "png"
+                    with rc_context({"savefig.bbox": None}):
+                        result.figure.savefig(staged_png, **savefig_kwargs)
+                elif scene.figure_layers:
                     from matplotlib import rc_context
 
                     if Path(target).suffix.lower() != ".png" or savefig_kwargs.get(
@@ -477,14 +502,32 @@ class MatplotlibSession:
                 else:
                     result.figure.savefig(target, **savefig_kwargs)
 
-            if stock and self._scene_results.get(scene.id) is not prior:
-                raise RuntimeError("stale stock marker candidate")
             if _color_update is not None:
                 self._colorbar_rects(scene, result)
                 current, _ = self._query_target(scene.id)
                 validate_color_scene_update(
                     _color_update, current, current_revision=self.scene_revision(scene.id)
                 )
+            if stock:
+
+                def check_generation():
+                    if (
+                        self._closed
+                        or self._scene_results.get(scene.id) is not prior
+                        or self._scene_revisions.get(scene.id) != stock_revision
+                    ):
+                        raise RuntimeError("stale stock marker candidate")
+
+                check_generation()
+                if staged_png is not None:
+                    from tempfile import TemporaryDirectory
+
+                    destination = Path(target)
+                    with TemporaryDirectory(dir=destination.parent) as tmp:
+                        candidate = Path(tmp) / "candidate.png"
+                        candidate.write_bytes(staged_png.getvalue())
+                        check_generation()
+                        candidate.replace(destination)
         except BaseException:
             for binding in bindings.values():
                 binding.close()

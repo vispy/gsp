@@ -26,12 +26,30 @@ def _runs(sizes, faces, edges):
     return zip(cuts[:-1], cuts[1:], strict=True)
 
 
+# Bound individual Matplotlib artist objects independently of protocol row limits.
+_MAX_STOCK_ARTISTS = 256
+
+
+def preflight_stock_artists(visuals):
+    count = 0
+    for v in visuals:
+        if type(v) is not StockMarkerBatchV1:
+            continue
+        if v.style.profile in (StockMarkerProfile.DISC, StockMarkerProfile.TRIANGLE_ROUND):
+            count += 1
+        else:
+            count += sum(1 for _ in _runs(v.nominal_sizes_px, v.face_rgba8, v.edge_rgba8))
+        if count > _MAX_STOCK_ARTISTS:
+            raise ValueError("stock marker artist run budget exceeded")
+
+
 def render_stock_markers(axes, visual: StockMarkerBatchV1):
     """Paint the offset-relative paths at their nominal diameter plus centered edge."""
     if type(visual) is not StockMarkerBatchV1:
         raise TypeError("expected StockMarkerBatchV1")
     if axes.name != "rectilinear" or axes.get_xscale() != "linear" or axes.get_yscale() != "linear":
         raise ValueError("stock markers require linear Cartesian axes")
+    preflight_stock_artists((visual,))
     style = visual.style
     scale = _px_to_points(axes, 1.0)
     width = scale * style.stroke_width_px

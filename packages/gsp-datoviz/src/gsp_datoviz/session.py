@@ -307,6 +307,10 @@ class DatovizSession:
             )
         except ValueError as exc:
             raise DatovizV04Unsupported(str(exc)) from exc
+        if stock:
+            if get_ident() != self._host_owner:
+                raise RuntimeError("stock markers require the session owner thread")
+            stock_revision = self._scene_revisions.get(scene.id)
         quads = [v for v in scene.visuals if isinstance(v, SurfaceQuadVisual)]
         from gsp._rectangle_query import check_paint_replacement
 
@@ -529,12 +533,19 @@ class DatovizSession:
                         renderer, scene, self._scene_revisions.get(scene.id, -1) + 1
                     )
                 if stock:
-                    from ._stock_markers import verify_stock_capacity
+                    from ._stock_markers import realize_stock_scene
 
-                    verify_stock_capacity(renderer)
-                    if self._scene_renderers.get(scene.id) is not previous_scene:
+                    png = realize_stock_scene(renderer, scene, png)
+                    renderer.stock_scene = any(
+                        isinstance(v, StockMarkerBatchV1) for v in scene.visuals
+                    )
+                    if (
+                        self._closed
+                        or self._scene_renderers.get(scene.id) is not previous_scene
+                        or self._scene_revisions.get(scene.id) != stock_revision
+                    ):
                         raise RuntimeError("stale stock marker candidate")
-                if target is not None:
+                if target is not None and not stock:
                     Path(target).write_bytes(png)
             if _color_update is not None:
                 self._colorbar_rects(scene, renderer)
@@ -543,7 +554,21 @@ class DatovizSession:
                     _color_update, current, current_revision=self.scene_revision(scene.id)
                 )
 
-        except Exception:
+            if stock and target is not None:
+                from tempfile import TemporaryDirectory
+
+                destination = Path(target)
+                with TemporaryDirectory(dir=destination.parent) as tmp:
+                    staged = Path(tmp) / "candidate.png"
+                    staged.write_bytes(png)
+                    if (
+                        self._closed
+                        or self._scene_renderers.get(scene.id) is not previous_scene
+                        or self._scene_revisions.get(scene.id) != stock_revision
+                    ):
+                        raise RuntimeError("stale stock marker candidate")
+                    staged.replace(destination)
+        except BaseException:
             renderer.close()
             raise
         previous = self._scene_renderers.get(scene.id)
@@ -773,6 +798,8 @@ class DatovizSession:
             raise TypeError(f"unsupported Datoviz display options: {sorted(kwargs)!r}")
         if frame_count < 1:
             raise ValueError("frame_count must be positive")
+        if any(isinstance(v, StockMarkerBatchV1) for v in scene.visuals):
+            raise DatovizV04Unsupported("stock marker scenes require offscreen rendering")
         renderer = self.render(scene, layout_snapshot=layout_snapshot)
         try:
             if frame_preparer is not None:
@@ -1306,6 +1333,11 @@ class DatovizSession:
         )
         if runs:
             require_live_surface_owner(self._dvz)
+        from ._stock_markers import stock_reservations
+
+        marker_reserve = stock_reservations(
+            scene, getattr(getattr(self, "capabilities", None), "max_buffer_bytes", None)
+        )
         first_panel = scene.panels[0]
         first_view = scene.primary_view_for_panel(first_panel.id)
         first_layout = (
@@ -1343,6 +1375,8 @@ class DatovizSession:
             background_rgba8=tuple(int(round(255.0 * v)) for v in scene.background_rgba),
         )
         try:
+            if marker_reserve is not None:
+                renderer.stock_reservations = marker_reserve
             from gsp.protocol import path_rectangle_required_capabilities
 
             if path_rectangle_required_capabilities(scene):

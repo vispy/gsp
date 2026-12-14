@@ -54,6 +54,13 @@ def _fake(monkeypatch, profile):
         _canvas_px_scale=lambda: 1.75,
         visuals={},
     )
+    renderer.resolved_canvas = SimpleNamespace(
+        canvas_to_host_scale_x=1.75,
+        canvas_to_host_scale_y=1.75,
+        device_scale_x=2.0,
+        device_scale_y=2.0,
+    )
+    monkeypatch.setattr(stock, "_binding_ok", lambda *args: True)
     monkeypatch.setattr(stock, "_live", lambda dvz: api)
     monkeypatch.setattr(stock, "_capacity", lambda renderer, need: (147 + need, 240 + need))
 
@@ -153,3 +160,113 @@ def test_scene_panel_and_node_counters_have_distinct_limits(monkeypatch):
         renderer.scene.contents.slot, renderer.panel.contents.slot = counters
         with pytest.raises(stock.DatovizV04Unsupported):
             stock._capacity(renderer, 1)
+
+
+def test_wrapped_metadata_is_not_runtime_authority(monkeypatch):
+    from functools import wraps
+    from types import ModuleType
+
+    invoked = []
+    module = ModuleType("datoviz")
+    monkeypatch.setitem(sys.modules, "datoviz", module)
+    proxy = SimpleNamespace(_real=module)
+    for name in (
+        "dvz_scene",
+        "dvz_panel_add_visual",
+        "dvz_panel_visual_slots_remaining",
+        "dvz_scene_visual_slots_remaining",
+        "stock_marker_v1",
+    ):
+
+        def op(*args, **kwargs):
+            invoked.append((args, kwargs))
+            return "live"
+
+        setattr(module, name, op)
+        setattr(proxy, name, wraps(op)(lambda *a, **kw: "recorder"))
+    assert stock._live(proxy) is None
+    assert stock.stock_marker_capabilities(proxy) == ()
+    assert invoked == []
+    with pytest.raises(TypeError):
+        stock._LiveObserver(proxy, print)
+    events = []
+    observer = stock._LiveObserver(module, lambda *record: events.append(record))
+    assert stock._live(observer) is module
+    assert observer.stock_marker_v1(3, size=1) == "live"
+    assert invoked == [((3,), {"size": 1})]
+    assert events == [("stock_marker_v1", (3,), "live", {"size": 1})]
+    with pytest.raises(AttributeError):
+        observer.stock_marker_v1 = proxy.stock_marker_v1
+
+    class Fake(stock._LiveObserver):
+        def stock_marker_v1(self, *a, **kw):
+            return "fake"
+
+    assert stock._live(Fake(module, print)) is None
+
+
+def test_stock_resource_reservations_check_separate_limits():
+    from dataclasses import replace
+    import gsp.protocol as gp
+    from gsp import Scene
+
+    v = _visual(StockMarkerProfile.DISC)
+    panel = gp.Panel("main")
+    view = gp.View2D("view", "main", x_range=(0.0, 1.0), y_range=(0.0, 1.0))
+
+    def make(n):
+        batches = tuple(replace(v, id=f"batch:{i}") for i in range(n))
+        return Scene(
+            "scene",
+            (panel,),
+            gp.full_target_panel_layout("main"),
+            visuals=batches,
+            attachments=tuple(
+                gp.VisualAttachment(b.id, "main", "view", visible=i != 0)
+                for i, b in enumerate(batches)
+            ),
+            views2d=(view,),
+        )
+
+    assert stock.stock_reservations(make(108), 24) == (128, {"main": 126})
+    with pytest.raises(stock.DatovizV04Unsupported, match="render pass"):
+        stock.stock_reservations(make(109), 24)
+    with pytest.raises(stock.DatovizV04Unsupported, match="lifetime"):
+        stock.stock_reservations(make(237), 24)
+    with pytest.raises(stock.DatovizV04Unsupported, match="upload"):
+        stock.stock_reservations(make(1), 23)
+
+
+def test_stock_settling_checks_pixels_layout_and_headroom(monkeypatch):
+    state = [1, 2, 2]
+    frames = [b"second", b"second"]
+    renderer = SimpleNamespace(capture_png_bytes=lambda: frames.pop(0))
+    monkeypatch.setattr(stock, "verify_stock_capacity", lambda *a: state.pop(0))
+    assert (
+        stock.realize_stock_scene(renderer, None, b"first") == b"second"
+        and not state
+        and not frames
+    )
+    state[:] = [1, 2, 3, 4]
+    frames[:] = [b"same"] * 3
+    with pytest.raises(stock.DatovizV04Unsupported, match="unstable"):
+        stock.realize_stock_scene(renderer, None, b"same")
+    state[:] = [1] * 4
+    frames[:] = [b"x", b"y", b"x"]
+    with pytest.raises(stock.DatovizV04Unsupported, match="unstable"):
+        stock.realize_stock_scene(renderer, None, b"y")
+
+
+@pytest.mark.parametrize("kind", ["width", "height", "device"])
+def test_stock_refuses_anisotropic_scales_before_native_writes(monkeypatch, kind):
+    v = _visual(StockMarkerProfile.DISC)
+    renderer, ops, _ = _fake(monkeypatch, v.style.profile)
+    field = {
+        "width": "canvas_to_host_scale_x",
+        "height": "canvas_to_host_scale_y",
+        "device": "device_scale_x",
+    }[kind]
+    setattr(renderer.resolved_canvas, field, 1.51)
+    with pytest.raises(stock.DatovizV04Unsupported, match="isotropic"):
+        stock.add_stock_marker_visual(renderer, v)
+    assert not ops

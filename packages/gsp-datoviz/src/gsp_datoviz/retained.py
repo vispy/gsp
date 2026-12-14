@@ -60,6 +60,12 @@ def update(
     # Complete semantic and upload preflight before any mutation.
     current = replace(old, views2d=snapshot(session, scene_id))
     updated = prepare_retained_2d_update(current, proposed)
+    from gsp.protocol import StockMarkerBatchV1
+
+    if any(isinstance(v, StockMarkerBatchV1) for v in old.visuals) and not same_value(
+        current.views2d, updated.views2d
+    ):
+        raise ValueError("retained stock marker range changes require full scene replacement")
     plan = frame_data.prepare(updated, old, renderer, renderer.resolved_canvas)
     views = {v.id: v for v in updated.views2d}
     active = renderer.panel_id

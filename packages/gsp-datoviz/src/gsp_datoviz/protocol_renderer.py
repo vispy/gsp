@@ -925,6 +925,15 @@ from .text import (
 class DatovizV04ProtocolRenderer:
     """Minimal point/image renderer using Datoviz v0.4 top-level functions."""
 
+    stock_scene: bool = field(default=False, init=False)
+    stock_reservations: tuple[int, dict[str, int]] | None = field(default=None, init=False)
+
+    def _require_mutable_stock_view(self):
+        if self.stock_scene:
+            raise DatovizV04Unsupported(
+                "stock marker navigation and layout changes require a fresh offscreen scene"
+            )
+
     panel_title_handles: dict[str, tuple[Any, Any]] = field(default_factory=dict, init=False)
     legend_handles: dict[str, dict[str, Any]] = field(default_factory=dict, init=False)
     # Effective (shown) View2D of each fixed-aspect view, by view id (GSP-SCENE-019).
@@ -1191,6 +1200,7 @@ class DatovizV04ProtocolRenderer:
         consumed_axes: bool = False,
     ) -> Any:
         """Create another typed panel in this renderer's retained figure."""
+        self._require_mutable_stock_view()
         return _panels.add_retained_panel(
             self,
             panel_id=panel_id,
@@ -1204,6 +1214,7 @@ class DatovizV04ProtocolRenderer:
     def set_authoritative_scene_layout_snapshot(
         self, snapshot: ResolvedLayoutSnapshot | None
     ) -> None:
+        self._require_mutable_stock_view()
         return _panels.set_authoritative_scene_layout_snapshot(self, snapshot)
 
     def capabilities(self) -> CapabilitySnapshot:
@@ -1473,6 +1484,7 @@ class DatovizV04ProtocolRenderer:
         A ``frame_count`` of 0 follows Datoviz convention and runs until the user
         closes the window. Tests may set ``GSP_TEST=True`` to avoid blocking.
         """
+        self._require_mutable_stock_view()
         if getattr(self, "rectangle_handles", None):
             raise DatovizV04Unsupported(
                 "rectangle operations require a fresh offscreen scene for changed view or layout"
@@ -1514,6 +1526,7 @@ class DatovizV04ProtocolRenderer:
 
     def enable_native_panzoom(self) -> Any:
         """Enable Datoviz v0.4 native pan/zoom on the renderer's live panel."""
+        self._require_mutable_stock_view()
         view_panzoom = getattr(self.dvz, "dvz_view_panzoom", None)
         if view_panzoom is None:
             raise DatovizV04Unavailable(
@@ -1570,6 +1583,7 @@ class DatovizV04ProtocolRenderer:
         layout_snapshot_id: str | None = None,
     ) -> "_DatovizLiveView2DNavigation":
         """Enable Datoviz pointer input as canonical S035 View2D navigation."""
+        self._require_mutable_stock_view()
         if getattr(self, "rectangle_handles", None):
             raise DatovizV04Unsupported(
                 "rectangle operations require a fresh offscreen scene for changed view or layout"
@@ -1676,6 +1690,7 @@ class DatovizV04ProtocolRenderer:
 
     def _ensure_live_view(self) -> Any:
         """Create the lazy interactive app/view pair used by show()."""
+        self._require_mutable_stock_view()
         return _capture_execution._ensure_live_view(self)
 
     def _ensure_app(self, purpose: str) -> Any:
@@ -1880,6 +1895,7 @@ class DatovizV04ProtocolRenderer:
 
     def apply_datoviz_data_view2d(self, view: View2D) -> Any:
         """Apply GSP ordered data ranges and Datoviz View2D policy."""
+        self._require_mutable_stock_view()
         if getattr(self, "rectangle_handles", None):
             raise DatovizV04Unsupported(
                 "rectangle operations require a fresh offscreen scene for changed view or layout"
@@ -1959,6 +1975,7 @@ class DatovizV04ProtocolRenderer:
 
     def apply_retained_view2d_navigation(self, view: View2D) -> Any:
         """Apply an accepted S035 navigation View2D as a retained panel update."""
+        self._require_mutable_stock_view()
         if getattr(self, "rectangle_handles", None):
             raise DatovizV04Unsupported(
                 "rectangle operations require a fresh offscreen scene for changed view or layout"
@@ -2103,6 +2120,7 @@ class DatovizV04ProtocolRenderer:
 
     def apply_adapted_view2d_navigation_cpu_remap(self, view: View2D) -> Any:
         """Apply View2D navigation for the adapted CPU-remapped DATA placement."""
+        self._require_mutable_stock_view()
         self.view = view
         panel_view = self.apply_datoviz_data_view2d(view)
         self.update_view2d_axes(view)
