@@ -214,6 +214,9 @@ class MatplotlibSession:
 
         quads = [v for v in scene.visuals if isinstance(v, SurfaceQuadVisual)]
         prior = getattr(self, "_scene_results", {}).get(scene.id)
+        from gsp._rectangle_query import check_paint_replacement
+
+        rectangles, prior_rectangles = check_paint_replacement(scene, prior[0] if prior else None)
         prior_quads = (
             {v.id: v for v in prior[0].visuals if isinstance(v, SurfaceQuadVisual)} if prior else {}
         )
@@ -412,6 +415,12 @@ class MatplotlibSession:
             if layout_snapshot is not None:
                 figure.canvas.draw()
                 _assert_consumed_axis_fit(result, scene, layout_snapshot)
+            if rectangles:
+                from ._rectangle_query import bind_rectangles
+
+                if layout_snapshot is None:
+                    result.figure.canvas.draw()
+                result.figure._gsp_rectangle_state = bind_rectangles(scene, result, layout_snapshot)
             for view2d in () if scene.figure_layers else scene.views2d:
                 if projected_view(view2d):
                     # ARCH-XFORM-1 v1: no live navigation on projected views.
@@ -490,6 +499,8 @@ class MatplotlibSession:
             or scene.figure_layers
             or previous[0].figure_layers
             or prior_quads
+            or prior_rectangles
+            or rectangles
         ):
             _, superseded = previous
             for axes, retired2d in tuple(self._view2d_bindings.items()):
@@ -768,6 +779,22 @@ class MatplotlibSession:
                 request,
                 diagnostic="surface_quad_query_unsupported: reference painter has no surface picking",
             )
+        from gsp.protocol import PathCoverage
+
+        if request.scope is not QueryScope.GUIDES and any(
+            isinstance(v, PathVisual) and v.coverage is PathCoverage.SINGLE_PAINT_RECTANGLE
+            for v in scene.visuals_for_panel(request.panel_id)
+        ):
+            from ._rectangle_query import query_rectangles
+
+            return query_rectangles(
+                result,
+                scene,
+                request,
+                self.capabilities.extensions,
+                getattr(result.figure, "_gsp_rectangle_state", None),
+            )
+
         if scene.figure_layers:
             return unsupported_query_result(
                 request, diagnostic="figure layer picking is unsupported"

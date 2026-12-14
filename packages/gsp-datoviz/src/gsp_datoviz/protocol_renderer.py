@@ -1471,6 +1471,11 @@ class DatovizV04ProtocolRenderer:
         A ``frame_count`` of 0 follows Datoviz convention and runs until the user
         closes the window. Tests may set ``GSP_TEST=True`` to avoid blocking.
         """
+        if getattr(self, "rectangle_handles", None):
+            raise DatovizV04Unsupported(
+                "rectangle operations require a fresh offscreen scene for changed view or layout"
+            )
+
         if self._closed:
             raise RuntimeError("renderer is closed")
         if self.figure_layers and not self.frame_live_enabled:
@@ -1563,6 +1568,11 @@ class DatovizV04ProtocolRenderer:
         layout_snapshot_id: str | None = None,
     ) -> "_DatovizLiveView2DNavigation":
         """Enable Datoviz pointer input as canonical S035 View2D navigation."""
+        if getattr(self, "rectangle_handles", None):
+            raise DatovizV04Unsupported(
+                "rectangle operations require a fresh offscreen scene for changed view or layout"
+            )
+
         diagnostics = datoviz_v04_live_input_diagnostics(self.dvz)
         if diagnostics:
             raise DatovizV04Unavailable(
@@ -1868,6 +1878,11 @@ class DatovizV04ProtocolRenderer:
 
     def apply_datoviz_data_view2d(self, view: View2D) -> Any:
         """Apply GSP ordered data ranges and Datoviz View2D policy."""
+        if getattr(self, "rectangle_handles", None):
+            raise DatovizV04Unsupported(
+                "rectangle operations require a fresh offscreen scene for changed view or layout"
+            )
+
         from ._axis_scales import set_panel_scales
         from ._paint_order import set_source_paint_order
 
@@ -1942,6 +1957,11 @@ class DatovizV04ProtocolRenderer:
 
     def apply_retained_view2d_navigation(self, view: View2D) -> Any:
         """Apply an accepted S035 navigation View2D as a retained panel update."""
+        if getattr(self, "rectangle_handles", None):
+            raise DatovizV04Unsupported(
+                "rectangle operations require a fresh offscreen scene for changed view or layout"
+            )
+
         from ._axes2 import update_axes2_axes
 
         # ARCH-XFORM-1 v1: refuse projected navigation before any renderer or native change.

@@ -1934,10 +1934,10 @@ def render_path_visual(
     """Render open polyline subpaths; DATA positions3d project through the View3D."""
     from gsp.protocol import PathCoverage
 
-    if visual.coverage is not PathCoverage.LEGACY:
-        raise ValueError(
-            "path_rectangle_unsupported: closed single-paint operations require dedicated lowering"
-        )
+    if visual.coverage is PathCoverage.SINGLE_PAINT_RECTANGLE:
+        from ._path_rectangle import render_path_rectangles
+
+        return render_path_rectangles(axes, visual)
     positions, transform, _ = _render_line_point_positions(
         axes, visual, visual.positions, view, view3d, transform_resources
     )

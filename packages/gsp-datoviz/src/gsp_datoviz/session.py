@@ -299,6 +299,11 @@ class DatovizSession:
             raise DatovizV04Unsupported("; ".join(missing))
         previous_scene = getattr(self, "_scene_renderers", {}).get(scene.id)
         quads = [v for v in scene.visuals if isinstance(v, SurfaceQuadVisual)]
+        from gsp._rectangle_query import check_paint_replacement
+
+        rectangles, prior_rectangles = check_paint_replacement(
+            scene, previous_scene[0] if previous_scene else None
+        )
         prior_quads = (
             {v.id: v for v in previous_scene[0].visuals if isinstance(v, SurfaceQuadVisual)}
             if previous_scene
@@ -480,7 +485,14 @@ class DatovizSession:
             else self._build_renderer(scene, layout_snapshot=layout_snapshot)
         )
         try:
-            if target is not None or _color_update is not None or prior_quads or quads:
+            if (
+                target is not None
+                or _color_update is not None
+                or prior_quads
+                or quads
+                or rectangles
+                or prior_rectangles
+            ):
                 png = renderer.capture_png_bytes()
                 if quads and getattr(renderer, "surface_budget", None) is not None:
                     from ._surface_runs import verify_surface_budget
@@ -495,6 +507,15 @@ class DatovizSession:
                             assert_consumed_axes_geometry(renderer)
                     finally:
                         renderer.activate_panel(active)
+                if rectangles:
+                    from ._rectangle_slots import finish_rectangles
+
+                    finish_rectangles(renderer)
+                    from ._rectangle_query import bind_rectangles
+
+                    renderer.rectangle_state = bind_rectangles(
+                        renderer, scene, self._scene_revisions.get(scene.id, -1) + 1
+                    )
                 if target is not None:
                     Path(target).write_bytes(png)
             if _color_update is not None:
@@ -520,6 +541,8 @@ class DatovizSession:
             or scene.figure_layers
             or previous[0].figure_layers
             or prior_quads
+            or prior_rectangles
+            or rectangles
             or quads
         ):
             _, superseded = previous
@@ -786,6 +809,16 @@ class DatovizSession:
             return _unsupported_query_result(
                 request, "surface_quad_query_unsupported: no identity-bearing surface pass"
             )
+        from gsp.protocol import PathCoverage
+
+        if request.scope is not QueryScope.GUIDES and any(
+            isinstance(v, PathVisual) and v.coverage is PathCoverage.SINGLE_PAINT_RECTANGLE
+            for v in scene.visuals_for_panel(request.panel_id)
+        ):
+            from ._rectangle_query import query_rectangles
+
+            return query_rectangles(renderer, scene, request, self.capabilities.extensions)
+
         if scene.figure_layers:
             return _unsupported_query_result(request, "figure layer picking is unsupported")
         if getattr(renderer, "live_layout_stale", False):
@@ -1267,6 +1300,12 @@ class DatovizSession:
             background_rgba8=tuple(int(round(255.0 * v)) for v in scene.background_rgba),
         )
         try:
+            from gsp.protocol import path_rectangle_required_capabilities
+
+            if path_rectangle_required_capabilities(scene):
+                from ._rectangle_slots import admit_rectangles
+
+                admit_rectangles(renderer, scene)
             for index, panel in enumerate(scene.panels):
                 view = scene.primary_view_for_panel(panel.id)
                 panel_layout = (
