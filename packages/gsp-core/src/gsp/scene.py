@@ -36,6 +36,7 @@ from .protocol import (
     SegmentVisual,
     TransformDiagnosticCode,
     SphereVisual,
+    SurfaceQuadVisual,
     TextVisual,
     Texture2D,
     TickSpecKind,
@@ -68,6 +69,7 @@ SceneVisual = (
     | ImageVisual
     | TextVisual
     | MeshVisual
+    | SurfaceQuadVisual
 )
 
 
@@ -248,6 +250,17 @@ class Scene:
                     raise ValueError(
                         "mixed coordinates require primary domains, CHORD and plot clipping"
                     )
+            if isinstance(visual, SurfaceQuadVisual) and type(view) is not View3D:
+                raise ValueError("SurfaceQuadVisual requires an exact primary linear View3D")
+            if isinstance(visual, SurfaceQuadVisual) and (
+                attachment.clip_scope is not ClipScope.PLOT
+                or attachment.interpolation is not Interpolation.CHORD
+                or attachment.x_domain_id is not None
+                or attachment.y_domain_id is not None
+            ):
+                raise ValueError(
+                    "SurfaceQuadVisual requires plot clipping, CHORD and no domain overrides"
+                )
             expected_type = View3D if dimension == 3 else View2D
             if not isinstance(view, expected_type):
                 raise ValueError(
@@ -525,6 +538,8 @@ def is_panel_clippable_text(scene: Scene, attachment: VisualAttachment) -> bool:
 
 
 def _visual_dimension(visual: SceneVisual) -> int:
+    if isinstance(visual, SurfaceQuadVisual):
+        return 3
     if isinstance(visual, ImageVisual):
         return 2
     if isinstance(visual, SegmentVisual):

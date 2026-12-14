@@ -1242,3 +1242,23 @@ __all__ += [
     "mixed_to_plot_pixels",
     "mixed_from_plot_pixels",
 ]
+
+from .surface_quads import (
+    SurfaceQuadVisual,
+    SURFACE_QUAD_CAPABILITY,
+    SURFACE_QUAD_QUERY_CAPABILITY,
+    SURFACE_QUAD_MAX_COUNT,
+    surface_quad_required_capabilities,
+    negotiate_surface_quad_capabilities,
+    prepare_surface_quad_replacement,
+)
+
+__all__ += [
+    "SurfaceQuadVisual",
+    "SURFACE_QUAD_CAPABILITY",
+    "SURFACE_QUAD_QUERY_CAPABILITY",
+    "SURFACE_QUAD_MAX_COUNT",
+    "surface_quad_required_capabilities",
+    "negotiate_surface_quad_capabilities",
+    "prepare_surface_quad_replacement",
+]

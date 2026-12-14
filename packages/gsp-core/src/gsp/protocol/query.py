@@ -70,6 +70,7 @@ class VisualFamily(str, Enum):
     IMAGE = "image"
     TEXT = "text"
     MESH = "mesh"
+    SURFACE_QUAD = "surfacequad"
 
 
 class QueryContributionKind(str, Enum):
@@ -835,6 +836,10 @@ class QueryHit:
     coordinate_mapping: CoordinateMapping2D | None = None
 
     def __post_init__(self) -> None:
+        if self.visual_family == VisualFamily.SURFACE_QUAD:
+            raise ValueError(
+                "query.surfacequad.v1 is unsupported; render capability grants no hits"
+            )
         object.__setattr__(
             self,
             "visual_coordinate",

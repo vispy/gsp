@@ -1733,6 +1733,18 @@
       ]
     },
     {
+      "destination": "docs/specification/surface-quads.md",
+      "domain": "vis",
+      "id": "GSP-VIS-024",
+      "notes": "Detached core profile only; per-runtime render qualification remains separate and query.surfacequad.v1 is disabled.",
+      "source": "Authored independently reviewed atomic surface-quad contract, 2026-12-14",
+      "statement": "SurfaceQuadVisual owns opaque convex planar source quads, authored rings and polygon IDs in one immutable revision with strict geometry/transport/binding checks, complete revisioned replacement and separate render/query capability gates.",
+      "status": "accepted",
+      "tests": [
+        "packages/gsp-core/tests/test_surface_quad_protocol.py"
+      ]
+    },
+    {
       "destination": "docs/specification/transports-extensions.md",
       "domain": "xport",
       "id": "GSP-XPORT-001",
