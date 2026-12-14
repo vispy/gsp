@@ -334,3 +334,36 @@ def test_every_changed_source_or_style_field_requires_new_revision():
     assert color_scene_fingerprint(original) == before
     with pytest.raises(ValueError, match="unknown panel_id"):
         replace(original, views3d=(replace(view3d(), panel_id="other"),))
+
+
+@pytest.mark.parametrize("family", (VisualFamily.SURFACE_QUAD, "surfacequad"))
+def test_surface_top_level_family_cannot_bypass_query_refusal_with_ordinary_explicit_hits(family):
+    ordinary = QueryHit(
+        QueryContributionKind.DATA, visual_id="mesh", visual_family=VisualFamily.MESH
+    )
+    with pytest.raises(ValueError, match="query.surfacequad.v1 is unsupported"):
+        QueryResult(
+            "q",
+            QueryStatus.HIT,
+            True,
+            (0.0, 0.0),
+            visual_id="surface",
+            visual_family=family,
+            hits=(ordinary,),
+        )
+
+
+def test_surface_query_refusal_preserves_ordinary_hits_and_honest_unsupported_responses():
+    ordinary = QueryHit(
+        QueryContributionKind.DATA, visual_id="mesh", visual_family=VisualFamily.MESH
+    )
+    result = QueryResult("q", QueryStatus.HIT, True, (0.0, 0.0), hits=(ordinary,))
+    assert result.visual_family is VisualFamily.MESH and result.hits == (ordinary,)
+    unsupported = QueryResult(
+        "q",
+        QueryStatus.UNSUPPORTED,
+        False,
+        (0.0, 0.0),
+        diagnostic="query.surfacequad.v1 is disabled",
+    )
+    assert not unsupported.hit and not unsupported.hits
