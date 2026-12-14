@@ -51,6 +51,7 @@ from gsp.protocol import (
     CanvasSize,
     MarkerVisual,
     MeshVisual,
+    SurfaceQuadVisual,
     PointVisual,
     QueryCoordinateSpace,
     PathVisual,
@@ -202,6 +203,22 @@ class MatplotlibSession:
         from ._calendar import preflight_calendar
 
         preflight_calendar(scene, layout_snapshot, output_dpi)
+        from gsp.protocol import prepare_surface_quad_replacement
+
+        quads = [v for v in scene.visuals if isinstance(v, SurfaceQuadVisual)]
+        prior = self._scene_results.get(scene.id)
+        prior_quads = (
+            {v.id: v for v in prior[0].visuals if isinstance(v, SurfaceQuadVisual)} if prior else {}
+        )
+        for visual in quads:
+            if visual.id in prior_quads:
+                prepare_surface_quad_replacement(prior[0], visual)
+        if quads and (
+            scene.figure_layers or layout_snapshot is not None or depth_order == "approximate"
+        ):
+            raise ValueError(
+                "surface quad reference requires live View3D and per-collection painter order"
+            )
         from gsp.protocol.mixed_coordinates import mixed_coordinate_capabilities
 
         for visual in scene.visuals:
@@ -462,7 +479,10 @@ class MatplotlibSession:
         if scene.id in self._frame_coordinators:
             self._frame_coordinators.pop(scene.id).close()
         if previous is not None and (
-            _color_update is not None or scene.figure_layers or previous[0].figure_layers
+            _color_update is not None
+            or scene.figure_layers
+            or previous[0].figure_layers
+            or prior_quads
         ):
             _, superseded = previous
             for axes, retired2d in tuple(self._view2d_bindings.items()):
@@ -481,6 +501,12 @@ class MatplotlibSession:
             from ._frames import install
 
             self._frame_coordinators[scene.id] = install(self, scene, result)
+        if quads:
+            for axes in result.figure.axes:
+                for artist in axes.collections:
+                    for code in getattr(artist, "_gsp_surface_quad_reference_adaptations", ()):
+                        if code not in self._diagnostics:
+                            self._diagnostics.append(code)
         if depth_order == "approximate" and scene.views3d:
             diagnostic = (
                 "matplotlib_approximate_depth_order: cross-visual painter ordering uses "
@@ -728,6 +754,13 @@ class MatplotlibSession:
                 f"panel {request.panel_id!r} is not present in scene {scene.id!r}",
             )
 
+        if request.scope is not QueryScope.GUIDES and any(
+            isinstance(v, SurfaceQuadVisual) for v in scene.visuals_for_panel(request.panel_id)
+        ):
+            return unsupported_query_result(
+                request,
+                diagnostic="surface_quad_query_unsupported: reference painter has no surface picking",
+            )
         if scene.figure_layers:
             return unsupported_query_result(
                 request, diagnostic="figure layer picking is unsupported"

@@ -5,9 +5,18 @@ from __future__ import annotations
 import math
 
 import numpy as np
+from matplotlib.axes import Axes
+from matplotlib.collections import PolyCollection
 from mpl_toolkits.mplot3d import Axes3D
 from mpl_toolkits.mplot3d.art3d import Poly3DCollection
-from gsp.protocol import ResolvedCanvas, StrokeJoin, SurfaceQuadVisual
+from gsp.protocol import (
+    PerspectiveProjection3D,
+    View3D,
+    project_view3d_data_point,
+    ResolvedCanvas,
+    StrokeJoin,
+    SurfaceQuadVisual,
+)
 
 
 def render_surface_quad_visual(axes: Axes3D, visual: SurfaceQuadVisual) -> Poly3DCollection:
@@ -18,6 +27,29 @@ def render_surface_quad_visual(axes: Axes3D, visual: SurfaceQuadVisual) -> Poly3
     """
     if not isinstance(axes, Axes3D) or type(visual) is not SurfaceQuadVisual:
         raise TypeError("surface quad reference requires Axes3D and SurfaceQuadVisual")
+    widths, edges = _ring_style(axes, visual)
+    collection = Poly3DCollection(
+        visual.positions,
+        closed=True,
+        facecolors=visual.fill_rgba8.astype(np.float64) / 255.0,
+        edgecolors=edges,
+        linewidths=widths,
+        shade=False,
+        zsort="average",
+    )
+    _annotate(collection, visual)
+    collection._gsp_surface_quad_polygon_ids = visual.polygon_ids
+    collection._gsp_surface_quad_revision = visual.revision
+    try:
+        axes.add_collection3d(collection, autolim=False)
+    except Exception:
+        if collection.axes is axes:
+            collection.remove()
+        raise
+    return collection
+
+
+def _ring_style(axes: Axes, visual: SurfaceQuadVisual):
     dpi = float(axes.figure.dpi)
     if not math.isfinite(dpi) or dpi <= 0:
         raise ValueError("surface quad reference requires finite positive current DPI")
@@ -29,15 +61,10 @@ def render_surface_quad_visual(axes: Axes3D, visual: SurfaceQuadVisual) -> Poly3
     edges = visual.edge_rgba8.astype(np.float64) / 255.0
     edges[visual.widths_px == 0, 3] = 0
     widths = np.where(edges[:, 3] == 0, 0.0, widths)
-    collection = Poly3DCollection(
-        visual.positions,
-        closed=True,
-        facecolors=visual.fill_rgba8.astype(np.float64) / 255.0,
-        edgecolors=edges,
-        linewidths=widths,
-        shade=False,
-        zsort="average",
-    )
+    return widths, edges
+
+
+def _annotate(collection: PolyCollection, visual: SurfaceQuadVisual):
     collection.set_joinstyle(visual.join.value)
     collection.set_zorder(visual.order)
     collection.set_gid(visual.id)
@@ -45,12 +72,69 @@ def render_surface_quad_visual(axes: Axes3D, visual: SurfaceQuadVisual) -> Poly3
     if visual.join is StrokeJoin.MITER:
         adaptations += ("matplotlib_surface_quad_stock_miter_limit",)
     collection._gsp_surface_quad_reference_adaptations = adaptations
-    collection._gsp_surface_quad_polygon_ids = visual.polygon_ids
-    collection._gsp_surface_quad_revision = visual.revision
+
+
+def render_projected_surface_quad_visual(
+    axes: Axes, visual: SurfaceQuadVisual, *, view3d: View3D
+) -> PolyCollection:
+    """Draw complete projected rings in stable painter order on the resolved plot."""
+    from .protocol_renderer import _axes_pixel_aspect_ratio
+    from .transforms import plot_ndc_to_axes_fraction
+
+    if (
+        not isinstance(axes, Axes)
+        or isinstance(axes, Axes3D)
+        or type(view3d) is not View3D
+        or type(visual) is not SurfaceQuadVisual
+    ):
+        raise TypeError("projected surface quad requires 2D Axes, SurfaceQuadVisual and View3D")
+    aspect = _axes_pixel_aspect_ratio(axes)
+    widths, edges = _ring_style(axes, visual)
+    eye = np.asarray(view3d.camera.eye)
+    forward = np.asarray(view3d.camera.basis().forward)
+    near, far = view3d.projection.near_far
+    perspective = isinstance(view3d.projection, PerspectiveProjection3D)
+    rows = []
+    for i, face in enumerate(visual.positions):
+        world = (
+            face
+            if view3d.data_box is None
+            else np.asarray([view3d.data_box.data_to_world(tuple(v)) for v in face])
+        )
+        depths = (world - eye) @ forward
+        if not np.all(np.isfinite(depths)):
+            raise ValueError("surface quad has nonfinite camera coordinates")
+        if perspective and min(depths) <= 0 < max(depths):
+            raise ValueError("surface quad crosses perspective camera")
+        if max(depths) < near or min(depths) > far or (perspective and max(depths) <= 0):
+            continue
+        if min(depths) < near or max(depths) > far:
+            raise ValueError("surface quad crosses near or far plane")
+        ndc = np.asarray(
+            [project_view3d_data_point(view3d, tuple(v), aspect_ratio=aspect) for v in face]
+        )
+        if not np.isfinite(ndc).all():
+            raise ValueError("surface quad projection is not finite")
+        rows.append((float(np.mean(ndc[:, 2])), i, plot_ndc_to_axes_fraction(ndc[:, :2])))
+    rows.sort(key=lambda row: -row[0])
+    order = np.array([row[1] for row in rows], dtype=np.intp)
+    artist = PolyCollection(
+        [row[2] for row in rows],
+        closed=True,
+        transform=axes.transAxes,
+        facecolors=visual.fill_rgba8[order].astype(np.float64) / 255.0,
+        edgecolors=edges[order],
+        linewidths=widths[order],
+        clip_on=True,
+    )
+    _annotate(artist, visual)
+    artist._gsp_surface_quad_polygon_ids = tuple(visual.polygon_ids[i] for i in order)
+    artist._gsp_item_indices = tuple(map(int, order))
+    artist._gsp_surface_quad_revision = visual.revision
     try:
-        axes.add_collection3d(collection, autolim=False)
+        axes.add_collection(artist, autolim=False)
     except Exception:
-        if collection.axes is axes:
-            collection.remove()
+        if artist.axes is axes:
+            artist.remove()
         raise
-    return collection
+    return artist

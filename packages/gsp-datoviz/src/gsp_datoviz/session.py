@@ -82,6 +82,7 @@ from gsp.protocol import (
     ImageVisual,
     MarkerVisual,
     MeshVisual,
+    SurfaceQuadVisual,
     Panel,
     PanelTextRole,
     PathVisual,
@@ -280,8 +281,27 @@ class DatovizSession:
         self._require_open()
         if not isinstance(scene, Scene):
             raise TypeError("render() requires a gsp.Scene")
+        from gsp.protocol import (
+            negotiate_surface_quad_capabilities,
+            prepare_surface_quad_replacement,
+        )
         from gsp.protocol.mixed_coordinates import mixed_coordinate_capabilities
 
+        missing = negotiate_surface_quad_capabilities(scene, self.capabilities.extensions)
+        if missing:
+            raise DatovizV04Unsupported("; ".join(missing))
+        previous_scene = self._scene_renderers.get(scene.id)
+        quads = [v for v in scene.visuals if isinstance(v, SurfaceQuadVisual)]
+        prior_quads = (
+            {v.id: v for v in previous_scene[0].visuals if isinstance(v, SurfaceQuadVisual)}
+            if previous_scene
+            else {}
+        )
+        for visual in quads:
+            if visual.id in prior_quads:
+                prepare_surface_quad_replacement(previous_scene[0], visual)
+        if quads and (scene.figure_layers or layout_snapshot is not None):
+            raise DatovizV04Unsupported("surface_quad_unsupported: requires a live View3D scene")
         for visual in scene.visuals:
             if getattr(visual, "coordinate_mapping", None) is None:
                 continue
@@ -453,7 +473,7 @@ class DatovizSession:
             else self._build_renderer(scene, layout_snapshot=layout_snapshot)
         )
         try:
-            if target is not None or _color_update is not None:
+            if target is not None or _color_update is not None or prior_quads:
                 png = renderer.capture_png_bytes()
                 self._record_projected_states(renderer, scene)
                 if layout_snapshot is not None and scene.axis_guides:
@@ -485,7 +505,10 @@ class DatovizSession:
         if scene.id in self._frame_coordinators:
             self._frame_coordinators.pop(scene.id).close()
         if previous is not None and (
-            _color_update is not None or scene.figure_layers or previous[0].figure_layers
+            _color_update is not None
+            or scene.figure_layers
+            or previous[0].figure_layers
+            or prior_quads
         ):
             _, superseded = previous
             superseded.close()
@@ -745,6 +768,12 @@ class DatovizSession:
                 f"panel {request.panel_id!r} is not present in scene {scene.id!r}",
             )
 
+        if request.scope is not QueryScope.GUIDES and any(
+            isinstance(v, SurfaceQuadVisual) for v in scene.visuals_for_panel(request.panel_id)
+        ):
+            return _unsupported_query_result(
+                request, "surface_quad_query_unsupported: no identity-bearing surface pass"
+            )
         if scene.figure_layers:
             return _unsupported_query_result(request, "figure layer picking is unsupported")
         if getattr(renderer, "live_layout_stale", False):
@@ -1422,6 +1451,10 @@ def _add_visual(renderer: DatovizV04ProtocolRenderer, visual: object) -> None:
         renderer.add_image_visual(visual)
     elif isinstance(visual, TextVisual):
         renderer.add_text_visual(visual)
+    elif isinstance(visual, SurfaceQuadVisual):
+        from ._surface_quads import add_surface_quad_visual
+
+        add_surface_quad_visual(renderer, visual)
     elif isinstance(visual, MeshVisual):
         renderer.add_mesh_visual(visual)
     else:

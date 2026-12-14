@@ -78,6 +78,7 @@ from gsp_matplotlib.guides import (
     unscaled_dashes,
 )
 from gsp_matplotlib.layout import resolve_matplotlib_layout_snapshot
+from gsp.protocol import SurfaceQuadVisual
 from gsp.protocol.visuals import (
     CoordinateSpace,
     DepthMode,
@@ -204,6 +205,7 @@ ProtocolVisual = (
     | SegmentVisual
     | PathVisual
     | MeshVisual
+    | SurfaceQuadVisual
     | ImageVisual
     | TextVisual
 )
@@ -878,6 +880,11 @@ def _render_protocol_panel_visuals(
     """Render one panel with a shared initial/live painter scheduling policy."""
     _validate_depth_order(depth_order)
     if depth_order == "approximate" and view3d is not None:
+        visuals = tuple(visuals)
+        if any(isinstance(v, SurfaceQuadVisual) for v in visuals):
+            raise ValueError(
+                "surface quad rings cannot participate in approximate cross-visual scheduling"
+            )
         from ._projected_depth import render_projected_panel
 
         return render_projected_panel(
@@ -976,6 +983,12 @@ def _create_protocol_visual(
             color_scales=color_scales,
             transform_resources=transform_resources,
         )
+    if isinstance(visual, SurfaceQuadVisual):
+        from ._surface_quads import render_projected_surface_quad_visual
+
+        if view3d is None:
+            raise ValueError("surface quad rendering requires View3D")
+        return render_projected_surface_quad_visual(axes, visual, view3d=view3d)
     if isinstance(visual, MeshVisual):
         return render_mesh_visual(
             axes,

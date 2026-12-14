@@ -973,6 +973,10 @@ def gsp_capability_snapshot_from_datoviz(
             "is resolved by protocol CPU face colors; native Datoviz lighting is not used"
         )
 
+    from ._surface_quads import surface_quads_ready
+    from gsp.protocol import SURFACE_QUAD_CAPABILITY
+
+    supports_quads = surface_quads_ready(dvz)
     return CapabilitySnapshot(
         server_name="datoviz-v0.4-protocol-slice",
         protocol_versions=("0.2",),
@@ -991,6 +995,7 @@ def gsp_capability_snapshot_from_datoviz(
             "image",
             *(("text",) if text_ready else ()),
             "mesh",
+            *(("surfacequad",) if supports_quads else ()),
         ),
         transform_placements=(
             TransformPlacement.CPU_ADAPTER.value,
@@ -1010,6 +1015,7 @@ def gsp_capability_snapshot_from_datoviz(
                 else ()
             ),
             *_mixed_capabilities(dvz),
+            *((SURFACE_QUAD_CAPABILITY,) if supports_quads else ()),
             *(("markervisual.disc.opaque_inset.v1",) if _opaque_disc_inset_ready(dvz) else ()),
             *((GUIDE_LABEL_POSITION_CAPABILITY,) if label_position_ready(dvz) else ()),
             *((COLORBAR_TITLE_DIRECTION_CAPABILITY,) if title_direction_ready(dvz) else ()),

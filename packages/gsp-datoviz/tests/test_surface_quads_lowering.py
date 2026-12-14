@@ -299,3 +299,46 @@ def test_behind_camera_refusal_is_distinguished_from_unrelated_invalid_projectio
     monkeypatch.setattr(lowering, "project_view3d_data_point", fail)
     with pytest.raises(DatovizV04Unsupported, match="invalid source projection"):
         lowering._projected_precision(target, behind, behind.astype(np.float32), None)
+
+
+def test_native_session_replaces_complete_surface_and_rejects_stale_content():
+    import os
+    from dataclasses import replace
+    from conformance.p038_support import single_panel_scene
+    from gsp.backends import SessionRequest
+    from gsp.protocol import CanvasSize, QueryRequest, QueryStatus, prepare_surface_quad_replacement
+    from gsp_datoviz.session import DatovizSession
+
+    if os.environ.get("GSP_NATIVE_AXIS_QUALIFICATION") != "1":
+        pytest.skip("native GPU runtime required")
+    dvz = pytest.importorskip("datoviz")
+    if not lowering.surface_quads_ready(dvz):
+        pytest.skip("surface quad ABI unavailable")
+    v = quad()
+    s = single_panel_scene(
+        id="scene",
+        view3d=renderer().view3d,
+        visuals=(v,),
+        canvas_size=CanvasSize.pixel_exact(480, 360),
+    )
+    with DatovizSession(request=SessionRequest()) as session:
+        r = session.render(s)
+        original = r.capture_png_bytes()
+        assert (
+            session.query(QueryRequest("query", "panel", (0.0, 0.0))).status
+            is QueryStatus.UNSUPPORTED
+        )
+        changed = prepare_surface_quad_replacement(
+            s, replace(v, revision=1, widths_px=v.widths_px * 4)
+        )
+        current = session.render(changed)
+        assert current.capture_png_bytes() != original
+        with pytest.raises(ValueError, match="newer revision"):
+            session.render(s)
+        invalid = prepare_surface_quad_replacement(
+            changed, replace(v, revision=2, widths_px=np.array([5000.0]))
+        )
+        with pytest.raises(DatovizV04Unsupported, match="surface_quad_width"):
+            session.render(invalid)
+        assert session._query_target(s.id)[1] is current
+        assert session.scene_revision(s.id) == 1

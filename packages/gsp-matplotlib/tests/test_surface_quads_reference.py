@@ -100,3 +100,173 @@ def test_failed_collection_constructor_does_not_change_existing_axes(monkeypatch
     with pytest.raises(ValueError, match="constructor failed"):
         reference.render_surface_quad_visual(ax, visual())
     assert tuple(ax.collections) == (existing,)
+
+
+def projected_view(perspective=True):
+    from gsp.protocol import Camera3D, View3D, PerspectiveProjection3D, OrthographicProjection3D
+
+    projection = (
+        PerspectiveProjection3D(near_far=(1.0, 10.0), aspect_ratio=1.5)
+        if perspective
+        else OrthographicProjection3D((-1.0, 1.0), (-2.0, 2.0), (1.0, 10.0))
+    )
+    return View3D(
+        "view", "panel", Camera3D((0.0, 0.0, 5.0), (0.0, 0.0, 0.0), (0.0, 1.0, 0.0)), projection
+    )
+
+
+def projected_axes():
+    figure = Figure(figsize=(6, 4), dpi=144)
+    FigureCanvasAgg(figure)
+    return figure.add_axes((0.2, 0.1, 0.6, 0.7))
+
+
+@pytest.mark.parametrize("perspective", [True, False])
+def test_projected_rings_retain_stable_source_order_after_depth_clipping(perspective):
+    from gsp.protocol import project_view3d_data_point
+
+    ax = projected_axes()
+    view = projected_view(perspective)
+    q = visual().positions[0]
+    item = visual(
+        positions=np.stack([q + [0, 0, z] for z in [2.0, 6.0, 0.0, 0.0, -8.0]]),
+        polygon_ids=tuple(2**54 + i for i in range(5)),
+        fill_rgba8=np.array([[i * 20, 0, 0, 255] for i in range(5)], np.uint8),
+        edge_rgba8=np.array([[0, 0, 0, 255]] * 5, np.uint8),
+        widths_px=np.arange(5, dtype=float),
+        revision=3,
+    )
+    before = ax.get_xlim(), ax.get_ylim()
+    col = reference.render_projected_surface_quad_visual(ax, item, view3d=view)
+    ax.figure.canvas.draw()
+    assert before == (ax.get_xlim(), ax.get_ylim())
+    assert col._gsp_item_indices == (2, 3, 0)
+    assert col._gsp_surface_quad_polygon_ids == (2**54 + 2, 2**54 + 3, 2**54)
+    assert col._gsp_surface_quad_revision == 3
+    np.testing.assert_array_equal(col.get_linewidths(), [1.0, 1.5, 0.0])
+    assert len(col.get_paths()) == 3
+    for path, index in zip(col.get_paths(), (2, 3, 0), strict=True):
+        np.testing.assert_array_equal(path.codes, [1, 2, 2, 2, 79])
+        xy = np.array(
+            [project_view3d_data_point(view, tuple(v))[:2] for v in item.positions[index]]
+        )
+        expected = (
+            np.array([ax.bbox.x0, ax.bbox.y0])
+            + np.array([ax.bbox.width, ax.bbox.height]) * (xy + 1) / 2.0
+        )
+        np.testing.assert_allclose(
+            col.get_transform().transform(path.vertices[:4]), expected, atol=1.0e-10
+        )
+
+
+@pytest.mark.parametrize("z", [6.0, -8.0, 4.5])
+def test_projected_all_clipped_collection_is_empty_and_draws(z):
+    ax = projected_axes()
+    item = visual(positions=visual().positions + [0, 0, z])
+    col = reference.render_projected_surface_quad_visual(ax, item, view3d=projected_view())
+    assert not col.get_paths() and not col._gsp_surface_quad_polygon_ids
+    ax.figure.canvas.draw()
+
+
+@pytest.mark.parametrize("z", [5.5, -5.5, 4.5])
+def test_crossing_near_far_or_camera_is_refused_before_artist_mutation(z):
+    ax = projected_axes()
+    pts = visual().positions.copy()
+    pts[0, 1:3, 2] = z
+    with pytest.raises(ValueError, match="crosses"):
+        reference.render_projected_surface_quad_visual(
+            ax, visual(positions=pts), view3d=projected_view()
+        )
+    assert not ax.collections
+
+
+def test_projected_render_and_revision_checks_are_atomic():
+    from gsp.backends import SessionRequest
+    from gsp.protocol import QueryRequest, QueryStatus, prepare_surface_quad_replacement
+    from gsp_matplotlib.session import MatplotlibSession
+    from conformance.p038_support import single_panel_scene
+
+    v = visual()
+    scene = single_panel_scene(
+        id="scene",
+        view3d=projected_view(),
+        visuals=(v,),
+        canvas_size=CanvasSize.pixel_exact(480, 360),
+    )
+    with MatplotlibSession(request=SessionRequest()) as session:
+        with pytest.raises(ValueError, match="per-collection"):
+            session.render(scene, depth_order="approximate")
+        result = session.render(scene)
+        result.figure.canvas.draw()
+        assert (
+            session.query(QueryRequest("query", "panel", (0.0, 0.0))).status
+            is QueryStatus.UNSUPPORTED
+        )
+        update = prepare_surface_quad_replacement(
+            scene, replace(v, revision=1, widths_px=v.widths_px * 2)
+        )
+        current = session.render(update)
+        with pytest.raises(ValueError, match="newer revision"):
+            session.render(scene)
+        assert session._query_target(scene.id)[1] is current
+
+
+def test_projected_inset_data_box_follows_camera_and_resize():
+    from gsp.protocol import DataBox3D, project_view3d_data_point
+
+    ax = projected_axes()
+    item = visual()
+    view = replace(
+        projected_view(),
+        data_box=DataBox3D(((-0.2, 1.3), (-1.0, 1.0), (-2.0, 3.0)), (2.0, 1.0, 0.75)),
+    )
+    for eye, size in [((0.0, 0.0, 5.0), (6.0, 4.0)), ((1.0, 1.0, 4.0), (5.0, 6.0))]:
+        view = replace(view, camera=replace(view.camera, eye=eye))
+        ax.figure.set_size_inches(*size)
+        artist = reference.render_projected_surface_quad_visual(ax, item, view3d=view)
+        ax.figure.canvas.draw()
+        xy = np.array([project_view3d_data_point(view, tuple(v))[:2] for v in item.positions[0]])
+        expected = (
+            np.array([ax.bbox.x0, ax.bbox.y0])
+            + np.array([ax.bbox.width, ax.bbox.height]) * (xy + 1) / 2.0
+        )
+        np.testing.assert_allclose(
+            artist.get_transform().transform(artist.get_paths()[0].vertices[:4]),
+            expected,
+            atol=1.0e-10,
+        )
+        artist.remove()
+
+
+@pytest.mark.parametrize("z", [4.0, -5.0])
+def test_face_exactly_on_near_or_far_is_retained(z):
+    ax = projected_axes()
+    item = visual(positions=visual().positions + [0, 0, z])
+    col = reference.render_projected_surface_quad_visual(ax, item, view3d=projected_view())
+    assert len(col.get_paths()) == 1
+
+
+def test_projected_refusals_and_partial_attach_are_atomic(monkeypatch):
+    ax = projected_axes()
+    v = visual()
+    existing = reference.render_projected_surface_quad_visual(ax, v, view3d=projected_view())
+    with pytest.raises(TypeError):
+        reference.render_projected_surface_quad_visual(axes(), v, view3d=projected_view())
+    with pytest.raises(TypeError):
+        reference.render_projected_surface_quad_visual(ax, v, view3d=None)
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            reference, "project_view3d_data_point", lambda *args, **kwargs: (1.0, np.nan, 1.0)
+        )
+        with pytest.raises(ValueError, match="not finite"):
+            reference.render_projected_surface_quad_visual(ax, v, view3d=projected_view())
+    attach = ax.add_collection
+
+    def fail(*args, **kwargs):
+        attach(*args, **kwargs)
+        raise ValueError("partial attach")
+
+    monkeypatch.setattr(ax, "add_collection", fail)
+    with pytest.raises(ValueError, match="partial attach"):
+        reference.render_projected_surface_quad_visual(ax, v, view3d=projected_view())
+    assert tuple(ax.collections) == (existing,)
