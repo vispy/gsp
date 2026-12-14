@@ -546,7 +546,11 @@ def validate_scene_axes2(scene: Scene) -> None:
         )
         if guide.converter is not None:
             extras.setdefault((view.id, guide.dimension), []).append(f"secondary {guide.id!r}")
-            if guide.tick_spec.kind not in _SECONDARY_TICK_KINDS or guide.tick_spec.minor:
+            if (
+                guide.tick_spec.kind not in _SECONDARY_TICK_KINDS
+                or guide.tick_spec.minor
+                or guide.tick_spec.label_format is not None
+            ):
                 raise Axes2Error(
                     Axes2DiagnosticCode.CONVERTER_INVALID,
                     f"axis guide {guide.id!r}: a secondary axis takes auto-linear, explicit "

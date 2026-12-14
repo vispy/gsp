@@ -61,6 +61,10 @@ class TickSpecKind(str, Enum):
     # ticks.auto-maxn-integer-v1 refuses it, and a view outside its domain draws no
     # major ticks (publication fails closed).
     AUTO_MAXN_INTEGER_V1 = "auto-maxn-integer-v1"
+    # Ticks slice 3a: Matplotlib MultipleLocator(base, offset) majors, optionally with
+    # MultipleLocator(minor_base) minors, labelled by a TickLabelFormat. Carries the
+    # producer's drawn reading as a witness; private capability ticks.auto-multiple-v1.
+    AUTO_MULTIPLE_V1 = "auto-multiple-v1"
     BACKEND_ADAPTED = "backend-adapted"
 
 
@@ -79,6 +83,113 @@ class MinorTickKind(str, Enum):
 # label bytes (DVZ_AXIS_MAX_MAJOR_STATE, DVZ_AXIS_MAJOR_LABEL_SIZE incl. NUL).
 MAX_MAXN_TICKS = 32
 MAXN_LABEL_BYTES = 32
+
+# Ticks slice 3a: label format limits (native DVZ_AXIS_TickPolicy label fields).
+MAX_LABEL_DECIMALS = 15
+MAX_LABEL_SYMBOL_BYTES = 7
+MAX_MULTIPLE_MINOR_TICKS = 128
+
+
+class TickLabelFormatKind(str, Enum):
+    """Ticks slice 3a: bounded major tick label formats."""
+
+    # Python format(x, ".Nf"), Matplotlib StrMethodFormatter("{x:.Nf}").
+    FIXED_V1 = "fixed-v1"
+    # Matplotlib PercentFormatter(xmax, decimals, symbol).
+    PERCENT_V1 = "percent-v1"
+
+
+@dataclass(frozen=True, slots=True)
+class TickLabelFormat:
+    """Ticks slice 3a: a major tick label format and its reference rule.
+
+    ``fixed-v1`` takes 0..15 ``decimals``. ``percent-v1`` takes ``xmax`` (finite,
+    nonzero), ``decimals`` (None for Matplotlib's automatic rule) and ``symbol``.
+    ``ascii_minus`` keeps '-' (Matplotlib ``axes.unicode_minus`` False); otherwise every
+    '-' of the label becomes U+2212, as ``Formatter.fix_minus`` does.
+    """
+
+    kind: TickLabelFormatKind
+    decimals: int | None = 0
+    xmax: float | None = None
+    symbol: str = ""
+    ascii_minus: bool = False
+
+    @classmethod
+    def fixed(cls, decimals: int, *, ascii_minus: bool = False) -> TickLabelFormat:
+        return cls(TickLabelFormatKind.FIXED_V1, decimals=decimals, ascii_minus=ascii_minus)
+
+    @classmethod
+    def percent(
+        cls,
+        xmax: float,
+        decimals: int | None = None,
+        symbol: str = "%",
+        *,
+        ascii_minus: bool = False,
+    ) -> TickLabelFormat:
+        return cls(
+            TickLabelFormatKind.PERCENT_V1,
+            decimals=decimals,
+            xmax=xmax,
+            symbol=symbol,
+            ascii_minus=ascii_minus,
+        )
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.kind, TickLabelFormatKind):
+            try:
+                object.__setattr__(self, "kind", TickLabelFormatKind(self.kind))
+            except ValueError as exc:
+                raise ValueError(f"TickLabelFormat kind {self.kind!r} is unknown") from exc
+        if not isinstance(self.ascii_minus, bool):
+            raise TypeError("TickLabelFormat ascii_minus must be a bool")
+        decimals = self.decimals
+        if decimals is not None and (
+            isinstance(decimals, bool)
+            or not isinstance(decimals, int)
+            or not 0 <= decimals <= MAX_LABEL_DECIMALS
+        ):
+            raise ValueError(f"TickLabelFormat decimals must be None or 0..{MAX_LABEL_DECIMALS}")
+        if type(self.symbol) is not str:
+            raise TypeError("TickLabelFormat symbol must be a string")
+        if self.kind is TickLabelFormatKind.FIXED_V1:
+            if decimals is None or self.xmax is not None or self.symbol:
+                raise ValueError("fixed-v1 TickLabelFormat takes decimals only")
+            return
+        xmax = self.xmax
+        if isinstance(xmax, bool) or not isinstance(xmax, (int, float)):
+            raise TypeError("percent-v1 TickLabelFormat xmax must be a real number")
+        if not math.isfinite(xmax) or xmax == 0:
+            raise ValueError("percent-v1 TickLabelFormat xmax must be finite and nonzero")
+        object.__setattr__(self, "xmax", float(xmax))
+        if "\0" in self.symbol or len(self.symbol.encode("utf-8")) > MAX_LABEL_SYMBOL_BYTES:
+            raise ValueError(
+                f"percent-v1 TickLabelFormat symbol must be at most {MAX_LABEL_SYMBOL_BYTES} "
+                "UTF-8 bytes without NUL"
+            )
+
+    def resolved_decimals(self, vmin: float, vmax: float) -> int:
+        """Decimal places for a view (Matplotlib 3.11 PercentFormatter.format_pct)."""
+        if self.decimals is not None:
+            return self.decimals
+        assert self.xmax is not None
+        scaled_range = 100.0 * (abs(vmax - vmin) / self.xmax)
+        if scaled_range <= 0:
+            return 0
+        decimals = math.ceil(2.0 - math.log10(2.0 * scaled_range))
+        return min(5, max(0, decimals))
+
+    def format(self, x: float, vmin: float, vmax: float) -> str:
+        """The label Matplotlib's formatter gives ``x`` in the view [vmin, vmax]."""
+        if self.kind is TickLabelFormatKind.FIXED_V1:
+            text = format(float(x), f".{self.decimals}f")
+        else:
+            assert self.xmax is not None
+            value = 100.0 * (float(x) / self.xmax)
+            text = f"{value:0.{self.resolved_decimals(vmin, vmax)}f}" + self.symbol
+        return text if self.ascii_minus else text.replace("-", "\N{MINUS SIGN}")
+
 
 # GSP-SCENE-034 limits: at most this many explicit minor values and symlog subs.
 MAX_EXPLICIT_MINOR_TICKS = 128
@@ -315,6 +426,39 @@ class TickSpec:
     # compares its committed native ticks with it, byte for byte, before every readback.
     source_values: tuple[float, ...] = ()
     source_labels: tuple[str, ...] = ()
+    # Ticks slice 3a: label format of auto-multiple-v1 (required) or automatic linear
+    # (auto-linear-nice-v0) majors; MultipleLocator parameters of auto-multiple-v1; and
+    # the drawn minors witness when ``multiple_minor_base`` is set.
+    label_format: TickLabelFormat | None = None
+    multiple_base: float | None = None
+    multiple_offset: float = 0.0
+    multiple_minor_base: float | None = None
+    source_minor_values: tuple[float, ...] = ()
+
+    @classmethod
+    def auto_multiple(
+        cls,
+        base: float,
+        offset: float,
+        label_format: TickLabelFormat,
+        source_values: tuple[float, ...],
+        source_labels: tuple[str, ...],
+        *,
+        minor_base: float | None = None,
+        source_minor_values: tuple[float, ...] = (),
+    ) -> TickSpec:
+        """Ticks slice 3a: MultipleLocator majors (and minors) with a label format."""
+        return cls(
+            kind=TickSpecKind.AUTO_MULTIPLE_V1,
+            target_count=None,
+            source_values=tuple(source_values),
+            source_labels=tuple(source_labels),
+            label_format=label_format,
+            multiple_base=base,
+            multiple_offset=offset,
+            multiple_minor_base=minor_base,
+            source_minor_values=tuple(source_minor_values),
+        )
 
     @classmethod
     def calendar_spec(cls, descriptor: CalendarTickSpecV1) -> TickSpec:
@@ -344,6 +488,85 @@ class TickSpec:
         return cls(
             kind=TickSpecKind.AUTO_LOG_V1, target_count=numticks, minor_visible=minor_visible
         )
+
+    def _check_multiple(self) -> None:
+        """Ticks slice 3a fields: label format, MultipleLocator parameters, witnesses."""
+        fmt = self.label_format
+        if fmt is not None and not isinstance(fmt, TickLabelFormat):
+            raise TypeError("TickSpec label_format must be a TickLabelFormat")
+        minors = tuple(self.source_minor_values)
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in minors):
+            raise TypeError("TickSpec source_minor_values must be real numbers")
+        if not all(math.isfinite(v) for v in minors):
+            raise ValueError("TickSpec source_minor_values must be finite")
+        object.__setattr__(self, "source_minor_values", tuple(float(v) for v in minors))
+        for name in ("multiple_base", "multiple_minor_base"):
+            value = getattr(self, name)
+            if value is None:
+                continue
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                raise TypeError(f"TickSpec {name} must be a real number")
+            if not math.isfinite(value) or value <= 0:
+                raise ValueError(f"TickSpec {name} must be finite and positive")
+            object.__setattr__(self, name, float(value))
+        offset = self.multiple_offset
+        if isinstance(offset, bool) or not isinstance(offset, (int, float)):
+            raise TypeError("TickSpec multiple_offset must be a real number")
+        if not math.isfinite(offset):
+            raise ValueError("TickSpec multiple_offset must be finite")
+        object.__setattr__(self, "multiple_offset", float(offset))
+        if self.kind == TickSpecKind.AUTO_MULTIPLE_V1:
+            values, labels = self.source_values, self.source_labels
+            if fmt is None or self.multiple_base is None:
+                raise ValueError("auto-multiple-v1 TickSpec needs a base and a label format")
+            if not 1 <= len(values) <= MAX_MAXN_TICKS or len(labels) != len(values):
+                raise ValueError(
+                    f"auto-multiple-v1 TickSpec needs 1..{MAX_MAXN_TICKS} drawn source values "
+                    "with one label each"
+                )
+            if list(values) != sorted(set(values)):
+                raise ValueError("auto-multiple-v1 source_values must strictly increase")
+            if any(len(label.encode("utf-8")) >= MAXN_LABEL_BYTES for label in labels):
+                raise ValueError(
+                    f"auto-multiple-v1 labels must be shorter than {MAXN_LABEL_BYTES} bytes"
+                )
+            if self.multiple_minor_base is None and self.source_minor_values:
+                raise ValueError("auto-multiple-v1 source_minor_values need multiple_minor_base")
+            if len(self.source_minor_values) > MAX_MULTIPLE_MINOR_TICKS or list(
+                self.source_minor_values
+            ) != sorted(set(self.source_minor_values)):
+                raise ValueError(
+                    f"auto-multiple-v1 source_minor_values must strictly increase, at most "
+                    f"{MAX_MULTIPLE_MINOR_TICKS}"
+                )
+            if (
+                self.explicit_values
+                or self.explicit_labels is not None
+                or self.target_count is not None
+                or self.minor is not None
+                or self.minor_visible
+            ):
+                raise ValueError(
+                    "auto-multiple-v1 TickSpec takes no explicit values or labels, target_count "
+                    "None and no other minor ticks"
+                )
+            return
+        if (
+            self.multiple_base is not None
+            or self.multiple_minor_base is not None
+            or self.multiple_offset != 0.0
+            or self.source_minor_values
+        ):
+            raise ValueError("multiple_* fields and source_minor_values need auto-multiple-v1")
+        if fmt is not None and (
+            self.kind != TickSpecKind.AUTO_LINEAR_NICE_V0
+            or self.minor is not None
+            or self.minor_visible
+        ):
+            raise ValueError(
+                "TickSpec label_format applies to auto-multiple-v1 or to automatic linear "
+                "ticks without minor ticks"
+            )
 
     def __post_init__(self) -> None:
         if type(self.kind) is str and self.kind == TickSpecKind.CALENDAR_V1.value:
@@ -406,7 +629,10 @@ class TickSpec:
             raise TypeError("TickSpec source_labels must be strings")
         object.__setattr__(self, "source_values", tuple(float(v) for v in values))
         object.__setattr__(self, "source_labels", labels)
-        if self.kind == TickSpecKind.AUTO_MAXN_INTEGER_V1:
+        self._check_multiple()
+        if self.kind == TickSpecKind.AUTO_MULTIPLE_V1:
+            pass
+        elif self.kind == TickSpecKind.AUTO_MAXN_INTEGER_V1:
             if not 1 <= len(values) <= MAX_MAXN_TICKS or len(labels) != len(values):
                 raise ValueError(
                     f"auto-maxn-integer-v1 TickSpec needs 1..{MAX_MAXN_TICKS} source values "
@@ -496,6 +722,11 @@ class AxisGuide:
             self.domain_id is not None or self.converter is not None
         ):
             raise ValueError("auto-maxn-integer-v1 ticks apply to primary guides only")
+        if (
+            self.tick_spec.kind is TickSpecKind.AUTO_MULTIPLE_V1
+            or self.tick_spec.label_format is not None
+        ) and (self.domain_id is not None or self.converter is not None):
+            raise ValueError("auto-multiple-v1 ticks and label formats apply to primary guides only")
         if self.mirror_tick_marks and not (self.visible and self.tick_marks_visible):
             raise ValueError("AxisGuide mirror_tick_marks needs visible tick marks")
         if (self.mirror_tick_marks or self.mirror_spine_visible) and (

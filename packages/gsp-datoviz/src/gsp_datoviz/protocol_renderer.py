@@ -2170,9 +2170,12 @@ class DatovizV04ProtocolRenderer:
                 )
             apply_log_tick_policy(tick_policy, spec, self.dvz)
             result = self.dvz.dvz_axis_set_tick_policy(axis, tick_policy)
-            if spec is not None and spec.kind is TickSpecKind.AUTO_MAXN_INTEGER_V1:
+            if spec is not None and (
+                spec.kind in (TickSpecKind.AUTO_MAXN_INTEGER_V1, TickSpecKind.AUTO_MULTIPLE_V1)
+                or spec.label_format is not None
+            ):
                 _require_datoviz_success(
-                    result, "Datoviz refused the auto-maxn-integer-v1 tick policy"
+                    result, f"Datoviz refused the {spec.kind.value} tick policy"
                 )
             apply_minor_ticks(self.dvz, axis, spec)
         for check in getattr(self, "maxn_checks", ()):

@@ -326,12 +326,13 @@ class Scene:
             scale = view.x_scale if axis_guide.dimension.value == "x" else view.y_scale
             if (
                 axis_guide.tick_spec.kind is TickSpecKind.AUTO_MAXN_INTEGER_V1
-                and not scale.is_linear
-            ):
+                or axis_guide.tick_spec.kind is TickSpecKind.AUTO_MULTIPLE_V1
+                or axis_guide.tick_spec.label_format is not None
+            ) and not scale.is_linear:
                 raise ValueError(
                     f"{TransformDiagnosticCode.VIEW2D_UNSUPPORTED_SCALE.value}: axis guide "
-                    f"{axis_guide.id!r} uses auto-maxn-integer-v1 ticks on a "
-                    f"{scale.kind.value} axis"
+                    f"{axis_guide.id!r} uses {axis_guide.tick_spec.kind.value} ticks"
+                    f" on a {scale.kind.value} axis"
                 )
             if (
                 not scale.is_linear

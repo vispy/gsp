@@ -99,9 +99,10 @@ NATIVE_POLAR_GUIDE_CONSTANTS = (
 # Record sizes of the polar axes ABI (x86_64); a mismatch means a different ABI.
 NATIVE_POLAR_GUIDE_RECORD_SIZES = (
     ("DvzPolarAxesState", 48),
-    # Versioned by struct_size: matrix guides (DESIGN-r2) append major_locator (168 -> 176);
-    # polar axes keep the default NICE locator, which both sizes carry.
-    ("DvzAxisTickPolicy", (168, 176)),
+    # Versioned by struct_size: matrix guides (DESIGN-r2) append major_locator (168 -> 176),
+    # ticks slice 3a the label format and MultipleLocator fields (176 -> 224); polar axes
+    # keep the default NICE locator and labels, which every size carries.
+    ("DvzAxisTickPolicy", (168, 176, 224)),
     ("DvzAxisTicks", 32),
 )
 # DvzAxisStyle is versioned by ``struct_size``: native code resolves every earlier size, and later

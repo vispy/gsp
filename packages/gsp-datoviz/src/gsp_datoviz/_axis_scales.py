@@ -53,6 +53,14 @@ MAXN_TICKS_REFUSED = "GSP_AXIS_MAXN_TICKS_REFUSED"
 MAXN_TICKS_MISMATCH = "GSP_AXIS_MAXN_TICKS_MISMATCH"
 MAXN_TICKS_STALE = "GSP_AXIS_MAXN_TICKS_STALE"
 MIRROR_UNSUPPORTED = "GSP_AXIS_MIRROR_UNSUPPORTED"
+# Ticks slice 3a: private capabilities and fail-closed diagnostics.
+MULTIPLE_TICKS_CAPABILITY = "ticks.auto-multiple-v1"
+LABEL_FORMAT_CAPABILITY = "ticks.label-format-v1"
+MULTIPLE_TICKS_UNSUPPORTED = "GSP_AXIS_MULTIPLE_TICKS_UNSUPPORTED"
+COMMITTED_TICKS_REFUSED = "GSP_AXIS_COMMITTED_TICKS_REFUSED"
+COMMITTED_TICKS_MISMATCH = "GSP_AXIS_COMMITTED_TICKS_MISMATCH"
+COMMITTED_TICKS_STALE = "GSP_AXIS_COMMITTED_TICKS_STALE"
+MINOR_NEAR_MAJOR = "GSP_AXIS_MINOR_NEAR_MAJOR"
 _MINOR_SYMBOLS = ("dvz_axis_minor_tick_state", "dvz_axis_set_minor_ticks")
 
 
@@ -124,6 +132,44 @@ def maxn_ticks_ready(dvz: Any) -> bool:
     )
 
 
+def multiple_ticks_ready(dvz: Any) -> bool:
+    """Private capabilities ticks.auto-multiple-v1 and ticks.label-format-v1 (slice 3a)."""
+    policy_type = getattr(dvz, "DvzAxisTickPolicy", None) if dvz is not None else None
+    minor_type = getattr(dvz, "DvzAxisMinorTickState", None) if dvz is not None else None
+    return (
+        maxn_ticks_ready(dvz)
+        and {
+            "label_format",
+            "label_decimals",
+            "label_ascii_minus",
+            "label_symbol",
+            "label_xmax",
+            "major_base",
+            "major_offset",
+            "minor_base",
+        }
+        <= _struct_fields(policy_type)
+        and "values" in _struct_fields(minor_type)
+        and all(
+            hasattr(dvz, name)
+            for name in (
+                "DVZ_AXIS_MAJOR_LOCATOR_MULTIPLE_V1",
+                "DVZ_AXIS_MINOR_LOCATOR_MULTIPLE",
+                "DVZ_AXIS_LABEL_FORMAT_FIXED_V1",
+                "DVZ_AXIS_LABEL_FORMAT_PERCENT_V1",
+            )
+        )
+    )
+
+
+def committed_spec(spec: TickSpec | None) -> bool:
+    """Whether a guide's ticks are gated by the native committed state before readback."""
+    return spec is not None and (
+        spec.kind in (TickSpecKind.AUTO_MAXN_INTEGER_V1, TickSpecKind.AUTO_MULTIPLE_V1)
+        or spec.label_format is not None
+    )
+
+
 def mirror_ready(dvz: Any) -> bool:
     """Private capability guide.mirror-tick-marks-v1 (matrix guides, DESIGN-r2 R5)."""
     return dvz is not None and all(
@@ -144,6 +190,8 @@ def private_axis_capabilities(dvz: Any) -> tuple[str, ...]:
         out += (MAXN_TICKS_CAPABILITY,)
     if mirror_ready(dvz):
         out += (MIRROR_CAPABILITY,)
+    if multiple_ticks_ready(dvz):
+        out += (MULTIPLE_TICKS_CAPABILITY, LABEL_FORMAT_CAPABILITY)
     return out
 
 
@@ -171,9 +219,27 @@ def apply_axis_mirror(dvz: Any, axis: Any, guide: Any) -> None:
 class MaxnCheck:
     """One auto-maxn-integer-v1 axis whose committed ticks gate every readback (R3)."""
 
-    __slots__ = ("guide_id", "panel_id", "axis", "spec", "base_view", "navigated", "generation")
+    __slots__ = (
+        "guide_id",
+        "panel_id",
+        "axis",
+        "spec",
+        "base_view",
+        "navigated",
+        "generation",
+        "axis_name",
+    )
 
-    def __init__(self, guide_id: str, panel_id: Any, axis: Any, spec: TickSpec, view: Any):
+    def __init__(
+        self,
+        guide_id: str,
+        panel_id: Any,
+        axis: Any,
+        spec: TickSpec,
+        view: Any,
+        axis_name: str = "x",
+    ):
+        self.axis_name = axis_name
         self.guide_id = guide_id
         self.panel_id = panel_id
         self.axis = axis
@@ -183,16 +249,107 @@ class MaxnCheck:
         self.generation = 0
 
 
-def verify_committed_major_ticks(dvz: Any, checks: Any) -> None:
-    """Fail closed unless every MAXN axis committed exactly the producer's source reading.
+def _view_interval(view: Any, guide_id: str, axis_name: str) -> tuple[float, float]:
+    rng = getattr(view, f"{axis_name}_range", None)
+    if rng is None:
+        raise DatovizV04Unsupported(
+            f"{COMMITTED_TICKS_REFUSED}: axis guide {guide_id!r} has no source view interval"
+        )
+    return float(rng[0]), float(rng[1])
 
-    Called after the frame is prepared and before any pixel readback (DESIGN-r2 R3/R8):
-    the status must be OK, the generation nonzero, and the committed float64 values and
-    UTF-8 labels equal to the TickSpec source witness. A navigated view fails: the
-    witness covers the static source view only.
+
+def _verify_committed_slice3a(dvz: Any, check: Any, state: Any) -> None:
+    """Ticks slice 3a (C1, C2, C3, C5): committed majors, labels and minors."""
+    spec, name = check.spec, check.guide_id
+    count = int(state.count)
+    values = [float(state.values[i]) for i in range(count)]
+    labels = [bytes(state.labels[i]).split(b"\0", 1)[0].decode("utf-8") for i in range(count)]
+    vmin, vmax = _view_interval(check.base_view, name, check.axis_name)
+    if spec.kind is TickSpecKind.AUTO_MULTIPLE_V1:
+        expected = list(spec.source_values)
+        expected_labels = list(spec.source_labels)
+    else:
+        # Automatic positions (declared adaptation): labels follow Matplotlib's formatter
+        # rule (TickLabelFormat.format) on the committed values.
+        expected = values
+        expected_labels = [spec.label_format.format(v, vmin, vmax) for v in values]
+    if (
+        not values
+        or len(values) != len(expected)
+        or any(a.hex() != b.hex() for a, b in zip(values, expected))
+        or labels != expected_labels
+    ):
+        raise DatovizV04Unsupported(
+            f"{COMMITTED_TICKS_MISMATCH}: axis guide {name!r} committed {values}/{labels}, "
+            f"the source shows {expected}/{expected_labels}"
+        )
+    if spec.kind is not TickSpecKind.AUTO_MULTIPLE_V1 or spec.multiple_minor_base is None:
+        return
+    minor = dvz.DvzAxisMinorTickState()
+    minor.struct_size = ctypes.sizeof(dvz.DvzAxisMinorTickState)
+    _require_datoviz_success(
+        dvz.dvz_axis_minor_tick_state(check.axis, ctypes.byref(minor)),
+        "Datoviz minor tick state query failed",
+    )
+    minors = [float(minor.values[i]) for i in range(int(minor.count))]
+    expected_minors = list(spec.source_minor_values)
+    if (
+        not int(minor.resolved)
+        or int(minor.status) != int(dvz.DVZ_AXIS_MINOR_STATUS_OK)
+        or len(minors) != len(expected_minors)
+        or any(a.hex() != b.hex() for a, b in zip(minors, expected_minors))
+    ):
+        raise DatovizV04Unsupported(
+            f"{COMMITTED_TICKS_MISMATCH}: axis guide {name!r} drew minors {minors}, "
+            f"the source shows {expected_minors}"
+        )
+    # C2: a minor within twice Matplotlib's removal tolerance of a major is ambiguous.
+    from gsp.protocol.ticks import multiple_tick_values
+
+    raw = multiple_tick_values(spec.multiple_base, spec.multiple_offset, vmin, vmax)
+    tol = abs(vmax - vmin) * 1e-5
+    for value in minors:
+        if any(abs(value - major) <= 2 * tol for major in raw):
+            raise DatovizV04Unsupported(
+                f"{MINOR_NEAR_MAJOR}: axis guide {name!r} minor {value!r} lies within twice "
+                "the removal tolerance of a major tick"
+            )
+
+
+def verify_committed_major_ticks(dvz: Any, checks: Any) -> None:
+    """Fail closed unless every committed axis drew exactly the producer's source reading.
+
+    Called after the frame is prepared and before any pixel readback (DESIGN-r2 R3/R8,
+    slice 3a C1-C5): the status must be OK, the generation nonzero, and the committed
+    float64 values and UTF-8 labels equal to the TickSpec source witness (or, for a
+    formatted automatic axis, to the format's reference rule on the committed values).
+    A navigated view fails: the witness covers the static source view only.
     """
     for check in checks:
         name = check.guide_id
+        if check.spec.kind is not TickSpecKind.AUTO_MAXN_INTEGER_V1:
+            if check.navigated:
+                raise DatovizV04Unsupported(
+                    f"{COMMITTED_TICKS_STALE}: axis guide {name!r} left its source view; "
+                    "committed ticks are static-only"
+                )
+            state = dvz.DvzAxisMajorTickState()
+            state.struct_size = ctypes.sizeof(dvz.DvzAxisMajorTickState)
+            _require_datoviz_success(
+                dvz.dvz_axis_major_tick_state(check.axis, ctypes.byref(state)),
+                "Datoviz major tick state query failed",
+            )
+            if (
+                int(state.status) != int(dvz.DVZ_AXIS_MAJOR_STATUS_OK)
+                or int(state.generation) == 0
+            ):
+                raise DatovizV04Unsupported(
+                    f"{COMMITTED_TICKS_REFUSED}: axis guide {name!r} committed no ticks "
+                    f"(status {int(state.status)}, reason {int(state.reason)})"
+                )
+            _verify_committed_slice3a(dvz, check, state)
+            check.generation = int(state.generation)
+            continue
         if check.navigated:
             raise DatovizV04Unsupported(
                 f"{MAXN_TICKS_STALE}: axis guide {name!r} left its source view; "
@@ -296,14 +453,17 @@ def auto_log_spec(spec: TickSpec) -> TickSpec | None:
         TickSpecKind.AUTO_LOG_V1,
         TickSpecKind.AUTO_SYMLOG_V1,
         TickSpecKind.AUTO_MAXN_INTEGER_V1,
-    ):
+        TickSpecKind.AUTO_MULTIPLE_V1,
+    ) or spec.label_format is not None:
         return spec
     return spec if spec.minor is not None else None
 
 
 def shows_minor_ticks(spec: TickSpec | None) -> bool:
     """Whether the guide draws minor ticks (auto-log minors or a GSP-SCENE-034 spec)."""
-    return spec is not None and (spec.minor_visible or spec.minor is not None)
+    return spec is not None and (
+        spec.minor_visible or spec.minor is not None or spec.multiple_minor_base is not None
+    )
 
 
 def apply_log_tick_policy(policy: Any, spec: TickSpec | None, dvz: Any = None) -> None:
@@ -327,6 +487,24 @@ def apply_log_tick_policy(policy: Any, spec: TickSpec | None, dvz: Any = None) -
         defaults = dvz.dvz_axis_tick_policy()
         ctypes.memmove(ctypes.byref(policy), ctypes.byref(defaults), ctypes.sizeof(policy))
         policy.major_locator = int(dvz.DVZ_AXIS_MAJOR_LOCATOR_MAXN_INTEGER_V1)
+        return
+    if spec.kind is TickSpecKind.AUTO_MULTIPLE_V1 or spec.label_format is not None:
+        if dvz is None or not multiple_ticks_ready(dvz):
+            raise DatovizV04Unsupported(
+                f"{MULTIPLE_TICKS_UNSUPPORTED}: the Datoviz runtime cannot generate "
+                f"{spec.kind.value} ticks with a label format"
+            )
+        if spec.kind is TickSpecKind.AUTO_MULTIPLE_V1:
+            # NICE-only fields keep their defaults (slice 3a): the theme spacing is undone.
+            defaults = dvz.dvz_axis_tick_policy()
+            ctypes.memmove(ctypes.byref(policy), ctypes.byref(defaults), ctypes.sizeof(policy))
+            policy.major_locator = int(dvz.DVZ_AXIS_MAJOR_LOCATOR_MULTIPLE_V1)
+            policy.major_base = float(spec.multiple_base)
+            policy.major_offset = float(spec.multiple_offset)
+            if spec.multiple_minor_base is not None:
+                policy.minor_locator = int(dvz.DVZ_AXIS_MINOR_LOCATOR_MULTIPLE)
+                policy.minor_base = float(spec.multiple_minor_base)
+        _apply_label_format(policy, spec.label_format, dvz)
         return
     if spec.kind is TickSpecKind.AUTO_LOG_V1:
         if not hasattr(policy, "log_numticks"):
@@ -354,6 +532,27 @@ def apply_log_tick_policy(policy: Any, spec: TickSpec | None, dvz: Any = None) -
         policy.minor_sub_count = len(minor.subs)
         for index, value in enumerate(minor.subs):
             policy.minor_subs[index] = float(value)
+
+
+def _apply_label_format(policy: Any, fmt: Any, dvz: Any) -> None:
+    """Lower a TickLabelFormat to the native policy label fields (slice 3a C3/C5)."""
+    from gsp.protocol import TickLabelFormatKind
+
+    if fmt.kind is TickLabelFormatKind.FIXED_V1:
+        policy.label_format = int(dvz.DVZ_AXIS_LABEL_FORMAT_FIXED_V1)
+        policy.label_decimals = int(fmt.decimals)
+    else:
+        policy.label_format = int(dvz.DVZ_AXIS_LABEL_FORMAT_PERCENT_V1)
+        policy.label_decimals = -1 if fmt.decimals is None else int(fmt.decimals)
+        policy.label_xmax = float(fmt.xmax)
+        symbol = fmt.symbol.encode("utf-8")
+        # The field's byte capacity (len() of a ctypes char array is its current text).
+        if len(symbol) >= type(policy).label_symbol.size:
+            raise DatovizV04Unsupported(
+                f"{MULTIPLE_TICKS_UNSUPPORTED}: percent symbol {fmt.symbol!r} is too long"
+            )
+        policy.label_symbol = symbol
+    policy.label_ascii_minus = 1 if fmt.ascii_minus else 0
 
 
 def apply_minor_ticks(dvz: Any, axis: Any, spec: TickSpec | None) -> None:
@@ -387,6 +586,14 @@ def refuse_unrealized_minor_ticks(dvz: Any, guides: Any) -> None:
         if guide.tick_spec.kind is TickSpecKind.AUTO_SYMLOG_V1 and not symlog_ready(dvz):
             raise DatovizV04Unsupported(
                 f"{_UNSUPPORTED}: the Datoviz runtime cannot generate auto-symlog-v1 ticks"
+            )
+        if (
+            guide.tick_spec.kind is TickSpecKind.AUTO_MULTIPLE_V1
+            or guide.tick_spec.label_format is not None
+        ) and not multiple_ticks_ready(dvz):
+            raise DatovizV04Unsupported(
+                f"{MULTIPLE_TICKS_UNSUPPORTED}: the Datoviz runtime cannot generate "
+                f"{guide.tick_spec.kind.value} ticks with a label format ({guide.id!r})"
             )
         if guide.tick_spec.kind is TickSpecKind.AUTO_MAXN_INTEGER_V1 and not maxn_ticks_ready(dvz):
             raise DatovizV04Unsupported(

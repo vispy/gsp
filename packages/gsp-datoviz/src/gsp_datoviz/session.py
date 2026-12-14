@@ -1540,7 +1540,7 @@ class DatovizSession:
     def _configure_matrix_guides(
         renderer: DatovizV04ProtocolRenderer, scene: Scene, panel_id: str
     ) -> None:
-        from ._axis_scales import MaxnCheck, apply_axis_mirror
+        from ._axis_scales import MaxnCheck, apply_axis_mirror, committed_spec
 
         view = scene.primary_view_for_panel(panel_id)
         if not isinstance(view, View2D):
@@ -1550,7 +1550,7 @@ class DatovizSession:
         )
         checks = renderer.maxn_checks
         for guide in guides:
-            maxn = guide.tick_spec.kind is TickSpecKind.AUTO_MAXN_INTEGER_V1
+            maxn = committed_spec(guide.tick_spec)
             mirrored = guide.mirror_tick_marks or guide.mirror_spine_visible
             if not (maxn or mirrored):
                 continue
@@ -1561,7 +1561,16 @@ class DatovizSession:
             if mirrored:
                 apply_axis_mirror(renderer.dvz, axis, guide)
             if maxn:
-                checks.append(MaxnCheck(guide.id, renderer.panel_id, axis, guide.tick_spec, view))
+                checks.append(
+                    MaxnCheck(
+                        guide.id,
+                        renderer.panel_id,
+                        axis,
+                        guide.tick_spec,
+                        view,
+                        "x" if guide.dimension is AxisDimension.X else "y",
+                    )
+                )
 
     @staticmethod
     def _configure_guides(

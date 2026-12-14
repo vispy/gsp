@@ -148,6 +148,8 @@ from .guides import (
     TickDirection,
     TickSpec,
     TickSpecKind,
+    TickLabelFormat,
+    TickLabelFormatKind,
 )
 from .ids import ObjectRef, new_id, validate_id
 from .legends import (
@@ -914,6 +916,8 @@ __all__ = [
     "TileStatus",
     "TickSpec",
     "TickSpecKind",
+    "TickLabelFormat",
+    "TickLabelFormatKind",
     "MAX_EXPLICIT_MINOR_TICKS",
     "MinorTickKind",
     "MinorTickSpec",

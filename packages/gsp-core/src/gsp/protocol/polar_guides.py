@@ -208,6 +208,8 @@ def _validate_polar_ticks(name: str, spec: Any, allowed: tuple[TickSpecKind, ...
             f"{name} kind {spec.kind.value} is not accepted; v1 takes "
             + ", ".join(kind.value for kind in allowed)
         )
+    if spec.label_format is not None:
+        raise _ticks(f"{name} label_format is not accepted on polar guides")
     if spec.minor is not None or spec.minor_visible:
         raise _ticks(f"{name}: minor ticks are not part of polar guides v1")
     count = spec.target_count

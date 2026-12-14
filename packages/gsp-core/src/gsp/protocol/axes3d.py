@@ -319,6 +319,10 @@ def _validate_axes3d_tick_spec(spec: TickSpec) -> None:
         raise Axes3DError(
             Axes3DDiagnosticCode.AXES3D_TICK_SPEC_INVALID, "minor ticks are outside v1"
         )
+    if spec.label_format is not None:
+        raise Axes3DError(
+            Axes3DDiagnosticCode.AXES3D_TICK_SPEC_INVALID, "label_format is outside v1"
+        )
     if spec.kind is TickSpecKind.EXPLICIT:
         if not all(math.isfinite(float(value)) for value in spec.explicit_values):
             raise Axes3DError(

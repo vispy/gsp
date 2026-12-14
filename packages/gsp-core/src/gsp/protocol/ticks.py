@@ -75,6 +75,14 @@ def resolve_ticks(
     for a Matplotlib LogLocator without an axis.
     """
     resolved = _resolve_majors(tick_spec, data_range, scale=scale, tick_space=tick_space)
+    fmt = tick_spec.label_format
+    if fmt is not None:
+        # Ticks slice 3a: the reference labels of automatic linear ticks follow the
+        # label format's Matplotlib rule for the range.
+        start, end = data_range
+        resolved = replace(
+            resolved, labels=tuple(fmt.format(v, start, end) for v in resolved.values)
+        )
     if tick_spec.minor is None:
         return resolved
     return replace(
@@ -117,6 +125,11 @@ def _resolve_majors(
         )
     if tick_spec.kind == TickSpecKind.BACKEND_ADAPTED:
         raise ValueError("backend-adapted ticks cannot be resolved by the GSP reference resolver")
+    if tick_spec.kind == TickSpecKind.AUTO_MULTIPLE_V1:
+        raise ValueError(
+            "auto-multiple-v1 ticks are the provider's committed native ticks; the GSP "
+            "reference resolver does not resolve them"
+        )
     if tick_spec.kind == TickSpecKind.AUTO_MAXN_INTEGER_V1:
         raise ValueError(
             "auto-maxn-integer-v1 ticks are the provider's committed native ticks; the GSP "
@@ -451,3 +464,31 @@ def resolve_minor_ticks(
         ).any(axis=1)
         locs = tuple(v for v, hidden in zip(locs, mask) if not hidden)
     return _in_view(locs, vmin, vmax, scale)
+
+
+def multiple_tick_values(base: float, offset: float, vmin: float, vmax: float) -> tuple[float, ...]:
+    """Matplotlib 3.11 ``MultipleLocator(base, offset).tick_values(vmin, vmax)`` (ticks 3a).
+
+    ``_Edge_integer(base, 0).ge`` with its 1e-10 closeness tolerance, then
+    ``vmin - step + arange(n + 3) * step + offset`` in numpy's evaluation order.
+    """
+    if vmax < vmin:
+        vmin, vmax = vmax, vmin
+    step = float(base)
+    vmin -= offset
+    vmax -= offset
+    d, m = divmod(vmin, step)
+    if not abs(m / step - 0) < 1e-10:
+        d += 1
+    vmin = d * step
+    n = (vmax - vmin + 0.001 * step) // step
+    count = int(n) + 3
+    return tuple(((vmin - step) + float(i) * step) + offset for i in range(count))
+
+
+def drawn_in_view(values: tuple[float, ...], vmin: float, vmax: float) -> tuple[float, ...]:
+    """The values Matplotlib draws in a linear view (``_interval_contains_close``)."""
+    lo, hi = sorted((vmin, vmax))
+    rtol = (hi - lo) * 1e-10
+    return tuple(v for v in values if lo - rtol <= v <= hi + rtol)
+

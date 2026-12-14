@@ -97,8 +97,9 @@ def _fake_probe_dvz(*, drop=None, sizes=None, fields=True) -> SimpleNamespace:
 
 def test_tick_policy_size_is_versioned(monkeypatch):
     monkeypatch.setattr(_xform, "datoviz_xform_diagnostics", lambda dvz: ())
-    # Matrix guides (DESIGN-r2) append major_locator: V3 (168) and V4 (176) both qualify.
-    for size in (168, 176):
+    # Matrix guides (DESIGN-r2) append major_locator, ticks slice 3a the label format and
+    # MultipleLocator fields: V3 (168), V4 (176) and V5 (224) all qualify.
+    for size in (168, 176, 224):
         dvz = _fake_probe_dvz(sizes={"DvzAxisTickPolicy": size})
         assert not any(
             "DvzAxisTickPolicy" in item
@@ -107,7 +108,7 @@ def test_tick_policy_size_is_versioned(monkeypatch):
     other = _polar_guides.datoviz_polar_guide_diagnostics(
         _fake_probe_dvz(sizes={"DvzAxisTickPolicy": 160})
     )
-    assert "datoviz_polar_guide_record_size:DvzAxisTickPolicy=160!=168|176" in other
+    assert "datoviz_polar_guide_record_size:DvzAxisTickPolicy=160!=168|176|224" in other
 
 
 def test_probe_needs_transform_symbols_sizes_and_fields(monkeypatch):
