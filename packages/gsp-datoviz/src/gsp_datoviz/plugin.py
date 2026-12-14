@@ -100,6 +100,11 @@ class DatovizProvider:
             diagnostics=(),
         )
 
+    def _composition_type(self):
+        from .figure_composition import DatovizFigureCompositionSession
+
+        return DatovizFigureCompositionSession
+
     def open_session(self, request: SessionRequest) -> BackendSession:
         from .session import DatovizSession
 

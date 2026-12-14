@@ -1,0 +1,11 @@
+{
+  "profile": "gsp.raw-figure-binding.v1",
+  "package": "datoviz",
+  "modules": ["__init__", "run", "_ctypes", "raw"],
+  "package_checks": ["capture", "__getattr__", "_facade"],
+  "entry": "run",
+  "binding_checks": ["_load_library", "_candidate_library_paths", "_configure_runtime_dirs"],
+  "symbol": "dvz_scene",
+  "library": "libdatoviz.so",
+  "override": "DATOVIZ_LIBRARY"
+}

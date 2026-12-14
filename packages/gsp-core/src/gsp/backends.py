@@ -233,8 +233,12 @@ def _entry_points_by_name() -> dict[str, metadata.EntryPoint]:
     return result
 
 
-def _load_provider(entry_point: metadata.EntryPoint) -> BackendProvider:
-    factory = entry_point.load()
+def _load_provider(
+    entry_point: metadata.EntryPoint, *, verified_factory: Any = None
+) -> BackendProvider:
+    # A pinned loader can supply its verified callable to avoid a second
+    # mutable import between the provenance check and the ordinary API check.
+    factory = entry_point.load() if verified_factory is None else verified_factory
     provider = factory()
     if not isinstance(provider, BackendProvider):
         raise BackendCompatibilityError(

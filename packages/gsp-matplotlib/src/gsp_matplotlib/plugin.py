@@ -56,6 +56,11 @@ class MatplotlibProvider:
             diagnostics=() if available else ("matplotlib is not importable",),
         )
 
+    def _composition_type(self):
+        from .figure_composition import MatplotlibFigureCompositionSession
+
+        return MatplotlibFigureCompositionSession
+
     def open_session(self, request: SessionRequest) -> BackendSession:
         from .session import MatplotlibSession
 
