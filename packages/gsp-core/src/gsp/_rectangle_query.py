@@ -15,8 +15,6 @@ from .protocol import (
     QueryResult,
     QueryScope,
     QueryStatus,
-    LogicalCoordinateRegion,
-    classify_logical_coordinate,
     negotiate_path_rectangle_capabilities,
 )
 from .protocol.ids import new_id
@@ -181,10 +179,17 @@ def check_rectangle_request(scene, layout, frame, request, capabilities):
         return frame.result(
             request, QueryStatus.STALE, "rectangle query requires both current frame identities"
         )
-    region = classify_logical_coordinate(layout, request.coordinate)
-    if region is LogicalCoordinateRegion.OUTSIDE_PANEL:
+    # The generic layout classifier includes both far edges. ITEM sampling
+    # instead assigns each physical cell to exactly one half-open rectangle.
+    x, y = request.coordinate
+
+    def inside(rect):
+        return rect.x <= x < rect.x + rect.width and rect.y <= y < rect.y + rect.height
+
+    panel = layout.only_panel()
+    if not inside(panel.panel_rect_px):
         return frame.result(request, QueryStatus.OUTSIDE_PANEL)
-    if region is not LogicalCoordinateRegion.DATA_PLOT:
+    if not inside(panel.plot_rect_px):
         return frame.result(request, QueryStatus.MISS)
     return None
 

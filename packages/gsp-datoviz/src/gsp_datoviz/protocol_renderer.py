@@ -1255,6 +1255,8 @@ class DatovizV04ProtocolRenderer:
 
     def close(self) -> None:
         """Destroy the scene when the facade exposes a destroy helper."""
+        if getattr(self, "_rectangle_read", False):
+            raise RuntimeError("renderer is reading a rectangle selection")
         if self._closed:
             return
         if self.frame_close is not None:

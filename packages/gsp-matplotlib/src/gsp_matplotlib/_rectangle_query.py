@@ -112,9 +112,12 @@ def query_rectangles(result, scene, request, capabilities, state):
     width, height = target.framebuffer_width_px, target.framebuffer_height_px
     x, y = (v * target.device_scale for v in request.coordinate)
     top = y if target.pixel_origin is PixelOrigin.TOP_LEFT else height - y
-    # Agg display space is bottom-up. Convert the selected display pixel
-    # to a buffer row only after flooring, including points exactly on an edge.
-    col, row = math.floor(x), height - 1 - math.floor(height - top)
+    # Select the half-open cell in the caller's original coordinate system.
+    # The continuous inverse below retains the original, unsnapped pointer.
+    col = math.floor(x)
+    row = (
+        math.floor(y) if target.pixel_origin is PixelOrigin.TOP_LEFT else height - 1 - math.floor(y)
+    )
     if not (0 <= col < width and 0 <= row < height):
         return frame.result(request, QueryStatus.MISS)
     mask = RendererAgg(width, height, fig.dpi)

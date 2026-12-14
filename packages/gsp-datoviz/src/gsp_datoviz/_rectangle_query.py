@@ -6,12 +6,12 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from collections.abc import Mapping
 from typing import Any
-import math
 import secrets
 
 from gsp._rectangle_query import RectangleFrame, check_rectangle_request
 from gsp.protocol import QueryStatus
 from ._mixed_query import _frame
+from ._rectangle_pixels import rectangle_pixels
 from ._state import DVZ_SCENE_TARGET_ITEM, DVZ_QUERY_CAPABILITY_ITEM, DatovizV04Unsupported
 from .native_api import (
     _panel_query,
@@ -35,6 +35,9 @@ class NativeRectangleState:
     handles: tuple[Any, ...]
     native_frame: tuple[str, str]
     revision: int
+    scene: Any
+    layout: Any
+    panel: Any
 
 
 def bind_rectangles(renderer, scene, revision):
@@ -59,7 +62,9 @@ def bind_rectangles(renderer, scene, revision):
     stamp = _frame(renderer, frame.panel_id, revision)
     if stamp is None:
         raise DatovizV04Unsupported("rectangle selection requires a committed panel frame")
-    return NativeRectangleState(frame, MappingProxyType(ids), tuple(handles), stamp, revision)
+    return NativeRectangleState(
+        frame, MappingProxyType(ids), tuple(handles), stamp, revision, scene, layout, renderer.panel
+    )
 
 
 def add_rectangles(renderer, v):
@@ -88,6 +93,16 @@ def query_rectangles(renderer, scene, request, capabilities):
     def stale(queued=False):
         return (
             getattr(renderer, "rectangle_state", None) is not state
+            or renderer._closed
+            or state.scene is not scene
+            or state.layout is not layout
+            or renderer.panel is not state.panel
+            or any(
+                run >= len(renderer.rectangle_handles.get(v.id, ()))
+                or renderer.rectangle_handles[v.id][run] is not handle
+                for (_, v, run), handle in zip(state.frame.operations, state.handles, strict=True)
+            )
+            or renderer.consumed_layout_snapshot is not layout
             or renderer.live_layout_stale
             or _frame(renderer, request.panel_id, state.revision, query_queued=queued)
             != state.native_frame
@@ -102,9 +117,12 @@ def query_rectangles(renderer, scene, request, capabilities):
         return frame.result(request, QueryStatus.FAILED, reason)
 
     dvz = renderer.dvz
-    xy = renderer._native_query_coordinate(request.coordinate)
-    if xy is None:
-        return fail("unable to map rectangle query coordinates")
+    pixels = rectangle_pixels(renderer, layout, request.coordinate)
+    if stale():
+        return frame.result(request, QueryStatus.STALE, "rectangle frame changed before selection")
+    if pixels is None:
+        return frame.result(request, QueryStatus.UNSUPPORTED, "rectangle pixel mapping not proven")
+    xy = pixels.sample
     token = secrets.randbits(63) or 1
     req = dvz.dvz_query_request()
     req.request_id = token
@@ -115,10 +133,11 @@ def query_rectangles(renderer, scene, request, capabilities):
         return fail("rectangle query enqueue failed")
     renderer._render_offscreen_frame()
     raw = dvz.DvzQueryResult()
-    if not _scene_poll_query(dvz, renderer.scene, raw):
-        return frame.result(request, QueryStatus.DROPPED, "rectangle query unresolved")
+    polled = _scene_poll_query(dvz, renderer.scene, raw)
     if stale(queued=True):
         return frame.result(request, QueryStatus.STALE, "rectangle frame changed during selection")
+    if not polled:
+        return frame.result(request, QueryStatus.DROPPED, "rectangle query unresolved")
     if (
         raw.request_id != token
         or raw.scene_id != dvz.dvz_scene_id(renderer.scene)
@@ -129,6 +148,8 @@ def query_rectangles(renderer, scene, request, capabilities):
         return fail("rectangle response identity mismatch")
     if raw.status == DVZ_QUERY_STATUS_STALE_DROPPED and not raw.hit:
         return frame.result(request, QueryStatus.DROPPED, "rectangle query discarded")
+    if not pixels.matches(raw):
+        return fail("rectangle response pixel mismatch")
     if raw.status == DVZ_QUERY_STATUS_MISS and not raw.hit:
         return frame.result(request, QueryStatus.MISS)
     if (
@@ -142,9 +163,11 @@ def query_rectangles(renderer, scene, request, capabilities):
         or not raw.has_data_position
     ):
         return fail("unresolved rectangle edge identity or inverse")
-    data = tuple(map(float, raw.data_position[:2]))
-    if not all(map(math.isfinite, data)):
-        return fail("nonfinite rectangle inverse")
+    data = pixels.inverse(renderer, raw)
+    if stale():
+        return frame.result(request, QueryStatus.STALE, "rectangle frame changed during inverse")
+    if data is None:
+        return fail("rectangle native inverse mismatch")
     try:
         return frame.hit(scene, request, state.native_ids[raw.visual_id], raw.item_id, data)
     except (ValueError, TypeError):

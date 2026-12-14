@@ -313,6 +313,8 @@ class DatovizSession:
         rectangles, prior_rectangles = check_paint_replacement(
             scene, previous_scene[0] if previous_scene else None
         )
+        if rectangles and get_ident() != self._host_owner:
+            raise RuntimeError("rectangle scenes require the session owner thread")
         prior_quads = (
             {v.id: v for v in previous_scene[0].visuals if isinstance(v, SurfaceQuadVisual)}
             if previous_scene
@@ -840,7 +842,11 @@ class DatovizSession:
         ):
             from ._rectangle_query import query_rectangles
 
-            return query_rectangles(renderer, scene, request, self.capabilities.extensions)
+            self._rectangle_read = renderer._rectangle_read = True
+            try:
+                return query_rectangles(renderer, scene, request, self.capabilities.extensions)
+            finally:
+                self._rectangle_read = renderer._rectangle_read = False
 
         if scene.figure_layers:
             return _unsupported_query_result(request, "figure layer picking is unsupported")
@@ -1140,6 +1146,7 @@ class DatovizSession:
         renderer.show(frame_count=0)
 
     def close(self) -> None:
+        self._check_rectangle_owner()
         if self._closed:
             return
         if any(c.state in ("preparing", "committing") for c in self._frame_coordinators.values()):
@@ -1176,7 +1183,20 @@ class DatovizSession:
                 f"runtime does not realize View2D scales {missing!r}"
             )
 
+    def _check_rectangle_owner(self):
+        if getattr(self, "_rectangle_read", False):
+            raise RuntimeError("session is reading a rectangle selection")
+        if (
+            any(
+                getattr(r, "rectangle_state", None) is not None
+                for r in getattr(self, "_renderers", ())
+            )
+            and get_ident() != self._host_owner
+        ):
+            raise RuntimeError("rectangle query sessions require the owner thread")
+
     def _require_open(self) -> None:
+        self._check_rectangle_owner()
         if self._closed:
             raise RuntimeError("session is closed")
         for coordinator in self._frame_coordinators.values():
