@@ -91,7 +91,7 @@ def test_calendar_reference_linear_resolver_refuses_instead_of_freezing():
         lambda: CalendarLocatorV1(maxticks=((99, 2),)),
         lambda: CalendarLocatorV1(maxticks=((0, 2), (0, 3))),
         lambda: CalendarLocatorV1(intervals=((0, (lambda: 1,)),)),
-        lambda: CalendarFormatterV1(kind="auto-date"),
+        lambda: CalendarFormatterV1(kind="unknown-date"),
         lambda: CalendarFormatterV1(format=lambda: "unsafe"),
         lambda: CalendarFormatterV1(format="%c"),
         lambda: CalendarFormatterV1(format="%"),

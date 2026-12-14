@@ -193,11 +193,31 @@ def _format(date: datetime, literal: str, formatter: CalendarFormatterV1) -> str
     return "".join(result)
 
 
+def calendar_auto_date_literal(formatter: CalendarFormatterV1, frequency: int) -> str:
+    """Select an auto literal from the locator frequency's unit in days.
+
+    This pure selection is shared by providers compiling per-frequency literals.
+    Tick intervals and the distance between positions do not affect selection.
+    """
+    if type(formatter) is not CalendarFormatterV1 or formatter.kind != "auto-date":
+        raise TypeError("auto literal selection requires an auto-date formatter")
+    units = {0: 365.0, 1: 30.0, 3: 1.0, 4: 1 / 24, 5: 1 / 1440, 6: 1 / 86400}
+    if type(frequency) is not int or frequency not in units:
+        raise CalendarResolutionError("unsupported auto-date calendar frequency")
+    unit = units[frequency]
+    return next(
+        (literal for key, literal in formatter.scaled if key >= unit), formatter.default_format
+    )
+
+
 def _labels(
-    dates: list[datetime], formatter: CalendarFormatterV1, reverse: bool
+    dates: list[datetime], formatter: CalendarFormatterV1, reverse: bool, frequency: int
 ) -> tuple[tuple[str, ...], str]:
     if formatter.kind == "date-format":
         return tuple(_format(d, formatter.format, formatter) for d in dates), ""
+    if formatter.kind == "auto-date":
+        literal = calendar_auto_date_literal(formatter, frequency)
+        return tuple(_format(d, literal, formatter) for d in dates), ""
     components = [(d.year, d.month, d.day, d.hour, d.minute, d.second) for d in dates]
     level = 5
     show_offset = formatter.show_offset
@@ -267,7 +287,9 @@ def resolve_calendar_ticks(
             "calendar source positions must be strictly increasing and distinct"
         )
     # Formatting uses source num2date rounding even when generation was exact.
-    labels, offset = _labels([_date(v, epoch) for v in values], descriptor.formatter, reverse)
+    labels, offset = _labels(
+        [_date(v, epoch) for v in values], descriptor.formatter, reverse, frequency
+    )
     try:
         return CalendarReadingsV1(values, labels, offset, request.revision)
     except ValueError as error:

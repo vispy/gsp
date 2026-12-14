@@ -279,7 +279,7 @@ class AxisProviderCapability:
                 raise ValueError(f"supports_calendar_{name} must be bool")
         for name, known in (
             ("calendar_zones", ("utc",)),
-            ("calendar_formatter_kinds", ("date-format", "concise-date")),
+            ("calendar_formatter_kinds", ("date-format", "concise-date", "auto-date")),
             ("calendar_algorithms", (CALENDAR_ALGORITHM,)),
             ("calendar_frequencies", FREQUENCIES),
             ("calendar_interval_multiples", (True, False)),

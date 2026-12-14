@@ -215,15 +215,36 @@ class CalendarFormatterV1:
     day_names: tuple[str, ...] = DAY_NAMES
     day_abbreviations: tuple[str, ...] = tuple(x[:3] for x in DAY_NAMES)
 
+    scaled: tuple[tuple[float, str], ...] = field(default=(), kw_only=True)
+    default_format: str = field(default="%Y-%m-%d", kw_only=True)
+
     def __post_init__(self) -> None:
         if (
             type(self.kind) is not str
-            or self.kind not in ("date-format", "concise-date")
+            or self.kind not in ("date-format", "concise-date", "auto-date")
             or type(self.zone) is not CalendarZoneV1
         ):
             raise ValueError("unsupported calendar formatter")
         if type(self.locale) is not str or self.locale != "C" or type(self.show_offset) is not bool:
             raise ValueError("calendar-v1 requires C locale and boolean show_offset")
+        pairs = _sequence(self.scaled, "scaled", 64)
+        normalized = []
+        seen = set()
+        for pair in pairs:
+            pair = _sequence(pair, "scaled pair", 2)
+            if len(pair) != 2:
+                raise ValueError("scaled pairs need two entries")
+            key = _real(pair[0], "scaled threshold")
+            if key <= 0 or (type(pair[0]) is int and int(key) != pair[0]):
+                raise ValueError("scaled thresholds require exact positive float64 values")
+            if key in seen:
+                raise ValueError("duplicate normalized scaled threshold")
+            seen.add(key)
+            normalized.append((key, _literal(pair[1])))
+        object.__setattr__(self, "scaled", tuple(sorted(normalized)))
+        _literal(self.default_format)
+        if self.kind != "auto-date" and (self.scaled or self.default_format != "%Y-%m-%d"):
+            raise ValueError("auto fields require auto-date formatter")
         _literal(self.format)
         for name in ("formats", "zero_formats", "offset_formats"):
             value = _sequence(getattr(self, name), name, 6)
@@ -263,7 +284,13 @@ class CalendarTickSpecV1:
         _integer(self.max_ticks, "max_ticks", 2, CALENDAR_MAX_TICKS)
 
     def to_dict(self) -> dict[str, Any]:
-        return {"schema": "gsp.calendar_tick_spec.v1", **asdict(self)}
+        data = asdict(self)
+        if self.formatter.kind == "auto-date":
+            data["formatter"]["scaled"] = [list(pair) for pair in self.formatter.scaled]
+        else:
+            del data["formatter"]["scaled"]
+            del data["formatter"]["default_format"]
+        return {"schema": "gsp.calendar_tick_spec.v1", **data}
 
     @classmethod
     def from_dict(cls, data: Any) -> CalendarTickSpecV1:
@@ -276,7 +303,21 @@ class CalendarTickSpecV1:
             ("locator", CalendarLocatorV1),
             ("formatter", CalendarFormatterV1),
         ):
-            value = _record(data[name], {f.name for f in fields(record)})
+            keys = {f.name for f in fields(record)}
+            if record is CalendarFormatterV1:
+                legacy_keys = keys - {"scaled", "default_format"}
+                candidate = data[name]
+                if type(candidate) is dict and len(candidate) == len(legacy_keys):
+                    value = _record(candidate, legacy_keys)
+                    if type(value["kind"]) is not str or value["kind"] not in (
+                        "date-format",
+                        "concise-date",
+                    ):
+                        raise ValueError("extended formatter fields required for auto-date")
+                else:
+                    value = _record(candidate, keys)
+            else:
+                value = _record(data[name], keys)
             if "zone" in value:
                 value["zone"] = CalendarZoneV1(**_record(value["zone"], {"kind"}))
             data[name] = record(**value)

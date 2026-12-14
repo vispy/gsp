@@ -1219,11 +1219,17 @@ __all__ += [
 
 from .calendar_resolver import (
     CalendarResolutionError,
+    calendar_auto_date_literal,
     calendar_required_frequency,
     resolve_calendar_ticks,
 )
 
-__all__ += ["CalendarResolutionError", "calendar_required_frequency", "resolve_calendar_ticks"]
+__all__ += [
+    "CalendarResolutionError",
+    "calendar_auto_date_literal",
+    "calendar_required_frequency",
+    "resolve_calendar_ticks",
+]
 
 from .mixed_coordinates import (
     CoordinateChannel,
