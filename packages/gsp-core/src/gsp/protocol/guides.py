@@ -55,6 +55,12 @@ class TickSpecKind(str, Enum):
     # GSP-SCENE-034: automatic ticks on a symlog axis (Matplotlib 3.11
     # SymmetricalLogLocator with LogFormatterSciNotation labels).
     AUTO_SYMLOG_V1 = "auto-symlog-v1"
+    # Matrix guides (DESIGN-r2): Matplotlib MaxNLocator(nbins=9, steps=[1, 2, 5, 10],
+    # integer=True) with plain ScalarFormatter labels, on a linear primary axis.
+    # Parameter-free; a provider without the private capability
+    # ticks.auto-maxn-integer-v1 refuses it, and a view outside its domain draws no
+    # major ticks (publication fails closed).
+    AUTO_MAXN_INTEGER_V1 = "auto-maxn-integer-v1"
     BACKEND_ADAPTED = "backend-adapted"
 
 
@@ -68,6 +74,11 @@ class MinorTickKind(str, Enum):
     # Matplotlib FixedLocator: static DATA positions.
     EXPLICIT = "explicit"
 
+
+# Matrix guides: the native committed-tick state holds at most this many ticks and
+# label bytes (DVZ_AXIS_MAX_MAJOR_STATE, DVZ_AXIS_MAJOR_LABEL_SIZE incl. NUL).
+MAX_MAXN_TICKS = 32
+MAXN_LABEL_BYTES = 32
 
 # GSP-SCENE-034 limits: at most this many explicit minor values and symlog subs.
 MAX_EXPLICIT_MINOR_TICKS = 128
@@ -299,6 +310,11 @@ class TickSpec:
     minor_visible: bool = False
     minor: MinorTickSpec | None = None
     calendar: CalendarTickSpecV1 | None = None
+    # auto-maxn-integer-v1 only: the producer's own reading of the source view (values
+    # and label text), a verification witness, never a generation parameter. A provider
+    # compares its committed native ticks with it, byte for byte, before every readback.
+    source_values: tuple[float, ...] = ()
+    source_labels: tuple[str, ...] = ()
 
     @classmethod
     def calendar_spec(cls, descriptor: CalendarTickSpecV1) -> TickSpec:
@@ -309,6 +325,18 @@ class TickSpec:
     def auto_symlog(cls, *, minor: MinorTickSpec | None = None) -> TickSpec:
         """GSP-SCENE-034 automatic symlog ticks (Matplotlib's SymmetricalLogLocator)."""
         return cls(kind=TickSpecKind.AUTO_SYMLOG_V1, target_count=None, minor=minor)
+
+    @classmethod
+    def auto_maxn_integer(
+        cls, source_values: tuple[float, ...], source_labels: tuple[str, ...]
+    ) -> TickSpec:
+        """Matrix-guide integer ticks (Matplotlib's matshow/spy MaxNLocator)."""
+        return cls(
+            kind=TickSpecKind.AUTO_MAXN_INTEGER_V1,
+            target_count=None,
+            source_values=tuple(source_values),
+            source_labels=tuple(source_labels),
+        )
 
     @classmethod
     def auto_log(cls, *, numticks: int | None = None, minor_visible: bool = True) -> TickSpec:
@@ -368,6 +396,41 @@ class TickSpec:
             raise ValueError(f"{self.kind.value} TickSpec takes no explicit values")
         if self.kind == TickSpecKind.AUTO_SYMLOG_V1 and self.target_count is not None:
             raise ValueError("auto-symlog-v1 TickSpec target_count must be None (numticks 15)")
+        values = tuple(self.source_values)
+        labels = tuple(self.source_labels)
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in values):
+            raise TypeError("TickSpec source_values must be real numbers")
+        if not all(math.isfinite(v) for v in values):
+            raise ValueError("TickSpec source_values must be finite")
+        if any(type(label) is not str for label in labels):
+            raise TypeError("TickSpec source_labels must be strings")
+        object.__setattr__(self, "source_values", tuple(float(v) for v in values))
+        object.__setattr__(self, "source_labels", labels)
+        if self.kind == TickSpecKind.AUTO_MAXN_INTEGER_V1:
+            if not 1 <= len(values) <= MAX_MAXN_TICKS or len(labels) != len(values):
+                raise ValueError(
+                    f"auto-maxn-integer-v1 TickSpec needs 1..{MAX_MAXN_TICKS} source values "
+                    "with one label each"
+                )
+            if list(self.source_values) != sorted(set(self.source_values)):
+                raise ValueError("auto-maxn-integer-v1 source_values must strictly increase")
+            if any(len(label.encode("utf-8")) >= MAXN_LABEL_BYTES for label in labels):
+                raise ValueError(
+                    f"auto-maxn-integer-v1 labels must be shorter than {MAXN_LABEL_BYTES} bytes"
+                )
+        elif values or labels:
+            raise ValueError("source_values and source_labels apply to auto-maxn-integer-v1 only")
+        if self.kind == TickSpecKind.AUTO_MAXN_INTEGER_V1 and (
+            self.explicit_values
+            or self.explicit_labels is not None
+            or self.target_count is not None
+            or self.minor is not None
+            or self.minor_visible
+        ):
+            raise ValueError(
+                "auto-maxn-integer-v1 TickSpec is parameter-free: no explicit values or "
+                "labels, target_count None and no minor ticks"
+            )
         if self.kind == TickSpecKind.EXPLICIT:
             if not self.explicit_values:
                 raise ValueError("explicit TickSpec requires explicit_values")
@@ -415,10 +478,36 @@ class AxisGuide:
     # PLAN-MATH-1 M4 (GSP-SCENE-056): markup of ``label_text``; tick labels stay plain.
     label_markup: TextMarkup = TextMarkup.PLAIN
     label_position: GuideLabelPosition = GuideLabelPosition.CENTER
+    # Matrix guides (DESIGN-r2 R5): draw this guide's major tick marks, and/or its
+    # spine, on the opposite side of the same dimension from the same committed ticks
+    # (Matplotlib tick2line with tick1line, or the opposite spine). The opposite side
+    # then belongs to this guide: no other guide of the view may sit there. Private
+    # capability guide.mirror-tick-marks-v1.
+    mirror_tick_marks: bool = False
+    mirror_spine_visible: bool = False
 
     def __post_init__(self) -> None:
         validate_id(self.id)
         validate_id(self.view_id)
+        for name in ("mirror_tick_marks", "mirror_spine_visible"):
+            if not isinstance(getattr(self, name), bool):
+                raise TypeError(f"AxisGuide {name} must be a bool")
+        if self.tick_spec.kind is TickSpecKind.AUTO_MAXN_INTEGER_V1 and (
+            self.domain_id is not None or self.converter is not None
+        ):
+            raise ValueError("auto-maxn-integer-v1 ticks apply to primary guides only")
+        if self.mirror_tick_marks and not (self.visible and self.tick_marks_visible):
+            raise ValueError("AxisGuide mirror_tick_marks needs visible tick marks")
+        if (self.mirror_tick_marks or self.mirror_spine_visible) and (
+            self.minor_grid_visible
+            or self.tick_spec.minor is not None
+            or self.tick_spec.minor_visible
+            or self.domain_id is not None
+            or self.converter is not None
+        ):
+            raise ValueError(
+                "AxisGuide mirror marks apply to primary guides without minor ticks or grid"
+            )
         if self.grid_z_order is not None and (
             isinstance(self.grid_z_order, bool) or not isinstance(self.grid_z_order, int)
         ):

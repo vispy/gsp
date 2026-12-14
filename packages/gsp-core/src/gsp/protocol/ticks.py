@@ -117,6 +117,11 @@ def _resolve_majors(
         )
     if tick_spec.kind == TickSpecKind.BACKEND_ADAPTED:
         raise ValueError("backend-adapted ticks cannot be resolved by the GSP reference resolver")
+    if tick_spec.kind == TickSpecKind.AUTO_MAXN_INTEGER_V1:
+        raise ValueError(
+            "auto-maxn-integer-v1 ticks are the provider's committed native ticks; the GSP "
+            "reference resolver does not resolve them"
+        )
     low, high = sorted((start, end))
     return _resolve_auto_linear_nice(low, high, tick_spec.target_count or 7, tick_spec.kind)
 

@@ -68,7 +68,8 @@ def test_legacy_json_without_position(guide):
 def test_position_json(guide, position):
     assert guide.label_position is GuideLabelPosition.CENTER
     # Additive color-plan fields follow the original positional record layout.
-    legacy_fields = fields(guide) if isinstance(guide, AxisGuide) else fields(guide)[:12]
+    # Matrix guides (DESIGN-r2) append mirror_tick_marks and mirror_spine_visible.
+    legacy_fields = fields(guide)[:-2] if isinstance(guide, AxisGuide) else fields(guide)[:12]
     assert legacy_fields[-1].name == "label_position"
     authored = replace(guide, label_position=position.value)
     assert authored.label_position is position

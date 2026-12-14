@@ -45,6 +45,14 @@ MINOR_TICKS_UNSUPPORTED = "GSP_AXIS_MINOR_TICKS_UNSUPPORTED"
 EXPLICIT_TICKS_OVERFLOW = "GSP_AXIS_EXPLICIT_TICKS_OVERFLOW"
 # dvz_axis_set_ticks accepts at most 64 explicit ticks per axis (it fails above that).
 EXPLICIT_TICKS_MAX = 64
+# Matrix guides (DESIGN-r2): private capabilities and fail-closed diagnostics.
+MAXN_TICKS_CAPABILITY = "ticks.auto-maxn-integer-v1"
+MIRROR_CAPABILITY = "guide.mirror-tick-marks-v1"
+MAXN_TICKS_UNSUPPORTED = "GSP_AXIS_MAXN_TICKS_UNSUPPORTED"
+MAXN_TICKS_REFUSED = "GSP_AXIS_MAXN_TICKS_REFUSED"
+MAXN_TICKS_MISMATCH = "GSP_AXIS_MAXN_TICKS_MISMATCH"
+MAXN_TICKS_STALE = "GSP_AXIS_MAXN_TICKS_STALE"
+MIRROR_UNSUPPORTED = "GSP_AXIS_MIRROR_UNSUPPORTED"
 _MINOR_SYMBOLS = ("dvz_axis_minor_tick_state", "dvz_axis_set_minor_ticks")
 
 
@@ -95,6 +103,126 @@ def symlog_ready(dvz: Any) -> bool:
     native minor contract, so symlog is advertised only with it.
     """
     return minor_ticks_ready(dvz) and hasattr(dvz, "DVZ_AXIS_SCALE_SYMLOG")
+
+
+def maxn_ticks_ready(dvz: Any) -> bool:
+    """Private capability ticks.auto-maxn-integer-v1 (matrix guides, DESIGN-r2)."""
+    policy_type = getattr(dvz, "DvzAxisTickPolicy", None) if dvz is not None else None
+    state_type = getattr(dvz, "DvzAxisMajorTickState", None) if dvz is not None else None
+    return (
+        minor_ticks_ready(dvz)
+        and "major_locator" in _struct_fields(policy_type)
+        and {"status", "generation", "count", "values", "labels"} <= _struct_fields(state_type)
+        and all(
+            hasattr(dvz, name)
+            for name in (
+                "dvz_axis_major_tick_state",
+                "DVZ_AXIS_MAJOR_LOCATOR_MAXN_INTEGER_V1",
+                "DVZ_AXIS_MAJOR_STATUS_OK",
+            )
+        )
+    )
+
+
+def mirror_ready(dvz: Any) -> bool:
+    """Private capability guide.mirror-tick-marks-v1 (matrix guides, DESIGN-r2 R5)."""
+    return dvz is not None and all(
+        hasattr(dvz, name)
+        for name in (
+            "dvz_axis_set_mirror",
+            "dvz_axis_mirror_desc",
+            "DVZ_AXIS_MIRROR_MAJOR_MARKS",
+            "DVZ_AXIS_MIRROR_SPINE",
+        )
+    )
+
+
+def private_axis_capabilities(dvz: Any) -> tuple[str, ...]:
+    """Provider-private capabilities; never part of the public AxisProviderCapability."""
+    out: tuple[str, ...] = ()
+    if maxn_ticks_ready(dvz):
+        out += (MAXN_TICKS_CAPABILITY,)
+    if mirror_ready(dvz):
+        out += (MIRROR_CAPABILITY,)
+    return out
+
+
+def apply_axis_mirror(dvz: Any, axis: Any, guide: Any) -> None:
+    """Set (or clear) the guide's mirror marks and spine on its native primary axis."""
+    if not mirror_ready(dvz):
+        if guide.mirror_tick_marks or guide.mirror_spine_visible:
+            raise DatovizV04Unsupported(
+                f"{MIRROR_UNSUPPORTED}: the Datoviz runtime cannot mirror guide {guide.id!r}"
+            )
+        return
+    desc = dvz.dvz_axis_mirror_desc()
+    parts = 0
+    if guide.mirror_tick_marks:
+        parts |= int(dvz.DVZ_AXIS_MIRROR_MAJOR_MARKS)
+    if guide.mirror_spine_visible:
+        parts |= int(dvz.DVZ_AXIS_MIRROR_SPINE)
+    desc.parts = parts
+    _require_datoviz_success(
+        dvz.dvz_axis_set_mirror(axis, ctypes.byref(desc)),
+        f"{MIRROR_UNSUPPORTED}: Datoviz refused the mirror of guide {guide.id!r}",
+    )
+
+
+class MaxnCheck:
+    """One auto-maxn-integer-v1 axis whose committed ticks gate every readback (R3)."""
+
+    __slots__ = ("guide_id", "panel_id", "axis", "spec", "base_view", "navigated", "generation")
+
+    def __init__(self, guide_id: str, panel_id: Any, axis: Any, spec: TickSpec, view: Any):
+        self.guide_id = guide_id
+        self.panel_id = panel_id
+        self.axis = axis
+        self.spec = spec
+        self.base_view = view
+        self.navigated = False
+        self.generation = 0
+
+
+def verify_committed_major_ticks(dvz: Any, checks: Any) -> None:
+    """Fail closed unless every MAXN axis committed exactly the producer's source reading.
+
+    Called after the frame is prepared and before any pixel readback (DESIGN-r2 R3/R8):
+    the status must be OK, the generation nonzero, and the committed float64 values and
+    UTF-8 labels equal to the TickSpec source witness. A navigated view fails: the
+    witness covers the static source view only.
+    """
+    for check in checks:
+        name = check.guide_id
+        if check.navigated:
+            raise DatovizV04Unsupported(
+                f"{MAXN_TICKS_STALE}: axis guide {name!r} left its source view; "
+                "auto-maxn-integer-v1 is static-only"
+            )
+        state = dvz.DvzAxisMajorTickState()
+        state.struct_size = ctypes.sizeof(dvz.DvzAxisMajorTickState)
+        _require_datoviz_success(
+            dvz.dvz_axis_major_tick_state(check.axis, ctypes.byref(state)),
+            "Datoviz major tick state query failed",
+        )
+        if int(state.status) != int(dvz.DVZ_AXIS_MAJOR_STATUS_OK) or int(state.generation) == 0:
+            raise DatovizV04Unsupported(
+                f"{MAXN_TICKS_REFUSED}: axis guide {name!r} committed no ticks "
+                f"(status {int(state.status)}, reason {int(state.reason)})"
+            )
+        count = int(state.count)
+        values = [float(state.values[i]) for i in range(count)]
+        labels = [bytes(state.labels[i]).split(b"\0", 1)[0].decode("utf-8") for i in range(count)]
+        expected = list(check.spec.source_values)
+        if (
+            len(values) != len(expected)
+            or any(a.hex() != b.hex() for a, b in zip(values, expected))
+            or labels != list(check.spec.source_labels)
+        ):
+            raise DatovizV04Unsupported(
+                f"{MAXN_TICKS_MISMATCH}: axis guide {name!r} committed {values}/{labels}, "
+                f"the source shows {expected}/{list(check.spec.source_labels)}"
+            )
+        check.generation = int(state.generation)
 
 
 def supported_minor_tick_kinds(dvz: Any) -> tuple[str, ...]:
@@ -164,7 +292,11 @@ def auto_log_spec(spec: TickSpec) -> TickSpec | None:
 
     That is auto-log-v1 and auto-symlog-v1 ticks and any GSP-SCENE-034 minor ticks.
     """
-    if spec.kind in (TickSpecKind.AUTO_LOG_V1, TickSpecKind.AUTO_SYMLOG_V1):
+    if spec.kind in (
+        TickSpecKind.AUTO_LOG_V1,
+        TickSpecKind.AUTO_SYMLOG_V1,
+        TickSpecKind.AUTO_MAXN_INTEGER_V1,
+    ):
         return spec
     return spec if spec.minor is not None else None
 
@@ -183,6 +315,18 @@ def apply_log_tick_policy(policy: Any, spec: TickSpec | None, dvz: Any = None) -
     ``minor_subs``. Explicit minor ticks are set by ``apply_minor_ticks``.
     """
     if spec is None:
+        return
+    if spec.kind is TickSpecKind.AUTO_MAXN_INTEGER_V1:
+        # Parameter-free (DESIGN-r2 R4): every other policy field keeps its default, so
+        # the theme's minimum pixel spacing set by the caller is undone here.
+        if dvz is None or not maxn_ticks_ready(dvz):
+            raise DatovizV04Unsupported(
+                f"{MAXN_TICKS_UNSUPPORTED}: the Datoviz runtime cannot generate "
+                "auto-maxn-integer-v1 ticks"
+            )
+        defaults = dvz.dvz_axis_tick_policy()
+        ctypes.memmove(ctypes.byref(policy), ctypes.byref(defaults), ctypes.sizeof(policy))
+        policy.major_locator = int(dvz.DVZ_AXIS_MAJOR_LOCATOR_MAXN_INTEGER_V1)
         return
     if spec.kind is TickSpecKind.AUTO_LOG_V1:
         if not hasattr(policy, "log_numticks"):
@@ -243,6 +387,18 @@ def refuse_unrealized_minor_ticks(dvz: Any, guides: Any) -> None:
         if guide.tick_spec.kind is TickSpecKind.AUTO_SYMLOG_V1 and not symlog_ready(dvz):
             raise DatovizV04Unsupported(
                 f"{_UNSUPPORTED}: the Datoviz runtime cannot generate auto-symlog-v1 ticks"
+            )
+        if guide.tick_spec.kind is TickSpecKind.AUTO_MAXN_INTEGER_V1 and not maxn_ticks_ready(dvz):
+            raise DatovizV04Unsupported(
+                f"{MAXN_TICKS_UNSUPPORTED}: the Datoviz runtime cannot generate "
+                f"auto-maxn-integer-v1 ticks ({guide.id!r})"
+            )
+        mirrored = getattr(guide, "mirror_tick_marks", False) or getattr(
+            guide, "mirror_spine_visible", False
+        )
+        if mirrored and not mirror_ready(dvz):
+            raise DatovizV04Unsupported(
+                f"{MIRROR_UNSUPPORTED}: the Datoviz runtime cannot mirror guide {guide.id!r}"
             )
 
 

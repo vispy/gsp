@@ -304,9 +304,35 @@ class Scene:
                     "GSP_VIEW2D_GRID_ORDER_UNSUPPORTED: grid_z_order applies to 2D panels "
                     "without a View3D"
                 )
+            if axis_guide.mirror_tick_marks or axis_guide.mirror_spine_visible:
+                opposite = {
+                    "bottom": "top",
+                    "top": "bottom",
+                    "left": "right",
+                    "right": "left",
+                }[axis_guide.side.value]
+                if any(
+                    other is not axis_guide
+                    and other.view_id == axis_guide.view_id
+                    and other.side.value == opposite
+                    for other in self.axis_guides
+                ):
+                    raise ValueError(
+                        f"axis guide {axis_guide.id!r} mirrors onto the {opposite} side, "
+                        "which another guide of the view occupies"
+                    )
             if is_extra_guide(axis_guide):
                 continue  # ARCH-AXES-2: twin and secondary guides use their own scale rules
             scale = view.x_scale if axis_guide.dimension.value == "x" else view.y_scale
+            if (
+                axis_guide.tick_spec.kind is TickSpecKind.AUTO_MAXN_INTEGER_V1
+                and not scale.is_linear
+            ):
+                raise ValueError(
+                    f"{TransformDiagnosticCode.VIEW2D_UNSUPPORTED_SCALE.value}: axis guide "
+                    f"{axis_guide.id!r} uses auto-maxn-integer-v1 ticks on a "
+                    f"{scale.kind.value} axis"
+                )
             if (
                 not scale.is_linear
                 and axis_guide.tick_spec.kind is TickSpecKind.AUTO_LINEAR_NICE_V0

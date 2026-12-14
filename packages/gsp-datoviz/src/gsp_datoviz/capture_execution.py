@@ -68,6 +68,12 @@ def capture_png_bytes(self: DatovizV04ProtocolRenderer) -> bytes:
 
 def _capture_offscreen_png_bytes(self: DatovizV04ProtocolRenderer, view: Any) -> bytes:
     self._render_offscreen_frame()
+    checks = getattr(self, "maxn_checks", None)
+    if checks:
+        from ._axis_scales import verify_committed_major_ticks
+
+        # DESIGN-r2 R3/R8: committed matrix ticks gate every readback.
+        verify_committed_major_ticks(self.dvz, checks)
 
     if all(hasattr(self.dvz, name) for name in ("dvz_view_canvas", "dvz_canvas_capture_rgba_into")):
         width = self.resolved_canvas.framebuffer_width

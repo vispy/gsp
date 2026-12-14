@@ -1454,6 +1454,8 @@ class DatovizSession:
                 for item in configure_axes2_panel(renderer, scene, panel.id):
                     if item not in self._diagnostics:
                         self._diagnostics.append(item)
+                # Matrix guides (DESIGN-r2 R5): mirrors after the native sides are final.
+                self._configure_matrix_guides(renderer, scene, panel.id)
                 titles = [guide for guide in scene.panel_text_guides if guide.panel_id == panel.id]
                 if titles and title_api_ready(self._dvz):
                     if len(titles) != 1 and (
@@ -1533,6 +1535,33 @@ class DatovizSession:
         for guide in scene.legend_guides:
             if guide.panel_id == panel_id:
                 renderer.legend_handles[guide.id] = add_legend_guide(renderer, guide)
+
+    @staticmethod
+    def _configure_matrix_guides(
+        renderer: DatovizV04ProtocolRenderer, scene: Scene, panel_id: str
+    ) -> None:
+        from ._axis_scales import MaxnCheck, apply_axis_mirror
+
+        view = scene.primary_view_for_panel(panel_id)
+        if not isinstance(view, View2D):
+            return
+        guides = primary_axis_guides(
+            tuple(guide for guide in scene.axis_guides if guide.view_id == view.id)
+        )
+        checks = renderer.maxn_checks
+        for guide in guides:
+            maxn = guide.tick_spec.kind is TickSpecKind.AUTO_MAXN_INTEGER_V1
+            mirrored = guide.mirror_tick_marks or guide.mirror_spine_visible
+            if not (maxn or mirrored):
+                continue
+            dim = "DVZ_DIM_X" if guide.dimension is AxisDimension.X else "DVZ_DIM_Y"
+            axis = renderer.dvz.dvz_panel_axis(
+                renderer.panel, getattr(renderer.dvz, dim, 0 if dim == "DVZ_DIM_X" else 1)
+            )
+            if mirrored:
+                apply_axis_mirror(renderer.dvz, axis, guide)
+            if maxn:
+                checks.append(MaxnCheck(guide.id, renderer.panel_id, axis, guide.tick_spec, view))
 
     @staticmethod
     def _configure_guides(

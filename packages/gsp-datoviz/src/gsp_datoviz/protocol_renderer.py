@@ -15,6 +15,7 @@ from gsp.frames import FrameSubscription
 from gsp.path_rendering import PathRenderingOptions
 
 from gsp.protocol import ContourBands
+from gsp.protocol import TickSpecKind
 from ._color_plan import check_color_plan, set_color_plan, needs_plan
 from gsp.protocol import (
     GuideLabelPosition,
@@ -1024,6 +1025,8 @@ class DatovizV04ProtocolRenderer:
     # ARCH-3D-1 stage 3D-5: native DATA box, CPU offset and 3D axes per retained panel.
     axes3d_panels: dict[str, Any] = field(default_factory=dict, init=False)
     axes2_panels: dict[str, Any] = field(default_factory=dict, init=False)
+    # Matrix guides (DESIGN-r2 R3): auto-maxn-integer-v1 axes verified before readback.
+    maxn_checks: list[Any] = field(default_factory=list, init=False)
     transform_adaptations: dict[str, tuple[str, ...]] = field(default_factory=dict, init=False)
     # GSP-SCENE-060: native panels whose 4-sample hint passed the runtime checks; the
     # request waits for a view's device limits (``_panel_msaa.realize_panel_msaa``).
@@ -2166,8 +2169,15 @@ class DatovizV04ProtocolRenderer:
                     NATIVE_THEME_MIN_TICK_SPACING_PT, self._native_theme_scale()
                 )
             apply_log_tick_policy(tick_policy, spec, self.dvz)
-            self.dvz.dvz_axis_set_tick_policy(axis, tick_policy)
+            result = self.dvz.dvz_axis_set_tick_policy(axis, tick_policy)
+            if spec is not None and spec.kind is TickSpecKind.AUTO_MAXN_INTEGER_V1:
+                _require_datoviz_success(
+                    result, "Datoviz refused the auto-maxn-integer-v1 tick policy"
+                )
             apply_minor_ticks(self.dvz, axis, spec)
+        for check in getattr(self, "maxn_checks", ()):
+            if check.panel_id == getattr(self, "panel_id", None) and self.view != check.base_view:
+                check.navigated = True
         if state.x_tick_values and hasattr(self.dvz, "dvz_axis_set_ticks"):
             _set_axis_ticks(self.dvz, state.x_axis, state.x_tick_values, state.x_tick_labels)
         if state.y_tick_values and hasattr(self.dvz, "dvz_axis_set_ticks"):
