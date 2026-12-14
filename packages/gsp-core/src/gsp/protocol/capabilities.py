@@ -285,7 +285,7 @@ class AxisProviderCapability:
             ("calendar_interval_multiples", (True, False)),
         ):
             values = getattr(self, name)
-            if type(values) not in (tuple, list) or len(values) > len(known):
+            if (type(values) is not tuple and type(values) is not list) or len(values) > len(known):
                 raise ValueError(f"{name} must be a bounded sequence")
             expected_type = type(known[0])
             if any(type(value) is not expected_type or value not in known for value in values):

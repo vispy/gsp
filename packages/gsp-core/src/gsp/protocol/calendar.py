@@ -70,7 +70,7 @@ DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
 
 
 def _real(value: Any, name: str) -> float:
-    if type(value) not in (int, float):
+    if type(value) is not int and type(value) is not float:
         raise ValueError(f"{name} must be a plain finite real")
     try:
         result = float(value)
@@ -88,7 +88,7 @@ def _integer(value: Any, name: str, low: int, high: int) -> int:
 
 
 def _sequence(value: Any, name: str, limit: int) -> tuple[Any, ...]:
-    if type(value) not in (tuple, list) or len(value) > limit:
+    if (type(value) is not tuple and type(value) is not list) or len(value) > limit:
         raise ValueError(f"{name} must be a bounded plain sequence")
     return tuple(value)
 

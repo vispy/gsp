@@ -259,3 +259,75 @@ def test_auto_inactive_fields_do_not_change_labels_and_unsupported_views_refuse(
         )
     with pytest.raises(CalendarResolutionError, match="microsecond"):
         resolve_calendar_ticks(descriptor, replace(request, view_limits=(0, 1e-10)))
+
+
+class EqualityHookMeta(type):
+    def __eq__(cls, other):
+        raise AssertionError("metaclass equality callback")
+
+
+class ForeignThreshold(metaclass=EqualityHookMeta):
+    def __float__(self):
+        raise AssertionError("foreign conversion callback")
+
+
+class ForeignList(list, metaclass=EqualityHookMeta):
+    def __len__(self):
+        raise AssertionError("foreign length callback")
+
+    def __iter__(self):
+        raise AssertionError("foreign iteration callback")
+
+
+class ForeignTuple(tuple, metaclass=EqualityHookMeta):
+    def __len__(self):
+        raise AssertionError("foreign length callback")
+
+    def __iter__(self):
+        raise AssertionError("foreign iteration callback")
+
+
+class ForeignString(str, metaclass=EqualityHookMeta):
+    def __len__(self):
+        raise AssertionError("foreign literal length callback")
+
+
+@pytest.mark.parametrize("route", ["constructor", "dictionary"])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"scaled": [(ForeignThreshold(), "x")]},
+        {"scaled": ForeignList([(1, "x")])},
+        {"scaled": ForeignTuple([(1, "x")])},
+        {"scaled": [ForeignList([1, "x"])]},
+        {"scaled": [ForeignTuple([1, "x"])]},
+        {"scaled": [(1, ForeignString("x"))]},
+        {"default_format": ForeignString("x")},
+    ],
+)
+def test_auto_ingress_rejects_hostile_metaclasses_before_any_hook(route, changes):
+    # Equality, conversion, length and iteration hooks all raise AssertionError;
+    # a normal ValueError proves rejection happened before any callback.
+    with pytest.raises(ValueError):
+        if route == "constructor":
+            CalendarFormatterV1(kind="auto-date", **changes)
+        else:
+            record = CalendarTickSpecV1(formatter=CalendarFormatterV1(kind="auto-date")).to_dict()
+            record["formatter"].update(changes)
+            CalendarTickSpecV1.from_dict(record)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "calendar_zones",
+        "calendar_formatter_kinds",
+        "calendar_algorithms",
+        "calendar_frequencies",
+        "calendar_interval_multiples",
+    ],
+)
+@pytest.mark.parametrize("container", [ForeignList, ForeignTuple])
+def test_calendar_capability_sequences_reject_hostile_metaclass_without_hooks(name, container):
+    with pytest.raises(ValueError, match="bounded sequence"):
+        AxisProviderCapability("auto", "test", "strict", **{name: container()})
