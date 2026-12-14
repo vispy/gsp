@@ -23,6 +23,7 @@ PATH_SINGLE_PAINT_RECTANGLE_QUERY_CAPABILITY = "query.pathvisual.single_paint.re
 PATH_SINGLE_PAINT_RECTANGLE_MAX_COUNT = 65536
 _MAX_ID = 2**63 - 1
 _SCHEMA = "gsp.path_single_paint_rectangle.v1"
+_MAX_FLOAT64_INTEGER = int(np.finfo(np.float64).max)
 
 
 class PathCoverage(str, Enum):
@@ -50,11 +51,9 @@ class PathPaintOperation:
 
 
 def _real(value: Any, name: str, *, wire: bool = False) -> float:
-    allowed = (
-        type(value) in (int, float)
-        if wire
-        else isinstance(value, (int, float, np.integer, np.floating))
-    )
+    allowed = type(value) in (int, float) if wire else isinstance(value, (int, float))
+    if not wire and isinstance(value, np.generic):
+        allowed = value.dtype.kind in "iuf"
     if isinstance(value, (bool, np.bool_)) or not allowed:
         raise ValueError(f"{name} requires a finite real number")
     try:
@@ -86,7 +85,7 @@ def _rectangles(rows: Any, count: int) -> None:
 
 def validate_path_paint(visual: PathVisual) -> None:
     """Validate opt-in intent before array ownership; never infer it from shape."""
-    from .visuals import CoordinateSpace, StrokeCap, StrokeJoin
+    from .visuals import CoordinateSpace, PathVisual, StrokeCap, StrokeJoin
 
     if type(visual.coverage) is not PathCoverage:
         raise TypeError("PathVisual coverage requires an exact PathCoverage member")
@@ -97,6 +96,12 @@ def validate_path_paint(visual: PathVisual) -> None:
         if visual.paint_operations or visual.paint_revision != 0:
             raise ValueError("legacy paths require empty paint_operations and zero paint_revision")
         return
+    if type(visual) is not PathVisual:
+        raise TypeError(
+            "single-paint rectangle coverage requires an exact PathVisual, not a subclass"
+        )
+    if type(visual.id) is not str:
+        raise TypeError("single-paint rectangle coverage requires a plain string ID")
     count = len(visual.paint_operations)
     if not 1 <= count <= PATH_SINGLE_PAINT_RECTANGLE_MAX_COUNT:
         raise ValueError("single-paint rectangle count must be in [1, 65536]")
@@ -169,9 +174,14 @@ def validate_path_rectangle_view(visual: PathVisual, view: View2D, attachment: A
     from .coord_transforms import Interpolation
     from .panels import ClipScope, View2D
     from .scales import AxisScaleKind
+    from .visuals import PathVisual
 
     if visual.coverage is not PathCoverage.SINGLE_PAINT_RECTANGLE:
         return
+    if type(visual) is not PathVisual:
+        raise TypeError(
+            "single-paint rectangle coverage requires an exact PathVisual, not a subclass"
+        )
     if (
         type(view) is not View2D
         or view.projected
@@ -289,12 +299,23 @@ def path_rectangle_from_dict(data: Any) -> PathVisual:
     dtype = data["positions_dtype"]
     if type(dtype) is not str or dtype not in ("float32", "float64"):
         raise ValueError("unsupported rectangle positions dtype")
-    rows = []
+    raw_rows = []
     for row in _list(
         data["positions"], "positions", 5 * count, 5 * PATH_SINGLE_PAINT_RECTANGLE_MAX_COUNT
     ):
-        rows.append([_real(value, "coordinate", wire=True) for value in _list(row, "position", 2)])
-    _rectangles(rows, count)
+        values = _list(row, "position", 2)
+        for value in values:
+            if type(value) not in (int, float):
+                raise ValueError("coordinate requires a plain finite real number")
+            if type(value) is float and not math.isfinite(value):
+                raise ValueError("coordinate requires a plain finite real number")
+            if type(value) is int and abs(value) > _MAX_FLOAT64_INTEGER:
+                raise ValueError("coordinate exceeds float64 representation")
+        raw_rows.append(values)
+    # Python integer equality is exact here: coercion cannot repair an open run.
+    _rectangles(raw_rows, count)
+    rows = [[_real(value, "coordinate", wire=True) for value in row] for row in raw_rows]
+    _rectangles(rows, count)  # Check binary64 storage before optional binary32 rounding.
     if dtype == "float32":
         rows = [[_float32(value) for value in row] for row in rows]
         _rectangles(rows, count)  # Refuse lossy geometry collapse before allocating an array.
@@ -337,10 +358,18 @@ def path_rectangle_required_capabilities(scene: Scene, *, query: bool = False) -
     from .panels import SCENE_PAINT_ORDER_2D_CAPABILITY
     from .visuals import PathVisual
 
-    if not any(
-        type(v) is PathVisual and v.coverage is PathCoverage.SINGLE_PAINT_RECTANGLE
-        for v in scene.visuals
-    ):
+    present = False
+    for visual in scene.visuals:
+        if (
+            isinstance(visual, PathVisual)
+            and visual.coverage is PathCoverage.SINGLE_PAINT_RECTANGLE
+        ):
+            if type(visual) is not PathVisual:
+                raise TypeError(
+                    "single-paint rectangle coverage requires an exact PathVisual, not a subclass"
+                )
+            present = True
+    if not present:
         return ()
     required = (PATH_SINGLE_PAINT_RECTANGLE_CAPABILITY, SCENE_PAINT_ORDER_2D_CAPABILITY)
     return required + ((PATH_SINGLE_PAINT_RECTANGLE_QUERY_CAPABILITY,) if query else ())

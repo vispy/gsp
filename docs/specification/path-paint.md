@@ -22,6 +22,10 @@ exact tuple and zero plain-integer revision; all former path behavior remains.
 
 ## Paint ownership and geometry
 
+An opted-in visual requires the exact `PathVisual` class and a plain string visual ID;
+subclasses remain available only under legacy coverage. Scene ingress and capability
+scans reject opted-in subclasses instead of overlooking them.
+
 An opted-in visual has 1–65,536 operations in an exact tuple. Operation ordinal i
 owns half-open run range `[i,i+1)`, its style and four authored edges. Source IDs
 are unique within the visual. Duplicates, gaps, reordering, overlaps, absent
@@ -39,8 +43,8 @@ A producer may omit a genuinely empty paint before constructing the profile; cor
 validation never silently removes an operation, including zero-alpha operations.
 
 Style is direct straight uint8 RGBA `(N,4)` and a scalar real full logical width or
-float32/64 width array `(N,)`, all finite in `(0,4096]`. Boolean, complex and
-nonnumeric widths are refused. Scalar widths and the miter limit normalize to
+float32/64 width array `(N,)`, all finite in `(0,4096]`. Boolean, complex, NumPy duration/date scalars and nonnumeric widths are refused.
+Accepted NumPy scalar numeric kinds are signed integer, unsigned integer and float. Scalar widths and the miter limit normalize to
 float. Zero alpha preserves source identity but paints and hits nothing. Zero-width
 strokes must be omitted before profile construction. Style is fixed to BUTT cap,
 MITER join and real miter limit 4.0, with no dash, scalar color encoding, extra
@@ -69,8 +73,10 @@ IDs and revision use canonical unsigned ASCII decimal strings with no redundant
 zeroes, bounded by `2^63-1`. Other counts and color bytes require plain integers.
 All arrays use exact JSON lists of required lengths and finite real values.
 Unknown keys at every level, coercive strings/bools and oversized data are refused.
-Metadata, ranges, shapes, original geometry and float32-rounded geometry/positive
-width viability are validated before array allocation. Float32 geometry collapse
+Metadata, ranges, shapes and raw typed numeric geometry are validated before
+coordinate coercion. Exact integer closure cannot be repaired by binary64 rounding.
+Binary64 target geometry and optional float32-rounded geometry/positive width viability
+are checked again before array allocation. Float32 geometry collapse
 cannot silently upgrade or degrade a source. The structural schema is
 `specs/schemas/path-single-paint-rectangle.schema.json`; geometric validity,
 matching lengths, source identity and uint63 bounds also require semantic checks.

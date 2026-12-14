@@ -1,8 +1,9 @@
 """One authored paint owns one closed rectangle run, with no legacy inference."""
 
-from dataclasses import replace
+from dataclasses import fields, replace
 import inspect
 from itertools import permutations
+from types import SimpleNamespace
 import json
 
 import numpy as np
@@ -455,3 +456,116 @@ def test_projection_and_unrequested_profiles_fail_closed_without_requiring_new_c
     )
     with pytest.raises(TypeError):
         prepare_path_rectangle_replacement(scene(), legacy)
+
+
+def test_opt_in_subclasses_are_rejected_at_construction_scene_ingress_and_capability_scan():
+    class Child(PathVisual):
+        pass
+
+    values = {field.name: getattr(rectangle(), field.name) for field in fields(PathVisual)}
+    with pytest.raises(TypeError, match="exact PathVisual"):
+        Child(**values)
+    # Model an object retained from a reader that did not enforce the new rule.
+    legacy = Child(
+        **{**values, "coverage": PathCoverage.LEGACY, "paint_operations": (), "paint_revision": 0}
+    )
+    object.__setattr__(legacy, "coverage", PathCoverage.SINGLE_PAINT_RECTANGLE)
+    object.__setattr__(legacy, "paint_operations", values["paint_operations"])
+    for clip in (ClipScope.PLOT, ClipScope.PANEL):
+        with pytest.raises(TypeError, match="exact PathVisual"):
+            scene(legacy, clip_scope=clip)
+    with pytest.raises(TypeError, match="exact PathVisual"):
+        path_rectangle_required_capabilities(SimpleNamespace(visuals=(legacy,)), query=True)
+
+
+def test_legacy_subclass_constructor_scene_and_pre_profile_digest_are_preserved():
+    class Child(PathVisual):
+        pass
+
+    Child.__module__ = "rectangle_legacy_fixture"
+    Child.__qualname__ = "Child"
+    legacy = Child(
+        "path",
+        np.array([[0.0, 0.0], [1.0, 1.0]]),
+        (2,),
+        np.array([[255, 0, 0, 255]], np.uint8),
+        1.0,
+        coordinate_space=CoordinateSpace.DATA,
+    )
+    original = Scene(
+        "scene",
+        (Panel("panel"),),
+        full_target_panel_layout("panel"),
+        visuals=(legacy,),
+        views2d=(View2D("view", "panel"),),
+        attachments=(VisualAttachment("path", "panel", "view"),),
+    )
+    assert path_rectangle_required_capabilities(original, query=True) == ()
+    # Pinned independently using archived parent 3b3985f, before these fields existed.
+    assert (
+        color_scene_fingerprint(original)
+        == "scene-color:sha256:caed84409cd86d0414b57681546f13a0b252140335ae43d55464b3da730ab838"
+    )
+
+
+@pytest.mark.parametrize("dtype", ("float32", "float64"))
+def test_raw_integer_closure_and_target_precision_are_checked_before_array_allocation(
+    dtype, monkeypatch
+):
+    origin = 2**53
+    payload = path_rectangle_to_dict(rectangle())
+    payload["positions_dtype"] = dtype
+
+    def allocate(*args, **kwargs):
+        pytest.fail("invalid integer geometry allocated an array")
+
+    monkeypatch.setattr(path_paint.np, "array", allocate)
+    for rows in (
+        [
+            [origin, 0],
+            [origin + 4, 0],
+            [origin + 4, 1],
+            [origin, 1],
+            [origin + 1, 0],
+        ],  # raw open closure
+        [
+            [origin, 0],
+            [origin + 1, 0],
+            [origin + 1, 1],
+            [origin, 1],
+            [origin, 0],
+        ],  # closed, but F64 collapses
+    ):
+        with pytest.raises(ValueError, match="distinct corners|explicit closure"):
+            path_rectangle_from_dict({**payload, "positions": rows})
+
+
+@pytest.mark.parametrize(
+    "field,value",
+    (
+        ("widths", np.timedelta64(3, "ns")),
+        ("miter_limit", np.timedelta64(4, "ns")),
+        ("widths", np.datetime64("2026-01-01")),
+        ("miter_limit", np.datetime64("2026-01-01")),
+    ),
+)
+def test_numpy_duration_and_datetime_scalars_are_not_numeric_styles(field, value):
+    with pytest.raises(ValueError, match="finite real"):
+        rectangle(**{field: value})
+
+
+@pytest.mark.parametrize("value", (np.int32(3), np.uint64(3), np.float32(3), np.float64(3)))
+def test_supported_numpy_numeric_kinds_remain_normalized_scalar_widths(value):
+    visual = rectangle(widths=value, miter_limit=np.float64(4))
+    assert type(visual.widths) is float and visual.widths == 3.0
+    assert type(visual.miter_limit) is float and visual.miter_limit == 4.0
+    assert same_value(path_rectangle_from_dict(path_rectangle_to_dict(visual)), visual)
+
+
+def test_opt_in_ids_require_plain_strings_while_legacy_ids_keep_previous_acceptance():
+    with pytest.raises(TypeError, match="plain string ID"):
+        rectangle(id=np.str_("bars"))
+    visual = rectangle(id="bars")
+    assert type(path_rectangle_to_dict(visual)["id"]) is str
+    legacy = PathVisual(np.str_("legacy"), RUN, (5,), np.array([[0, 0, 0, 255]], np.uint8), 3.0)
+    assert legacy.id == "legacy" and legacy.coverage is PathCoverage.LEGACY

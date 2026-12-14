@@ -88,7 +88,7 @@ def _hash_value(digest, value):
         chunk(b"record", (type(value).__module__ + "." + type(value).__qualname__).encode())
         for field in fields(value):
             if (
-                type(value) is PathVisual
+                isinstance(value, PathVisual)
                 and value.coverage is PathCoverage.LEGACY
                 and field.name in ("coverage", "paint_operations", "paint_revision")
             ):

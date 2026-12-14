@@ -240,7 +240,7 @@ class Scene:
                     f"attachment panel_id {attachment.panel_id!r} does not match "
                     f"view panel_id {view.panel_id!r}"
                 )
-            if type(visual) is PathVisual:
+            if isinstance(visual, PathVisual):
                 validate_path_rectangle_view(visual, view, attachment)
             if getattr(visual, "coordinate_mapping", None) is not None:
                 validate_mixed_view(visual, view)
