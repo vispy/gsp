@@ -43,13 +43,22 @@ def test_calendar_absent_on_generic_runtime():
     reason="requires native runtime and shared GPU lease",
 )
 @pytest.mark.parametrize("dimension", ["x", "y"])
-@pytest.mark.parametrize("kind", ["date-format", "concise-date"])
+@pytest.mark.parametrize("kind", ["date-format", "concise-date", "auto-date"])
 def test_native_calendar_rebased_readings_and_revisioned_queries(dimension, kind):
     import datoviz as dvz
 
     if not calendar_capabilities(dvz):
         pytest.skip("native calendar ABI absent")
-    descriptor = CalendarTickSpecV1(formatter=CalendarFormatterV1(kind=kind, format="%H:%M"))
+    if kind == "auto-date":
+        if kind not in calendar_capabilities(dvz)["calendar_formatter_kinds"]:
+            pytest.skip("native automatic calendar ABI absent")
+        descriptor = CalendarTickSpecV1(
+            formatter=CalendarFormatterV1(
+                kind=kind, scaled=((1.0, "D%d"), (1 / 24, "H%H"), (1 / 1440, "M%M"))
+            )
+        )
+    else:
+        descriptor = CalendarTickSpecV1(formatter=CalendarFormatterV1(kind=kind, format="%H:%M"))
     index = int(dimension == "y")
     times = 19723.5 + np.arange(11) * 0.02
     positions = np.column_stack((times, np.arange(11)))
@@ -166,3 +175,46 @@ def test_calendar_observer_requires_matching_runtime_and_abi():
     proxy.gsp_probe_runtime = dvz
     assert calendar_capabilities(proxy) == {}
     assert not seen
+
+
+def test_auto_date_requires_both_probe_regimes(monkeypatch):
+    from gsp_datoviz._calendar import _probe_auto_date
+
+    d = pytest.importorskip("datoviz")
+    if not hasattr(d, "DVZ_CALENDAR_AUTO_DATE"):
+        pytest.skip("native automatic calendar ABI absent")
+    assert _probe_auto_date(d)
+    original = d.dvz_calendar_resolve
+    calls = []
+
+    def corrupt_hour(*args):
+        calls.append(True)
+        rc = original(*args)
+        if len(calls) == 2:
+            args[-1]._obj.labels[0].value = b"D"
+        return rc
+
+    monkeypatch.setattr(d, "dvz_calendar_resolve", corrupt_hour)
+    assert not _probe_auto_date(d)
+    assert len(calls) == 2
+
+
+def test_native_auto_date_literal_budget_and_unselected_entry():
+    from gsp_datoviz._calendar import encode
+    from gsp_datoviz._state import DatovizV04Unsupported
+
+    d = pytest.importorskip("datoviz")
+    if "auto-date" not in calendar_capabilities(d).get("calendar_formatter_kinds", ()):
+        pytest.skip("native automatic calendar ABI absent")
+    req = CalendarResolverInputV1((0.0, 10.0), (0.0, 10.0), 640.0, 96.0, 0)
+    fmt = CalendarFormatterV1(kind="auto-date", scaled=((1e-10, "é" * 63 + "x"), (365.0, "ok")))
+    desc = CalendarTickSpecV1(formatter=fmt)
+    spec, _ = encode(d, desc, req, 0.0)
+    assert all(v.value == b"ok" for v in spec.formats)
+    assert not spec.format and not spec.show_offset
+    for changed in (
+        replace(fmt, default_format="z" * 128),
+        replace(fmt, scaled=((1e-10, "é" * 64), (365.0, "ok"))),
+    ):
+        with pytest.raises(DatovizV04Unsupported, match="127"):
+            encode(d, replace(desc, formatter=changed), req, 0.0)

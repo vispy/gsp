@@ -10,6 +10,8 @@ import numpy as np
 from gsp.protocol import (
     TickSpecKind,
     CalendarResolverInputV1,
+    CalendarTickSpecV1,
+    calendar_required_frequency,
     calendar_missing_capabilities,
     resolve_calendar_ticks,
     PathVisual,
@@ -39,6 +41,7 @@ def calendar_capabilities(dvz: Any) -> dict[str, Any]:
         )
     ):
         return {}
+    resolver_runtime = dvz
     # Do not advertise a recorder shim or a stale binding as an axis provider.
     try:
         axis = ctypes.POINTER(dvz.DvzAxis)
@@ -62,6 +65,8 @@ def calendar_capabilities(dvz: Any) -> dict[str, Any]:
                     or func.restype is not native.restype
                 ):
                     return {}
+                if name == "dvz_calendar_resolve":
+                    resolver_runtime = sys.modules["datoviz"]
                 func = native
             if (
                 not isinstance(func, ctypes._CFuncPtr)
@@ -71,13 +76,16 @@ def calendar_capabilities(dvz: Any) -> dict[str, Any]:
                 return {}
     except (AttributeError, TypeError, RuntimeError):
         return {}
+    kinds = ("date-format", "concise-date")
+    if _probe_auto_date(resolver_runtime):
+        kinds += ("auto-date",)
     return dict(
         supports_calendar_descriptor=True,
         supports_calendar_regeneration=True,
         supports_calendar_offset_reading=True,
         supports_calendar_coordinate_rebase=True,
         calendar_zones=("utc",),
-        calendar_formatter_kinds=("date-format", "concise-date"),
+        calendar_formatter_kinds=kinds,
         calendar_algorithms=("matplotlib-3.11.2",),
         calendar_max_ticks=64,
         calendar_runtime="native",
@@ -91,6 +99,43 @@ def _literal(s):
     if len(raw) >= 128:
         raise DatovizV04Unsupported("calendar format exceeds 127 UTF-8 bytes")
     return raw
+
+
+def _probe_auto_date(dvz):
+    """Check that the loaded resolver really understands the new tag and both regimes."""
+    try:
+        if int(dvz.DvzCalendarFormatter.DVZ_CALENDAR_AUTO_DATE) != 2:
+            return False
+        for high, expected, label in ((10.0, 3, b"D"), (0.5, 4, b"H")):
+            req = CalendarResolverInputV1((0.0, high), (0.0, high), 640.0, 96.0, 0)
+            spec, inp = encode(dvz, CalendarTickSpecV1(), req, 0.0)
+            spec.formatter = 2
+            spec.show_offset = 0
+            spec.format = b""
+            for i, tag in enumerate((b"Y", b"M", b"D", b"H", b"T", b"S")):
+                spec.formats[i].value = tag
+                spec.zero_formats[i].value = b""
+                spec.offset_formats[i].value = b""
+            out = dvz.DvzCalendarReadings()
+            if (
+                dvz.dvz_calendar_resolve(ctypes.byref(spec), ctypes.byref(inp), ctypes.byref(out))
+                != 0
+                or out.selected_frequency != expected
+                or not 1 <= out.count <= 64
+                or out.offset
+                or any(out.labels[i].value != label for i in range(out.count))
+            ):
+                return False
+        return True
+    except (
+        AttributeError,
+        TypeError,
+        ValueError,
+        RuntimeError,
+        OverflowError,
+        ctypes.ArgumentError,
+    ):
+        return False
 
 
 def encode(dvz, descriptor, request, origin):
@@ -108,12 +153,26 @@ def encode(dvz, descriptor, request, origin):
         spec.interval_counts[i] = len(values)
         spec.intervals[i][: len(values)] = values
     fmt = descriptor.formatter
-    spec.formatter = int(fmt.kind == "concise-date")
-    spec.show_offset = int(fmt.show_offset)
-    spec.format = _literal(fmt.format)
-    for key in ("formats", "zero_formats", "offset_formats"):
-        for i, s in enumerate(getattr(fmt, key)):
-            getattr(spec, key)[i].value = _literal(s)
+    if fmt.kind == "auto-date":
+        from gsp.protocol.calendar_resolver import calendar_auto_date_literal
+
+        if "auto-date" not in calendar_capabilities(dvz).get("calendar_formatter_kinds", ()):
+            raise DatovizV04Unsupported("native UTC calendar lacks automatic date formatting")
+        _literal(fmt.default_format)
+        for _, literal in fmt.scaled:
+            _literal(literal)
+        spec.formatter = 2
+        for i, frequency in enumerate(_FREQUENCIES[:-1]):
+            spec.formats[i].value = _literal(calendar_auto_date_literal(fmt, frequency))
+    elif fmt.kind in ("date-format", "concise-date"):
+        spec.formatter = 1 if fmt.kind == "concise-date" else 0
+        spec.show_offset = int(fmt.show_offset)
+        spec.format = _literal(fmt.format)
+        for key in ("formats", "zero_formats", "offset_formats"):
+            for i, s in enumerate(getattr(fmt, key)):
+                getattr(spec, key)[i].value = _literal(s)
+    else:
+        raise DatovizV04Unsupported("unknown UTC calendar formatter")
     inp = dvz.DvzCalendarResolverInput()
     inp.view_limits[:] = request.view_limits
     inp.data_limits[:] = request.data_limits
@@ -131,7 +190,8 @@ def verify_reading(dvz, descriptor, request, origin):
     if dvz.dvz_calendar_resolve(ctypes.byref(spec), ctypes.byref(inp), ctypes.byref(out)) != 0:
         raise DatovizV04Unsupported("native UTC calendar refused the source view")
     if (
-        out.count != len(expected.values)
+        out.selected_frequency != calendar_required_frequency(descriptor, request)
+        or out.count != len(expected.values)
         or tuple(out.positions[: out.count]) != expected.values
         or tuple(out.labels[i].value.decode() for i in range(out.count)) != expected.labels
         or out.offset.decode() != expected.offset_text

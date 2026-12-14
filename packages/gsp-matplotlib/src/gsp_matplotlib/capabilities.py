@@ -79,7 +79,7 @@ def matplotlib_axis_provider_capability() -> AxisProviderCapability:
         supports_calendar_offset_reading=True,
         supports_calendar_coordinate_rebase=True,
         calendar_zones=("utc",),
-        calendar_formatter_kinds=("date-format", "concise-date"),
+        calendar_formatter_kinds=("date-format", "concise-date", "auto-date"),
         calendar_algorithms=("matplotlib-3.11.2",),
         calendar_max_ticks=64,
         calendar_runtime="host",

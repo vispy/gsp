@@ -21,8 +21,8 @@ from gsp_matplotlib.guide_query import query_axis_guides, QueryGuideEntry
 
 
 @pytest.mark.parametrize("dimension", ["x", "y"])
-@pytest.mark.parametrize("concise", [True, False])
-def test_regenerates_current_source_readings_and_offsets(dimension, concise):
+@pytest.mark.parametrize("kind", ["date-format", "concise-date", "auto-date"])
+def test_regenerates_current_source_readings_and_offsets(dimension, kind):
     ref, actual = Figure(dpi=96), Figure(dpi=96)
     FigureCanvasAgg(ref)
     FigureCanvasAgg(actual)
@@ -30,11 +30,19 @@ def test_regenerates_current_source_readings_and_offsets(dimension, concise):
     axis = getattr(source, dimension + "axis")
     dest = getattr(target, dimension + "axis")
     loc = dates.AutoDateLocator()
-    fmt = dates.ConciseDateFormatter(loc) if concise else dates.DateFormatter("%Y-%m-%d")
+    fmt = (
+        dates.AutoDateFormatter(loc)
+        if kind == "auto-date"
+        else dates.ConciseDateFormatter(loc)
+        if kind == "concise-date"
+        else dates.DateFormatter("%Y-%m-%d")
+    )
     axis.set_major_locator(loc)
     axis.set_major_formatter(fmt)
     descriptor = CalendarTickSpecV1(
-        formatter=CalendarFormatterV1(kind="concise-date" if concise else "date-format")
+        formatter=CalendarFormatterV1(
+            kind=kind, scaled=tuple(fmt.scaled.items()) if kind == "auto-date" else ()
+        )
     )
     view = View2D("view", "panel", x_range=(19723.0, 19724.0), y_range=(19723.0, 19724.0))
     guide = AxisGuide(
