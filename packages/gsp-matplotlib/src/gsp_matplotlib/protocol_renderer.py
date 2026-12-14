@@ -1932,6 +1932,12 @@ def render_path_visual(
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
 ) -> tuple[matplotlib.patches.PathPatch, ...]:
     """Render open polyline subpaths; DATA positions3d project through the View3D."""
+    from gsp.protocol import PathCoverage
+
+    if visual.coverage is not PathCoverage.LEGACY:
+        raise ValueError(
+            "path_rectangle_unsupported: closed single-paint operations require dedicated lowering"
+        )
     positions, transform, _ = _render_line_point_positions(
         axes, visual, visual.positions, view, view3d, transform_resources
     )

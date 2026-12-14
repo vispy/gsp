@@ -737,6 +737,12 @@ def add_segment_visual(self: DatovizV04ProtocolRenderer, visual: SegmentVisual) 
 
 def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any:
     """Create and attach a Datoviz path visual."""
+    from gsp.protocol import PathCoverage
+
+    if visual.coverage is not PathCoverage.LEGACY:
+        raise DatovizV04Unsupported(
+            "path_rectangle_unsupported: closed single-paint operations require dedicated lowering"
+        )
     path_diagnostics = _datoviz_path_diagnostics(self.dvz)
     if path_diagnostics:
         raise DatovizV04Unsupported(

@@ -287,6 +287,12 @@ class DatovizSession:
         )
         from gsp.protocol.mixed_coordinates import mixed_coordinate_capabilities
 
+        from gsp.protocol import negotiate_path_rectangle_capabilities
+
+        missing = negotiate_path_rectangle_capabilities(scene, self.capabilities.extensions)
+        if missing:
+            raise DatovizV04Unsupported("; ".join(missing))
+
         missing = negotiate_surface_quad_capabilities(scene, self.capabilities.extensions)
         if missing:
             raise DatovizV04Unsupported("; ".join(missing))

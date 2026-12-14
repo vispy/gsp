@@ -202,6 +202,12 @@ class MatplotlibSession:
             raise TypeError("render() requires a gsp.Scene")
         from ._calendar import preflight_calendar
 
+        from gsp.protocol import negotiate_path_rectangle_capabilities
+
+        missing = negotiate_path_rectangle_capabilities(scene, self.capabilities.extensions)
+        if missing:
+            raise ValueError("; ".join(missing))
+
         preflight_calendar(scene, layout_snapshot, output_dpi)
         from gsp.protocol import prepare_surface_quad_replacement
 
