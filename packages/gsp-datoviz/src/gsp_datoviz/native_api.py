@@ -784,7 +784,20 @@ def _validate_visual_attach_desc_binding(desc: Any) -> None:
         )
 
 
-def _add_visual_to_panel(dvz: Any, panel: Any, visual: Any, attach_desc: Any) -> None:
+def _add_visual_to_panel(
+    dvz: Any, panel: Any, visual: Any, attach_desc: Any, *, coordinate_mapping: Any = None
+) -> None:
+    if coordinate_mapping is not None:
+        fraction_axis = (
+            dvz.DVZ_PLOT_FRACTION_AXIS_X
+            if coordinate_mapping.fraction_axis == 0
+            else dvz.DVZ_PLOT_FRACTION_AXIS_Y
+        )
+        _require_datoviz_success(
+            dvz.dvz_panel_add_visual_mixed(panel, visual, attach_desc, fraction_axis),
+            "Datoviz mixed visual panel attachment failed",
+        )
+        return
     _require_datoviz_success(
         dvz.dvz_panel_add_visual(panel, visual, attach_desc),
         "Datoviz visual panel attachment failed",

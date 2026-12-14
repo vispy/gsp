@@ -280,6 +280,19 @@ class DatovizSession:
         self._require_open()
         if not isinstance(scene, Scene):
             raise TypeError("render() requires a gsp.Scene")
+        from gsp.protocol.mixed_coordinates import mixed_coordinate_capabilities
+
+        for visual in scene.visuals:
+            if getattr(visual, "coordinate_mapping", None) is None:
+                continue
+            if layout_snapshot is not None:
+                raise ValueError("mixed coordinates require a live plot rectangle")
+            panel_id = scene.attachment_for_visual(visual.id).panel_id
+            view = scene.primary_view_for_panel(panel_id)
+            required = mixed_coordinate_capabilities(visual, view)
+            missing = set(required) - set(self.capabilities.extensions)
+            if missing:
+                raise ValueError(f"unsupported mixed coordinates: {sorted(missing)}")
         if {COLOR_PLAN_CAPABILITY, COLORBAR_TITLE_DIRECTION_CAPABILITY}.intersection(
             required_color_capabilities(scene)
         ):
@@ -801,6 +814,17 @@ class DatovizSession:
             and request.requested_extension_payload_kinds
             in ((SCALAR_COLOR_QUERY_PAYLOAD_KIND,), (SCALAR_COLOR_QUERY_V2_KIND,))
         )
+        mixed = {
+            v.id: v.coordinate_mapping
+            for v in scene.visuals_for_panel(request.panel_id)
+            if getattr(v, "coordinate_mapping", None) is not None
+        }
+        if mixed and request.scope is QueryScope.DATA:
+            from ._mixed_query import mixed_query
+
+            if "query.mixed_coordinates.v1" not in self.capabilities.extensions:
+                return _unsupported_query_result(request, "mixed coordinate query unavailable")
+            return mixed_query(renderer, request, mixed, self.scene_revision(scene.id))
         decision_request = request
         if scalar_request:
             decision_request = replace(

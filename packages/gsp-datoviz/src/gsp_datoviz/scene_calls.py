@@ -69,6 +69,8 @@ REVIEWED_SCHEMA_DIGESTS = frozenset(
         # 43 calls, 20 structs, 2 groups and SessionInfo contract are unchanged.
         # Stage 1 still refuses MATHTEXT before calling the recorder.
         "509e84410da387d559248c2783efb072e809ae5d4e4fdf9533c4deb5e6916697",
+        # GSP-VIS-023 adds the mixed attachment setter (17). Old calls and structs are unchanged.
+        "8fcf42c5286185225089de45fbecccabaa6efacd57248056ba4fac763624bd5d",
     }
 )
 

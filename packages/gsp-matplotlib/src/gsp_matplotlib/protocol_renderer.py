@@ -2433,6 +2433,14 @@ def _render_positions(
 ) -> tuple[npt.NDArray[np.float64], matplotlib.transforms.Transform]:
     transformed = transformed_positions(positions, visual.transform, transform_resources)
     if visual.coordinate_space == CoordinateSpace.DATA:
+        mapping = getattr(visual, "coordinate_mapping", None)
+        if mapping is not None:
+            if view is None or xform_plan(axes) is not None:
+                raise ValueError("mixed coordinates require a Cartesian View2D")
+            transform = (
+                axes.get_xaxis_transform() if mapping.data_axis == 0 else axes.get_yaxis_transform()
+            )
+            return np.asarray(transformed, dtype=np.float64), transform
         plan = xform_plan(axes)
         if plan is not None:
             # ARCH-XFORM-1: producer DATA values; the projection runs in the artist transform.

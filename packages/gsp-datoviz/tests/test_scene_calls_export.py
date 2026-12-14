@@ -885,3 +885,25 @@ def test_cold_processes_without_a_vulkan_driver_export_identical_bytes() -> None
     first, second = _run(code, **env), _run(code, **env)
     assert first == second
     assert first == export.export_scene_calls(_full_scene()).manifest()
+
+
+@needs_runtime
+def test_mixed_attachment_roundtrips_without_changing_ordinary_binding():
+    from gsp.protocol import CoordinateMapping2D
+
+    runtime = export.scene_calls_status()
+    if runtime.schema_digest != "8fcf42c5286185225089de45fbecccabaa6efacd57248056ba4fac763624bd5d":
+        pytest.skip("mixed scene-call setter requires the reviewed GSP-VIS-023 runtime")
+    path = PathVisual(
+        "line:ref",
+        np.array([[0.2, 0], [0.8, 0]], np.float64),
+        (2,),
+        _rgba(RED),
+        3.0,
+        coordinate_space=CoordinateSpace.DATA,
+        coordinate_mapping=CoordinateMapping2D("plot-fraction", "data"),
+    )
+    result = export.export_scene_calls(_scene(_points(), path))
+    assert result.call_counts["dvz_panel_add_visual_mixed"] == 1
+    assert result.call_counts["dvz_panel_add_visual"] == 1
+    _replay(result.packet, result.arena)

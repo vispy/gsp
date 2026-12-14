@@ -93,6 +93,8 @@ def geometry_reason(
     renderer: Any, visual: PathVisual, positions: npt.NDArray[Any], view: object
 ) -> str | None:
     """Check adapted (n, 3) positions against the supported envelope subset."""
+    if visual.coordinate_mapping is not None:
+        return "ineligible_mixed_coordinates"
     if visual.coordinate_space is not CoordinateSpace.DATA:
         return "ineligible_coordinate_space"
     # ``view`` is the panel's View2D, or None for 3D and viewless panels.

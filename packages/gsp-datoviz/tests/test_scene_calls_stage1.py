@@ -59,6 +59,7 @@ def test_only_the_reviewed_integrated_contracts_are_accepted() -> None:
         {
             "a88a2a8c4f2786571d4c0c530264bf0c01d8a32a1e6ad8dff9dfffccf50078a7",
             "509e84410da387d559248c2783efb072e809ae5d4e4fdf9533c4deb5e6916697",
+            "8fcf42c5286185225089de45fbecccabaa6efacd57248056ba4fac763624bd5d",
         }
     )
     assert not export.REVIEWED_SCHEMA_DIGESTS & set(STALE_DIGESTS)

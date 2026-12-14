@@ -437,6 +437,12 @@ def add_primitive_visual(self: DatovizV04ProtocolRenderer, visual: PrimitiveVisu
             "primitivevisual_capability_unsupported: " + ", ".join(diagnostics)
         )
     topology_name = _PRIMITIVE_TOPOLOGY_NAMES[visual.topology]
+    if visual.coordinate_mapping is not None and (
+        self._cpu_map_data_visuals_to_view
+        or active_data_offset(self) is not None
+        or self.consumed_layout_snapshot is not None
+    ):
+        raise DatovizV04Unsupported("mixed coordinates require a retained 2D data transform")
     positions = _positions_3d(
         _adapt_visual_positions(
             visual.id,
@@ -471,6 +477,7 @@ def add_primitive_visual(self: DatovizV04ProtocolRenderer, visual: PrimitiveVisu
             coord_space=self._visual_coord_space(visual.coordinate_space),
             z_layer=self.grid_band,
         ),
+        coordinate_mapping=visual.coordinate_mapping,
     )
     encoding = visual.color_encoding
     if not is_3d and visual.topology is PrimitiveTopology.TRIANGLE_LIST and encoding is not None:
@@ -736,6 +743,12 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
             f"Datoviz v0.4 path facade is unavailable: {', '.join(path_diagnostics)}"
         )
 
+    if visual.coordinate_mapping is not None and (
+        self._cpu_map_data_visuals_to_view
+        or active_data_offset(self) is not None
+        or self.consumed_layout_snapshot is not None
+    ):
+        raise DatovizV04Unsupported("mixed coordinates require a retained 2D data transform")
     positions = _positions_3d(
         _adapt_visual_positions(
             visual.id,
@@ -795,6 +808,7 @@ def add_path_visual(self: DatovizV04ProtocolRenderer, visual: PathVisual) -> Any
             coord_space=self._visual_coord_space(visual.coordinate_space),
             z_layer=self.grid_band,
         ),
+        coordinate_mapping=visual.coordinate_mapping,
     )
     self.visuals[visual.id] = dvz_visual
     if visual.color_encoding is not None:

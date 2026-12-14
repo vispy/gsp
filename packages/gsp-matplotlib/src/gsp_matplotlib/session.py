@@ -57,6 +57,7 @@ from gsp.protocol import (
     PrimitiveVisual,
     PrimitiveTopology,
     QueryHitPolicy,
+    QueryPayload,
     QueryStatus,
     QueryRequest,
     QueryResult,
@@ -198,6 +199,19 @@ class MatplotlibSession:
         self._require_open()
         if not isinstance(scene, Scene):
             raise TypeError("render() requires a gsp.Scene")
+        from gsp.protocol.mixed_coordinates import mixed_coordinate_capabilities
+
+        for visual in scene.visuals:
+            if getattr(visual, "coordinate_mapping", None) is None:
+                continue
+            if layout_snapshot is not None:
+                raise ValueError("mixed coordinates require a live plot rectangle")
+            panel_id = scene.attachment_for_visual(visual.id).panel_id
+            view = scene.primary_view_for_panel(panel_id)
+            required = mixed_coordinate_capabilities(visual, view)
+            missing = set(required) - set(self.capabilities.extensions)
+            if missing:
+                raise ValueError(f"unsupported mixed coordinates: {sorted(missing)}")
         if {COLOR_PLAN_CAPABILITY, COLORBAR_TITLE_DIRECTION_CAPABILITY}.intersection(
             required_color_capabilities(scene)
         ):
@@ -805,7 +819,58 @@ class MatplotlibSession:
                 f"{effective_request.requested_extension_payload_kinds}",
             )
 
+        mixed_panel = effective_request.scope is QueryScope.DATA and any(
+            getattr(v, "coordinate_mapping", None) is not None
+            for v in scene.visuals_for_panel(request.panel_id)
+        )
+        if mixed_panel:
+            if (
+                "query.mixed_coordinates.v1" not in self.capabilities.extensions
+                or effective_request.hit_policy is not QueryHitPolicy.FRONTMOST
+                or effective_request.requested_extension_payload_kinds
+                or set(effective_request.requested_payload)
+                - {QueryPayload.IDENTITY, QueryPayload.COORDINATE}
+            ):
+                return unsupported_query_result(
+                    request, "mixed queries support frontmost identity and coordinates"
+                )
+            original = result.view_snapshot_id_for_panel(request.panel_id)
+            revision = self.scene_revision(scene.id)
+            view_id = f"view:mixed:{revision}:{original}"
+            layout_snapshot_id = f"layout:mixed:{revision}:{layout_snapshot_id}"
+            if request.layout_snapshot_id not in (
+                None,
+                layout_snapshot_id,
+            ) or request.view_snapshot_id not in (None, view_id):
+                return QueryResult(
+                    request.id,
+                    QueryStatus.STALE,
+                    False,
+                    request.coordinate,
+                    diagnostic="mixed frame changed",
+                    layout_snapshot_id=layout_snapshot_id,
+                    view_snapshot_id=view_id,
+                )
+            effective_request = replace(
+                effective_request, view_snapshot_id=view_id, layout_snapshot_id=layout_snapshot_id
+            )
+
+        def mixed_eligible(visual: Any) -> bool:
+            return (
+                mixed_panel
+                and isinstance(visual, (PathVisual, PrimitiveVisual))
+                and visual.positions.shape[1] == 2
+                and visual.coordinate_space is CoordinateSpace.DATA
+                and visual.transform is None
+                and (
+                    isinstance(visual, PathVisual)
+                    or visual.topology is PrimitiveTopology.TRIANGLE_LIST
+                )
+            )
+
         def queryable(visual: Any) -> bool:
+            if mixed_eligible(visual):
+                return True
             return isinstance(visual, _QUERYABLE_VISUAL_TYPES) or (
                 scalar_request
                 and (
@@ -845,7 +910,13 @@ class MatplotlibSession:
             else effective_request
         )
         if (
-            point_only
+            (
+                point_only
+                or (
+                    mixed_panel
+                    and all(mixed_eligible(v) for v in scene.visuals_for_panel(request.panel_id))
+                )
+            )
             and effective_request.scope is QueryScope.DATA
             and not effective_request.requested_extension_payload_kinds
         ):
@@ -858,6 +929,8 @@ class MatplotlibSession:
                 effective_request,
                 decision.diagnostic or "Matplotlib query request is unsupported",
             )
+
+        from ._mixed_query import mixed_query
 
         query_axes = result.axes_for_panel(request.panel_id)
         entries = tuple(
@@ -873,6 +946,8 @@ class MatplotlibSession:
                         active_view if isinstance(active_view, View2D) else None,
                     )
                     if isinstance(visual, PointVisual)
+                    else mixed_query(scene, result, visual)
+                    if mixed_eligible(visual)
                     else scalar_path_query(scene, result, visual)
                     if isinstance(visual, PathVisual)
                     else scalar_triangle_query(

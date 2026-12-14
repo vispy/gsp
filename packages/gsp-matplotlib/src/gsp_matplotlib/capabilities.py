@@ -205,6 +205,12 @@ def capability_snapshot() -> CapabilitySnapshot:
         output_formats=("png", "svg", "pdf"),
         extensions=(
             *(COLOR_PLAN_CAPABILITY, COLORBAR_QUERY_V2_CAPABILITY, COLOR_SCENE_UPDATE_CAPABILITY),
+            *(
+                f"{family}.mixed_coordinates.{scale}.v1"
+                for family in ("pathvisual", "primitivevisual.span")
+                for scale in ("linear", "log", "symlog")
+            ),
+            "query.mixed_coordinates.v1",
             GUIDE_LABEL_POSITION_CAPABILITY,
             COLORBAR_TITLE_DIRECTION_CAPABILITY,
             TILED_IMAGE_EXTENSION_CAPABILITY,

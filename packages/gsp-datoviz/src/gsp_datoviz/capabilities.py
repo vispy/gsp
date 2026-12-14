@@ -297,6 +297,38 @@ def datoviz_single_mesh_pick_ready(dvz: Any) -> bool:
         return False
 
 
+def _mixed_capabilities(dvz: Any) -> tuple[str, ...]:
+    if not callable(getattr(dvz, "dvz_panel_add_visual_mixed", None)) or not all(
+        getattr(dvz, f"DVZ_PLOT_FRACTION_AXIS_{name}", None) == value
+        for name, value in (("X", 1), ("Y", 2))
+    ):
+        return ()
+    result = []
+    for family, constructor in (
+        ("pathvisual", "dvz_path"),
+        ("primitivevisual.span", "dvz_primitive"),
+    ):
+        if callable(getattr(dvz, constructor, None)):
+            for scale in ("linear", "log", "symlog"):
+                if scale == "linear" or callable(getattr(dvz, "dvz_panel_set_scale", None)):
+                    result.append(f"{family}.mixed_coordinates.{scale}.v1")
+    if result and all(
+        callable(getattr(dvz, name, None))
+        for name in (
+            "dvz_visual_id",
+            "dvz_panel_data_to_position",
+            "DvzPanelFrameInfo",
+            "dvz_panel_query_px",
+            "dvz_scene_poll_query",
+            "dvz_panel_resolve_frame",
+            "dvz_panel_frame_info",
+            "dvz_panel_frame_unref",
+        )
+    ):
+        result.append("query.mixed_coordinates.v1")
+    return tuple(result)
+
+
 def _opaque_disc_inset_ready(dvz: ModuleType | Any | None) -> bool:
     """Older libraries expose the style but clamp widths and lose coverage at the inner edge."""
     probe = getattr(dvz, "dvz_marker_opaque_inset_supported", None)
@@ -977,6 +1009,7 @@ def gsp_capability_snapshot_from_datoviz(
                 if color_plan_ready(dvz)
                 else ()
             ),
+            *_mixed_capabilities(dvz),
             *(("markervisual.disc.opaque_inset.v1",) if _opaque_disc_inset_ready(dvz) else ()),
             *((GUIDE_LABEL_POSITION_CAPABILITY,) if label_position_ready(dvz) else ()),
             *((COLORBAR_TITLE_DIRECTION_CAPABILITY,) if title_direction_ready(dvz) else ()),
