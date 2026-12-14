@@ -289,14 +289,15 @@ class DatovizSession:
 
         from gsp.protocol import negotiate_path_rectangle_capabilities
 
-        missing = negotiate_path_rectangle_capabilities(scene, self.capabilities.extensions)
+        extensions = getattr(self.capabilities, "extensions", ())
+        missing = negotiate_path_rectangle_capabilities(scene, extensions)
         if missing:
             raise DatovizV04Unsupported("; ".join(missing))
 
-        missing = negotiate_surface_quad_capabilities(scene, self.capabilities.extensions)
+        missing = negotiate_surface_quad_capabilities(scene, extensions)
         if missing:
             raise DatovizV04Unsupported("; ".join(missing))
-        previous_scene = self._scene_renderers.get(scene.id)
+        previous_scene = getattr(self, "_scene_renderers", {}).get(scene.id)
         quads = [v for v in scene.visuals if isinstance(v, SurfaceQuadVisual)]
         prior_quads = (
             {v.id: v for v in previous_scene[0].visuals if isinstance(v, SurfaceQuadVisual)}
@@ -1206,13 +1207,17 @@ class DatovizSession:
         from ._calendar import prepare_calendar, install_calendar, local_visual
         from .capabilities import DATOVIZ_V04_AXIS_PROVIDER
 
-        calendar_plans = prepare_calendar(
-            scene,
-            self._dvz,
-            self.capabilities.axis_provider(DATOVIZ_V04_AXIS_PROVIDER),
-            layout_snapshot,
-            self._scene_revisions.get(scene.id, -1) + 1,
-        )
+        from gsp.protocol import TickSpecKind
+
+        calendar_plans = {}
+        if any(guide.tick_spec.kind is TickSpecKind.CALENDAR_V1 for guide in scene.axis_guides):
+            calendar_plans = prepare_calendar(
+                scene,
+                self._dvz,
+                self.capabilities.axis_provider(DATOVIZ_V04_AXIS_PROVIDER),
+                layout_snapshot,
+                self._scene_revisions.get(scene.id, -1) + 1,
+            )
         first_panel = scene.panels[0]
         first_view = scene.primary_view_for_panel(first_panel.id)
         first_layout = (
@@ -1276,7 +1281,8 @@ class DatovizSession:
                 ):
                     self._diagnostics.append(VIEW3D_TRANSLUCENT_WBOIT_ADAPTATION)
                 self._configure_guides(renderer, scene, panel.id)
-                install_calendar(renderer, view)
+                if calendar_plans:
+                    install_calendar(renderer, view)
                 # ARCH-POLAR-1 P6: the native polar axes, after the projection.
                 configure_polar_guide_panel(renderer, scene, panel.id)
                 # ARCH-AXES-2: sides, twin domains and secondary axes, before attachments.

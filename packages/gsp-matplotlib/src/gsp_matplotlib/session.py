@@ -204,7 +204,8 @@ class MatplotlibSession:
 
         from gsp.protocol import negotiate_path_rectangle_capabilities
 
-        missing = negotiate_path_rectangle_capabilities(scene, self.capabilities.extensions)
+        extensions = getattr(self.capabilities, "extensions", ())
+        missing = negotiate_path_rectangle_capabilities(scene, extensions)
         if missing:
             raise ValueError("; ".join(missing))
 
@@ -212,7 +213,7 @@ class MatplotlibSession:
         from gsp.protocol import prepare_surface_quad_replacement
 
         quads = [v for v in scene.visuals if isinstance(v, SurfaceQuadVisual)]
-        prior = self._scene_results.get(scene.id)
+        prior = getattr(self, "_scene_results", {}).get(scene.id)
         prior_quads = (
             {v.id: v for v in prior[0].visuals if isinstance(v, SurfaceQuadVisual)} if prior else {}
         )
