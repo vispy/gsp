@@ -78,8 +78,8 @@ def test_native_errors_are_not_ignored():
 
 
 def test_capability_follows_the_runtime_api():
-    import datoviz
 
+    datoviz = pytest.importorskip("datoviz")
     caps = gsp_capability_snapshot_from_datoviz(None, dvz=datoviz)
     assert caps.supports_extension(SCENE_PAINT_ORDER_2D_CAPABILITY) == paint_order_ready(datoviz)
 

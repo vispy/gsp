@@ -126,8 +126,8 @@ def test_style_lowering_sets_or_refuses_tick_label_visibility() -> None:
 
 
 def test_capabilities_advertise_links_and_follow_the_style_field() -> None:
-    import datoviz
 
+    datoviz = pytest.importorskip("datoviz")
     caps = gsp_capability_snapshot_from_datoviz(None, dvz=datoviz)
     assert caps.layout_capability.view2d_links == "native"
     provider = caps.axis_providers[0]

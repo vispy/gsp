@@ -17,8 +17,8 @@ native = pytest.mark.skipif(
 
 
 def test_capability_follows_the_padding_api() -> None:
-    import datoviz
 
+    datoviz = pytest.importorskip("datoviz")
     caps = gsp_capability_snapshot_from_datoviz(None, dvz=datoviz)
     expected = "adapted" if fixed_aspect_api_ready(datoviz) else "unsupported"
     assert caps.layout_capability.view2d_box_aspect == expected

@@ -25,9 +25,9 @@ def test_plot_faces_are_refused_without_the_native_api_or_with_alpha():
 
 
 def test_installed_runtime_advertises_the_plot_face_when_present():
-    import datoviz
     from gsp_datoviz.capabilities import datoviz_v04_capability_snapshot
 
+    datoviz = pytest.importorskip("datoviz")
     expected = "opaque" if plot_background_ready(datoviz) else "unsupported"
     snapshot = datoviz_v04_capability_snapshot()
     assert snapshot.layout_capability.view2d_plot_background == expected

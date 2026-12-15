@@ -66,9 +66,9 @@ def test_default_guides_point_outward():
 
 
 def test_capability_follows_the_runtime():
-    import datoviz
     from gsp_datoviz.capabilities import gsp_capability_snapshot_from_datoviz
 
+    datoviz = pytest.importorskip("datoviz")
     caps = gsp_capability_snapshot_from_datoviz(None, dvz=datoviz)
     assert caps.axis_providers[0].supports_tick_direction == tick_direction_ready(datoviz)
 

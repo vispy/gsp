@@ -16,8 +16,8 @@ native = pytest.mark.skipif(
 
 
 def test_capability_is_adapted_only_with_the_native_apis() -> None:
-    import datoviz
 
+    datoviz = pytest.importorskip("datoviz")
     caps = gsp_capability_snapshot_from_datoviz(None, dvz=datoviz)
     assert caps.layout_capability.view2d_fixed_aspect == "adapted"
     bare = gsp_capability_snapshot_from_datoviz(None, dvz=None)

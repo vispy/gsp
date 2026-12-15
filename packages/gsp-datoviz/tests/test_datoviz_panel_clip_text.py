@@ -19,8 +19,8 @@ native = pytest.mark.skipif(
 
 
 def test_capability_follows_the_placement_flag() -> None:
-    import datoviz
 
+    datoviz = pytest.importorskip("datoviz")
     caps = gsp_capability_snapshot_from_datoviz(None, dvz=datoviz)
     assert caps.layout_capability.panel_clip_text == panel_clip_text_ready(datoviz)
 
@@ -66,6 +66,7 @@ def test_other_visuals_refuse_panel_scope() -> None:
     from gsp.backends import SessionRequest
     from gsp_datoviz.session import DatovizSession
 
+    pytest.importorskip("datoviz")
     scene = edge_text_scene()
     scene = replace(
         scene,

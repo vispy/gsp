@@ -74,8 +74,8 @@ def test_layout_with_grids_is_refused_without_the_native_solver():
 
 
 def test_capability_follows_the_runtime_api():
-    import datoviz
 
+    datoviz = pytest.importorskip("datoviz")
     caps = gsp_capability_snapshot_from_datoviz(None, dvz=datoviz)
     expected = aligned_grid_ready(datoviz)
     assert caps.supports_extension(LAYOUT_ALIGNED_RESERVES_CAPABILITY) == expected

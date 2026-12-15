@@ -77,8 +77,8 @@ class _Old:
 
 
 def test_capability_follows_the_native_entry_point() -> None:
-    import datoviz
 
+    datoviz = pytest.importorskip("datoviz")
     caps = gsp_capability_snapshot_from_datoviz(None, dvz=datoviz)
     advertised = PATH_VISUAL_DASH_CAPABILITY in caps.view3d_capabilities
     assert advertised == path_dash_ready(datoviz) == hasattr(datoviz, PATH_DASH_SETTER)

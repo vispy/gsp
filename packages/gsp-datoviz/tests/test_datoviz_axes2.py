@@ -371,6 +371,7 @@ def test_session_refuses_axes2_by_name_without_the_capability():
     from gsp.backends import SessionRequest
     from gsp_datoviz.session import DatovizSession
 
+    pytest.importorskip("datoviz")
     session = DatovizSession(request=SessionRequest())
     try:
         if session.capabilities.layout_capability.view2d_axes:

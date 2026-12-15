@@ -239,8 +239,8 @@ def test_minor_tick_style_and_colours_reach_the_native_style():
 
 
 def test_installed_runtime_policy_accepts_the_minor_fields():
-    import datoviz
 
+    datoviz = pytest.importorskip("datoviz")
     if not minor_ticks_ready(datoviz):
         pytest.skip("Datoviz wheel predates the native minor-tick contract r2")
     policy = datoviz.dvz_axis_tick_policy()

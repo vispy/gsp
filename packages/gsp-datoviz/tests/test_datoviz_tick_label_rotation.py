@@ -19,8 +19,8 @@ native = pytest.mark.skipif(
 
 
 def test_capability_follows_the_axis_style_fields() -> None:
-    import datoviz
 
+    datoviz = pytest.importorskip("datoviz")
     caps = gsp_capability_snapshot_from_datoviz(None, dvz=datoviz)
     assert caps.axis_providers[0].supports_tick_label_rotation == tick_label_rotation_ready(datoviz)
 

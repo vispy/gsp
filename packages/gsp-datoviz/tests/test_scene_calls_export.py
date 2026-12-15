@@ -632,6 +632,7 @@ def test_session_takes_the_facade_through_its_constructor() -> None:
     from gsp.backends import SessionRequest
     from gsp_datoviz.session import DatovizSession
 
+    pytest.importorskip("datoviz")
     facade = object()
     with DatovizSession(request=SessionRequest(), dvz_facade=facade) as session:
         assert session._dvz is facade

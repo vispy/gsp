@@ -19,8 +19,8 @@ native = pytest.mark.skipif(
 
 
 def test_capability_follows_the_sampling_enum() -> None:
-    import datoviz
 
+    datoviz = pytest.importorskip("datoviz")
     caps = gsp_capability_snapshot_from_datoviz(None, dvz=datoviz)
     advertised = IMAGE_VISUAL_HANNING_CAPABILITY in caps.view3d_capabilities
     assert advertised == image_hanning_ready(datoviz)

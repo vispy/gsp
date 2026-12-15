@@ -227,9 +227,9 @@ def test_rejected_or_ineffective_placements_are_refused():
 
 
 def test_capability_follows_the_runtime_api():
-    import datoviz
     from gsp_datoviz.capabilities import datoviz_v04_axis_provider_capability
 
+    datoviz = pytest.importorskip("datoviz")
     capability = datoviz_v04_axis_provider_capability(datoviz)
     assert capability.supports_grid_z_order == grid_order_ready(datoviz)
 

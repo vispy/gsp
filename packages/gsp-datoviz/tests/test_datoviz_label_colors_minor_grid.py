@@ -96,8 +96,8 @@ def test_runtimes_without_the_fields_refuse_and_do_not_advertise():
 
 
 def test_installed_runtime_advertises_gsp_scene_036_when_present():
-    import datoviz
 
+    datoviz = pytest.importorskip("datoviz")
     fields = {f[0] for f in datoviz.DvzAxisStyle._fields_}
     assert _minor_grid_ready(datoviz) == ("show_minor_grid" in fields)
     assert _label_colors_ready(datoviz) == ("has_tick_label_color" in fields)

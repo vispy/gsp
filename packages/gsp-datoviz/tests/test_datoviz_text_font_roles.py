@@ -15,6 +15,7 @@ def test_serif_and_monospace_roles_are_refused(role: FontRole) -> None:
     from gsp_datoviz.session import DatovizSession
     from gsp_datoviz.visual_lowering import DatovizV04Unsupported
 
+    pytest.importorskip("datoviz")
     scene = edge_text_scene(ClipScope.PLOT)
     scene = replace(
         scene,

@@ -35,8 +35,8 @@ def test_axes_text_is_refused_without_the_plot_anchor() -> None:
 
 
 def test_capability_follows_the_plot_anchor() -> None:
-    import datoviz
 
+    datoviz = pytest.importorskip("datoviz")
     caps = gsp_capability_snapshot_from_datoviz(None, dvz=datoviz)
     assert caps.layout_capability.axes_text == axes_text_ready(datoviz)
 

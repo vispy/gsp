@@ -309,8 +309,8 @@ def test_native_errors_are_not_ignored():
 
 
 def test_capability_follows_the_runtime_scopes(monkeypatch):
-    import datoviz
 
+    datoviz = pytest.importorskip("datoviz")
     raw = datoviz.dvz_capability_snapshot()
     caps = gsp_capability_snapshot_from_datoviz(raw, dvz=datoviz)
     raw_fields = caps.metadata.get("datoviz_raw_capabilities")
