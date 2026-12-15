@@ -125,6 +125,22 @@ def aligned_panel_ids(renderer: Any) -> frozenset[str]:
     return frozenset(getattr(renderer, "_aligned_panel_ids", ()))
 
 
+def set_navigation_reserve(renderer: Any, panel_id: str, enabled: bool) -> bool:
+    """Let native label measurement anticipate ticks moving to either end of a live axis."""
+    if panel_id not in aligned_panel_ids(renderer):
+        return False
+    setter = getattr(renderer.dvz, "dvz_panel_set_navigation_reserve", None)
+    if not callable(setter):
+        return False
+    from .native_api import _require_datoviz_success
+
+    _require_datoviz_success(
+        setter(renderer._panel_states[panel_id].panel, enabled),
+        "configuring aligned navigation margins failed",
+    )
+    return True
+
+
 def hold_navigation_reserve(renderer: Any, panel_id: str) -> Any:
     """Keep the original tick bands when a pan moves an end label out of view.
 

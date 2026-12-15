@@ -40,7 +40,11 @@ from gsp.protocol.view3d import (
     Zoom3DPayload,
 )
 
-from ._aligned_grid import hold_navigation_reserve, restore_navigation_reserve
+from ._aligned_grid import (
+    hold_navigation_reserve,
+    restore_navigation_reserve,
+    set_navigation_reserve,
+)
 from ._state import (
     DVZ_INPUT_EVENT_POINTER,
     DVZ_INPUT_EVENT_RESIZE,
@@ -253,6 +257,9 @@ class _DatovizLiveView2DNavigation:
         self._refresh_panel_rect = False
         self._pending_resize: _PendingResize | None = None
         self._original_reserve: Any = None
+        self._navigation_reserve = consumed_layout is None and set_navigation_reserve(
+            renderer, view.panel_id, True
+        )
         self._rect_serial: int | None = None
         self.layout_stale = False
 
@@ -300,6 +307,9 @@ class _DatovizLiveView2DNavigation:
             unsubscribe_event = getattr(self.renderer.dvz, "dvz_input_unsubscribe_event", None)
             if unsubscribe_event is not None:
                 unsubscribe_event(self.router, self.handle_input_event, None)
+        self.restore_reserve()
+        if self._navigation_reserve:
+            set_navigation_reserve(self.renderer, self.view.panel_id, False)
         self._closed = True
 
     def handle_input_event(self, _router: Any, event_ptr: Any, _user_data: Any) -> None:

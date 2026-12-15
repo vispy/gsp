@@ -496,3 +496,24 @@ def test_navigation_floors_measured_bands_and_end_labels_without_losing_authored
     del dvz.dvz_panel_get_min_reserve
     assert hold_navigation_reserve(renderer, "p") is None
     assert len(applied) == 2
+
+
+def test_navigation_measurement_is_opt_in_for_aligned_panels_on_capable_bindings():
+    from gsp_datoviz._aligned_grid import set_navigation_reserve
+
+    changes = []
+    dvz = SimpleNamespace()
+    renderer = SimpleNamespace(
+        dvz=dvz, _aligned_panel_ids={"p"}, _panel_states={"p": SimpleNamespace(panel=7)}
+    )
+    assert not set_navigation_reserve(renderer, "p", True)
+
+    def toggle(panel, enabled):
+        changes.append((panel, enabled))
+        return 0
+
+    dvz.dvz_panel_set_navigation_reserve = toggle
+    assert not set_navigation_reserve(renderer, "other", True)
+    assert set_navigation_reserve(renderer, "p", True)
+    assert set_navigation_reserve(renderer, "p", False)
+    assert changes == [(7, True), (7, False)]
