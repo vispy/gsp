@@ -95,3 +95,14 @@ def test_scene_refuses_unknown_panel_unknown_visual_and_duplicate_ids() -> None:
         Scene(**{**fields, "legend_guides": (replace(guide, entries=(bad_entry,)),)})
     with pytest.raises(ValueError, match="unique ids"):
         Scene(**{**fields, "legend_guides": (guide, guide)})
+
+
+def test_frame_shadow_is_optional_and_bounded_to_visible_frames():
+    from gsp.protocol import LegendFrame
+
+    assert LegendFrame().shadow_offset_px == 0
+    for value in (-1, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            LegendFrame(shadow_offset_px=value)
+    with pytest.raises(ValueError):
+        LegendFrame(visible=False, shadow_offset_px=2)

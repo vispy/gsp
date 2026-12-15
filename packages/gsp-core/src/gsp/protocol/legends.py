@@ -162,12 +162,16 @@ class LegendFrame:
     edge_rgba: RGBA = (0.8, 0.8, 0.8, 0.8)
     edge_width_px: float = 1.0
     corner_radius_px: float = 0.0
+    shadow_offset_px: float = field(default=0.0, kw_only=True)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "face_rgba", _rgba("face_rgba", self.face_rgba))
         object.__setattr__(self, "edge_rgba", _rgba("edge_rgba", self.edge_rgba))
         _nonnegative("edge_width_px", self.edge_width_px)
         _nonnegative("corner_radius_px", self.corner_radius_px)
+        _nonnegative("shadow_offset_px", self.shadow_offset_px)
+        if self.shadow_offset_px and not self.visible:
+            raise ValueError("A legend shadow requires a visible frame")
 
 
 @dataclass(frozen=True, slots=True)

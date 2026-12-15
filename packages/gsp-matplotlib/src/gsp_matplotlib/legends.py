@@ -68,6 +68,14 @@ def add_legend_guide(axes: Any, guide: LegendGuide, pixel_to_point: float) -> An
         title_fontsize=layout.title_font_size_px * pixel_to_point,
         labelcolor=[guide.text_rgba] * len(guide.entries),
         frameon=frame.visible,
+        shadow=(
+            {
+                "ox": frame.shadow_offset_px * pixel_to_point,
+                "oy": -frame.shadow_offset_px * pixel_to_point,
+            }
+            if frame.shadow_offset_px
+            else False
+        ),
         fancybox=frame.corner_radius_px > 0.0,
         borderpad=em(layout.border_pad_px),
         labelspacing=em(layout.label_spacing_px),

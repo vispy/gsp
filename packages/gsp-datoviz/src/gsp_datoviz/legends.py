@@ -194,6 +194,20 @@ def add_legend_guide(renderer: Any, guide: LegendGuide) -> dict[str, Any]:
     if frame.visible:
         radius = min(frame.corner_radius_px * scale, box.width / 2.0, box.height / 2.0)
         outline = _rounded_rect(box.x, box.y, box.width, box.height, radius)
+        if frame.shadow_offset_px:
+            shifted = outline + frame.shadow_offset_px * scale
+            r, g, b, _ = frame.face_rgba
+            shade = (0.3 * r, 0.3 * g, 0.3 * b, 0.5)
+            native["shadow_face"] = _add_triangles(renderer, _fan(shifted), shade, _Z_FRAME - 1)
+            if frame.edge_width_px:
+                native["shadow_edge"] = _add_path(
+                    renderer,
+                    [np.vstack([shifted, shifted[:1]])],
+                    shade,
+                    frame.edge_width_px * scale,
+                    _Z_FRAME - 1,
+                    "round",
+                )
         if frame.face_rgba[3] > 0.0:
             native["frame_face"] = _add_triangles(
                 renderer, _fan(outline), frame.face_rgba, _Z_FRAME

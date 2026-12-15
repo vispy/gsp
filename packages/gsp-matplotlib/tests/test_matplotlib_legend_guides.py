@@ -54,3 +54,17 @@ def test_legend_columns_map_to_ncols_and_columnspacing() -> None:
     finally:
         plt.close("all")
         session.close()
+
+
+def test_shadow_uses_canvas_pixels():
+    from dataclasses import replace
+    from gsp.protocol import LegendFrame
+
+    scene = legend_scene()
+    guide = replace(scene.legend_guides[0], frame=LegendFrame(shadow_offset_px=4))
+    with MatplotlibSession(request=SessionRequest()) as session:
+        result = session.render(replace(scene, legend_guides=(guide,)))
+        legend = result.axes.get_legend()
+        assert legend.shadow
+        offset = 4 * 72 / result.figure.dpi
+        assert legend._shadow_props == pytest.approx({"ox": offset, "oy": -offset})

@@ -123,3 +123,27 @@ def test_native_legend_draws_handles_inside_the_plot() -> None:
     assert g > 140 and r < 90 and b < 90
     fx, fy = round(box.x + box.width - 3), round(box.y + box.height / 2)
     assert rgba[fy, fx][:3].min() > 200
+
+
+@pytest.mark.skipif(
+    os.environ.get("GSP_NATIVE_AXIS_QUALIFICATION") != "1",
+    reason="requires native runtime and shared GPU lease",
+)
+def test_native_shadow_paints_below_frame():
+    from dataclasses import replace
+    from PIL import Image
+    from gsp.backends import SessionRequest
+    from gsp.protocol import LegendFrame
+    from gsp_datoviz.session import DatovizSession
+
+    scene = legend_scene()
+    guide = replace(scene.legend_guides[0], frame=LegendFrame(shadow_offset_px=6))
+    with DatovizSession(request=SessionRequest()) as session:
+        renderer = session.render(replace(scene, legend_guides=(guide,)))
+        native = renderer.legend_handles["guide:legend"]
+        png = renderer.capture_png_bytes()
+    box = native["box"]
+    assert {"shadow_face", "shadow_edge"} <= set(native)
+    rgba = np.asarray(Image.open(BytesIO(png)).convert("RGBA"))
+    x, y = round(box.x + box.width / 2), round(box.y + box.height + 3)
+    assert np.all((rgba[y, x, :3] > 135) & (rgba[y, x, :3] < 210))

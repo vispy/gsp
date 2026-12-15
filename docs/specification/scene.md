@@ -182,7 +182,10 @@ The legend box is placed inside the panel's plot rectangle at one of ten
 Inside the box: `border_pad_px` padding, an optional centred single-line title, then one row per
 entry separated by `label_spacing_px`; each row holds a `handle_length_px` x `handle_height_px`
 handle box, a `handle_text_pad_px` gap and the left-aligned label. `LegendFrame` gives the
-background, border and corner radius. Sizes are canvas pixels at the reference canvas size and
+background, border and corner radius. An optional positive `shadow_offset_px` on a visible
+frame paints a copy immediately behind it, shifted right and down by that distance. The copy
+uses the same radius and border width. Both its fill and stroke use 30% of the frame face RGB
+with alpha 0.5. Zero (the default) disables the shadow. Sizes are canvas pixels at the reference canvas size and
 scale with the canvas like stroke widths. Text measurement uses the backend font, so box widths
 may differ between backends; layout-strict equality is not claimed. Legends are non-queryable in
 v1. Anchors outside the plot rectangle, rich text and hatched handles are outside v1 and must be
