@@ -280,6 +280,8 @@ def stock_reservations(
         PrimitiveVisual,
         PrimitiveTopology,
         SegmentVisual,
+        TextMarkup,
+        TextVisual,
     )
 
     if not any(type(v) is StockMarkerBatchV1 for v in scene.visuals):
@@ -306,7 +308,21 @@ def stock_reservations(
         # One attachment and one constructor per dense data visual. Include
         # hidden geometry so a visibility change cannot evade the same ceiling.
         members = scene.visuals_for_panel(panel.id, include_hidden=True)
+        extra_slots = 0
         for v in members:
+            if type(v) is TextVisual:
+                if (
+                    v.coordinate_space is not CoordinateSpace.AXES
+                    or v.markup is not TextMarkup.PLAIN
+                    or v.transform is not None
+                    or len(v.texts) != 1
+                    or len(v.texts[0].encode("utf-8")) > 128
+                ):
+                    raise DatovizV04Unsupported(
+                        "stock marker companion requires one short plain axes label"
+                    )
+                extra_slots += 2  # The text constructor can own two glyph children.
+                continue
             # A filled step plot is one nonindexed triangle list. Bound
             # its dense position upload just as for the stock markers.
             if type(v) is PrimitiveVisual:
@@ -341,14 +357,20 @@ def stock_reservations(
                 and 12 * len(v.positions) > max_buffer_bytes
             ):
                 raise DatovizV04Unsupported("stock marker position upload exceeds the device limit")
-        # A legend has two frame visuals, up to two handle visuals per
+        # A legend has two frame visuals, up to two shadow visuals,
+        # up to two handle visuals per
         # entry, and one text with two glyph children per label and title.
         legends = sum(
-            2 + 5 * len(guide.entries) + 3 * int(guide.title is not None)
+            2
+            + 2 * bool(guide.frame.shadow_offset_px)
+            + 5 * len(guide.entries)
+            + 3 * int(guide.title is not None)
             for guide in scene.legend_guides
             if guide.panel_id == panel.id
         )
-        by_panel[panel.id] = 2 + 8 * max(2, axes) + 4 * titles + len(members) + legends
+        by_panel[panel.id] = (
+            2 + 8 * max(2, axes) + 4 * titles + len(members) + extra_slots + legends
+        )
         total += by_panel[panel.id]
     # The scene and individual panels each own 256 lifetime slots. Restrict
     # their combined visible contribution even if every attachment shares one

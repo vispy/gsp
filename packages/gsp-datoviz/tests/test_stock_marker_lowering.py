@@ -338,3 +338,22 @@ def test_stock_companion_triangles_and_legend_reserve_bounded_slots():
         stock.stock_reservations(
             replace(scene, legend_guides=(replace(legend, entries=(entry,) * 21),)), 36
         )
+    shadow = replace(legend, frame=gp.LegendFrame(shadow_offset_px=2))
+    assert stock.stock_reservations(replace(scene, legend_guides=(shadow,)), 36) == (
+        34,
+        {"main": 32},
+    )
+    text = gp.TextVisual("note", ("test",), np.array([[0.5, 0.5]]), gp.CoordinateSpace.AXES)
+    labeled = replace(
+        scene,
+        visuals=(*scene.visuals, text),
+        attachments=(
+            *scene.attachments,
+            gp.VisualAttachment(text.id, "main", "view", clip_scope=gp.ClipScope.PANEL),
+        ),
+    )
+    assert stock.stock_reservations(labeled, None) == (35, {"main": 33})
+    with pytest.raises(stock.DatovizV04Unsupported, match="short plain axes"):
+        stock.stock_reservations(
+            replace(labeled, visuals=(*scene.visuals, replace(text, texts=("x" * 129,)))), None
+        )
