@@ -121,7 +121,23 @@ class Scene:
     def __post_init__(self) -> None:
         """Reject ambiguous panel, view, visual, attachment, and guide relationships."""
         if type(self.panel_layout) is PlotTrackLayoutV1:
+            # This profile requires exact tuples before any input conversion.
             _validate_plot_track_scene(self)
+        # Validate the same collections the scene will retain, even for list inputs.
+        for name in (
+            "panels",
+            "visuals",
+            "views2d",
+            "views3d",
+            "attachments",
+            "axis_guides",
+            "panel_text_guides",
+            "color_scales",
+            "colorbar_guides",
+            "textures",
+            "transforms",
+        ):
+            object.__setattr__(self, name, tuple(getattr(self, name)))
         validate_stock_marker_scene_inputs(self.visuals, self.views2d, self.attachments)
         validate_id(self.id)
         background = tuple(float(v) for v in self.background_rgba)

@@ -75,6 +75,22 @@ def _view3d() -> View3D:
     )
 
 
+def test_scene_snapshots_caller_collections_before_validation() -> None:
+    panel = Panel(id="panel:main")
+    panels = [panel]
+    views = [_view2d()]
+    scene = Scene(
+        id="scene:test",
+        panels=panels,  # type: ignore[arg-type]
+        panel_layout=full_target_panel_layout(panel.id),
+        views2d=views,  # type: ignore[arg-type]
+    )
+    panels.clear()
+    views.clear()
+    assert scene.panels == (panel,)
+    assert scene.views2d == (_view2d(),)
+
+
 def test_scene_rejects_both_active_views() -> None:
     with pytest.raises(ValueError, match="at most one primary data view"):
         _scene(id="scene:invalid", views2d=(_view2d(),), views3d=(_view3d(),))
