@@ -459,3 +459,40 @@ def test_single_panel_grid_paints_its_outer_padding_with_the_scene_background():
     image = Image.open(io.BytesIO(bytes(png))).convert("RGB")
     for point in ((1, 1), (1, 100), (150, 1), (298, 198)):
         assert min(image.getpixel(point)) > 240, point
+
+
+def test_navigation_floors_measured_bands_and_end_labels_without_losing_authored_margins():
+    from gsp_datoviz._aligned_grid import hold_navigation_reserve, restore_navigation_reserve
+
+    class Reserve:
+        def __init__(self, left=0, right=0, top=0, bottom=0):
+            self.left_px, self.right_px = left, right
+            self.top_px, self.bottom_px = top, bottom
+
+    applied = []
+
+    def minimum(panel, out):
+        out.left_px = 90
+        return True
+
+    def natural(panel, band, end):
+        band.left_px, band.bottom_px = 72, 38
+        end.right_px = 8
+        return True
+
+    dvz = SimpleNamespace(
+        DvzPanelReserve=Reserve,
+        dvz_panel_get_min_reserve=minimum,
+        dvz_panel_natural_reserve=natural,
+        dvz_panel_set_min_reserve=lambda panel, value: applied.append((panel, vars(value))),
+    )
+    renderer = SimpleNamespace(
+        dvz=dvz, _aligned_panel_ids={"p"}, _panel_states={"p": SimpleNamespace(panel=7)}
+    )
+    assert hold_navigation_reserve(renderer, "other") is None
+    original = hold_navigation_reserve(renderer, "p")
+    restore_navigation_reserve(renderer, "p", original)
+    assert applied == [(7, vars(Reserve(90, 8, 0, 38))), (7, vars(Reserve(90)))]
+    del dvz.dvz_panel_get_min_reserve
+    assert hold_navigation_reserve(renderer, "p") is None
+    assert len(applied) == 2

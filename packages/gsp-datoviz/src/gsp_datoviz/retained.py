@@ -81,6 +81,7 @@ def update(
             for nav in renderer.live_navigations.values():
                 if nav.view.id != view.id:
                     continue
+                nav.restore_reserve()
                 nav.view = view
                 nav.controller = replace(
                     nav.controller,

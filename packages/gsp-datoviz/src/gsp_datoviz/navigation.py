@@ -40,6 +40,7 @@ from gsp.protocol.view3d import (
     Zoom3DPayload,
 )
 
+from ._aligned_grid import hold_navigation_reserve, restore_navigation_reserve
 from ._state import (
     DVZ_INPUT_EVENT_POINTER,
     DVZ_INPUT_EVENT_RESIZE,
@@ -251,6 +252,7 @@ class _DatovizLiveView2DNavigation:
         self._closed = False
         self._refresh_panel_rect = False
         self._pending_resize: _PendingResize | None = None
+        self._original_reserve: Any = None
         self._rect_serial: int | None = None
         self.layout_stale = False
 
@@ -336,6 +338,7 @@ class _DatovizLiveView2DNavigation:
             if resize_frame is not None:
                 resize_frame(input_event.content.scale)
                 return
+            self.restore_reserve()
             _invalidate_consumed_layout(self, input_event.content.scale, scale_only=True)
             self._refresh_view_after_viewport_change()
 
@@ -401,6 +404,12 @@ class _DatovizLiveView2DNavigation:
             self._panel_rect = native
             self._rect_serial = serial
 
+    def restore_reserve(self) -> None:
+        """End the navigation floor on resize, reset or a new authored view."""
+        if self._original_reserve is not None:
+            restore_navigation_reserve(self.renderer, self.view.panel_id, self._original_reserve)
+            self._original_reserve = None
+
     def handle_resize_event(self, event: Any) -> None:
         """Update the live logical panel size from one Datoviz resize event."""
         if self._closed or getattr(self.renderer, "_closed", False):
@@ -418,6 +427,7 @@ class _DatovizLiveView2DNavigation:
         width, height = _datoviz_resize_logical_size(event)
         if width <= 0.0 or height <= 0.0:
             return
+        self.restore_reserve()
         # A drag held across a resize would resume from a stale position: end it.
         self.adapter.handle_pointer_event(
             NavigationPointerEvent(
@@ -480,6 +490,14 @@ class _DatovizLiveView2DNavigation:
             )
             self.adapter.accept_navigation_result(result)
             return
+        if isinstance(action, ResetViewAction):
+            self.restore_reserve()
+        elif (
+            consumed_layout is None
+            and self._original_reserve is None
+            and isinstance(action, (PanByAction, ZoomAboutAction))
+        ):
+            self._original_reserve = hold_navigation_reserve(self.renderer, self.view.panel_id)
         self.view = result.view
         assert result.new_view2d_revision is not None
         self.controller = replace(

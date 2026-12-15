@@ -125,6 +125,47 @@ def aligned_panel_ids(renderer: Any) -> frozenset[str]:
     return frozenset(getattr(renderer, "_aligned_panel_ids", ()))
 
 
+def hold_navigation_reserve(renderer: Any, panel_id: str) -> Any:
+    """Keep the original tick bands when a pan moves an end label out of view.
+
+    Use a floor, not a fixed plot box. Wider labels can still grow the bands.
+    Older native bindings without a getter cannot safely restore authored margins.
+    """
+    if panel_id not in aligned_panel_ids(renderer):
+        return None
+    dvz = renderer.dvz
+    if not callable(getattr(dvz, "dvz_panel_get_min_reserve", None)):
+        return None
+    from .native_api import _ctypes_pointer_arg as ptr, _datoviz_call_succeeded
+
+    panel = renderer._panel_states[panel_id].panel
+    original, band, end = (dvz.DvzPanelReserve() for _ in range(3))
+    if not dvz.dvz_panel_get_min_reserve(panel, ptr(original)):
+        return None
+    if not dvz.dvz_panel_natural_reserve(panel, ptr(band), ptr(end)):
+        return None
+    floor = dvz.DvzPanelReserve(
+        *(
+            max(getattr(r, edge) for r in (original, band, end))
+            for edge in ("left_px", "right_px", "top_px", "bottom_px")
+        )
+    )
+    if not _datoviz_call_succeeded(dvz.dvz_panel_set_min_reserve(panel, ptr(floor))):
+        return None
+    return original
+
+
+def restore_navigation_reserve(renderer: Any, panel_id: str, original: Any) -> None:
+    """Restore the producer's minimum before a new layout or home view."""
+    from .native_api import _ctypes_pointer_arg, _require_datoviz_success
+
+    panel = renderer._panel_states[panel_id].panel
+    _require_datoviz_success(
+        renderer.dvz.dvz_panel_set_min_reserve(panel, _ctypes_pointer_arg(original)),
+        "restoring aligned panel margins failed",
+    )
+
+
 def has_aligned_grids(renderer: Any) -> bool:
     return bool(getattr(renderer, "_aligned_grid_handles", None))
 
