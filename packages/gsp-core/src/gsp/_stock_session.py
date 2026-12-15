@@ -26,14 +26,16 @@ def preflight_stock_scene(scene: Scene, prior: Scene | None, extensions: Iterabl
     missing = negotiate_stock_marker_capabilities(scene, extensions)
     if missing:
         raise ValueError("; ".join(missing))
-    if any(isinstance(v, StockMarkerBatchV1) for v in current.values()) and (
-        scene.legend_guides
-        or scene.colorbar_guides
+    batches = {v.id for v in current.values() if isinstance(v, StockMarkerBatchV1)}
+    if any(batches.intersection(legend.linked_visual_ids) for legend in scene.legend_guides):
+        raise ValueError("stock marker batches cannot supply legend handles")
+    if batches and (
+        scene.colorbar_guides
         or scene.figure_layers
         or any(guide.tick_spec.calendar is not None for guide in scene.axis_guides)
     ):
         raise ValueError(
-            "stock markers require panels without legends, colorbars, calendars or figure layers"
+            "stock markers require panels without colorbars, calendars or figure layers"
         )
     for visual_id in ids:
         old = previous.get(visual_id)

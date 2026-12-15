@@ -299,3 +299,42 @@ def test_stock_view_mutation_refuses_before_changing_axes_or_view(operation):
         getattr(renderer, operation)(new)
     assert vars(renderer) == old
     assert renderer.view is old["view"]
+
+
+def test_stock_companion_triangles_and_legend_reserve_bounded_slots():
+    from dataclasses import replace
+    import gsp.protocol as gp
+    from gsp import Scene
+
+    markers = _visual(StockMarkerProfile.DISC)
+    triangle = gp.PrimitiveVisual(
+        "fill",
+        gp.PrimitiveTopology.TRIANGLE_LIST,
+        np.array([[0, 0], [1, 0], [1, 1]], dtype=np.float64),
+        np.tile(np.array([0, 255, 0, 255], dtype=np.uint8), (3, 1)),
+    )
+    entry = gp.LegendEntry("sample", gp.LegendHandle(gp.LegendHandleKind.LINE, width_px=1.0))
+    legend = gp.LegendGuide("key", "main", (entry,), title="Title")
+    scene = Scene(
+        "scene",
+        (gp.Panel("main"),),
+        gp.full_target_panel_layout("main"),
+        visuals=(markers, triangle),
+        attachments=tuple(gp.VisualAttachment(v.id, "main", "view") for v in (markers, triangle)),
+        views2d=(gp.View2D("view", "main"),),
+        legend_guides=(legend,),
+    )
+    assert stock.stock_reservations(scene, 36) == (32, {"main": 30})
+    with pytest.raises(stock.DatovizV04Unsupported, match="triangle position"):
+        stock.stock_reservations(scene, 35)
+    with pytest.raises(stock.DatovizV04Unsupported, match="dense 2D triangles"):
+        stock.stock_reservations(
+            replace(
+                scene, visuals=(markers, replace(triangle, indices=np.arange(3, dtype=np.uint32)))
+            ),
+            36,
+        )
+    with pytest.raises(stock.DatovizV04Unsupported, match="render pass"):
+        stock.stock_reservations(
+            replace(scene, legend_guides=(replace(legend, entries=(entry,) * 21),)), 36
+        )

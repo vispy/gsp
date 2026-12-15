@@ -54,7 +54,8 @@ Transforms, scalar color bindings, projections and domain overrides are refused.
 `stock_marker_required_capabilities(scene)` and
 `negotiate_stock_marker_capabilities(scene, available)` check explicit profile and
 2D paint-order capabilities, including hidden batches. They grant no provider,
-query or legend support.
+query or legend support. A panel may contain a legend for other visuals.
+A legend entry cannot link to a stock marker batch.
 
 Use `prepare_stock_marker_replacement(scene, visual)` for complete revisions.
 Every replacement, even identical content, requires a strictly greater uint63

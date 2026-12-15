@@ -271,7 +271,16 @@ def stock_reservations(
     background and both glyph paths separately. No public scene buffer is created
     or retired by this profile. Attribute uploads are independent dense allocations.
     """
-    from gsp.protocol import MarkerVisual, PathVisual, PointVisual, PathCoverage, SegmentVisual
+    from gsp.protocol import (
+        CoordinateSpace,
+        MarkerVisual,
+        PathVisual,
+        PointVisual,
+        PathCoverage,
+        PrimitiveVisual,
+        PrimitiveTopology,
+        SegmentVisual,
+    )
 
     if not any(type(v) is StockMarkerBatchV1 for v in scene.visuals):
         return None
@@ -284,7 +293,6 @@ def stock_reservations(
         or scene.axes3d_guides
         or scene.color_scales
         or scene.colorbar_guides
-        or scene.legend_guides
         or scene.figure_layers
     ):
         raise DatovizV04Unsupported("unbudgeted stock marker decorations")
@@ -299,6 +307,24 @@ def stock_reservations(
         # hidden geometry so a visibility change cannot evade the same ceiling.
         members = scene.visuals_for_panel(panel.id, include_hidden=True)
         for v in members:
+            # A filled step plot is one nonindexed triangle list. Bound
+            # its dense position upload just as for the stock markers.
+            if type(v) is PrimitiveVisual:
+                if (
+                    v.topology is not PrimitiveTopology.TRIANGLE_LIST
+                    or v.positions.shape[1] != 2
+                    or v.coordinate_space is not CoordinateSpace.DATA
+                    or v.indices is not None
+                    or v.color_encoding is not None
+                    or v.coordinate_mapping is not None
+                    or v.transform is not None
+                ):
+                    raise DatovizV04Unsupported(
+                        "stock marker companion requires dense 2D triangles"
+                    )
+                if max_buffer_bytes is not None and 12 * len(v.positions) > max_buffer_bytes:
+                    raise DatovizV04Unsupported("triangle position upload exceeds the device limit")
+                continue
             if type(v) not in (
                 StockMarkerBatchV1,
                 PathVisual,
@@ -315,7 +341,14 @@ def stock_reservations(
                 and 12 * len(v.positions) > max_buffer_bytes
             ):
                 raise DatovizV04Unsupported("stock marker position upload exceeds the device limit")
-        by_panel[panel.id] = 2 + 8 * max(2, axes) + 4 * titles + len(members)
+        # A legend has two frame visuals, up to two handle visuals per
+        # entry, and one text with two glyph children per label and title.
+        legends = sum(
+            2 + 5 * len(guide.entries) + 3 * int(guide.title is not None)
+            for guide in scene.legend_guides
+            if guide.panel_id == panel.id
+        )
+        by_panel[panel.id] = 2 + 8 * max(2, axes) + 4 * titles + len(members) + legends
         total += by_panel[panel.id]
     # The scene and individual panels each own 256 lifetime slots. Restrict
     # their combined visible contribution even if every attachment shares one

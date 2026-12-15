@@ -785,3 +785,18 @@ def test_scene_preflight_refuses_foreign_view_attachment_and_restored_ids_before
         object.__setattr__(value, "id" if kind == "view" else "visual_id", Hostile())
         with pytest.raises(ValueError):
             replace(original, **{("views2d" if kind == "view" else "attachments"): (value,)})
+
+
+def test_unrelated_legend_is_allowed_but_stock_handles_stay_refused():
+    from gsp._stock_session import preflight_stock_scene
+    from gsp.protocol import LegendEntry, LegendGuide, LegendHandle, LegendHandleKind
+
+    handle = LegendHandle(LegendHandleKind.LINE, width_px=1.0)
+    entry = LegendEntry("line", handle)
+    legend = LegendGuide("key", "panel", (entry,))
+    assert preflight_stock_scene(replace(scene(), legend_guides=(legend,)), None, CAPS)
+    linked = replace(entry, linked_visual_ids=("marks",))
+    with pytest.raises(ValueError, match="cannot supply legend handles"):
+        preflight_stock_scene(
+            replace(scene(), legend_guides=(replace(legend, entries=(linked,)),)), None, CAPS
+        )
