@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import importlib
 import math
+from typing import Any
 
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.collections import PolyCollection
-from mpl_toolkits.mplot3d import Axes3D
-from mpl_toolkits.mplot3d.art3d import Poly3DCollection
+from numpy.typing import NDArray
 from gsp.protocol import (
     PerspectiveProjection3D,
     View3D,
@@ -18,17 +19,24 @@ from gsp.protocol import (
     SurfaceQuadVisual,
 )
 
+# Dynamic third-party boundary: mpl_toolkits.mplot3d ships no type information.
+# Axes3D subclasses Axes and Poly3DCollection subclasses PolyCollection.
+_mplot3d: Any = importlib.import_module("mpl_toolkits.mplot3d")
+_art3d: Any = importlib.import_module("mpl_toolkits.mplot3d.art3d")
+Poly3DCollection = _art3d.Poly3DCollection
 
-def render_surface_quad_visual(axes: Axes3D, visual: SurfaceQuadVisual) -> Poly3DCollection:
+
+def render_surface_quad_visual(axes: Axes, visual: SurfaceQuadVisual) -> PolyCollection:
     """Add original rings without private triangulation, extra shading or autoscale.
 
     This is a painter-sorted stock Matplotlib reference. Its AA, self-depth and
     miter clipping differ from the native compound paint, reported on the artist.
+    Returns the ``Poly3DCollection`` added to the ``Axes3D``.
     """
-    if not isinstance(axes, Axes3D) or type(visual) is not SurfaceQuadVisual:
+    if not isinstance(axes, _mplot3d.Axes3D) or type(visual) is not SurfaceQuadVisual:
         raise TypeError("surface quad reference requires Axes3D and SurfaceQuadVisual")
     widths, edges = _ring_style(axes, visual)
-    collection = Poly3DCollection(
+    collection: PolyCollection = Poly3DCollection(
         visual.positions,
         closed=True,
         facecolors=visual.fill_rgba8.astype(np.float64) / 255.0,
@@ -38,10 +46,10 @@ def render_surface_quad_visual(axes: Axes3D, visual: SurfaceQuadVisual) -> Poly3
         zsort="average",
     )
     _annotate(collection, visual)
-    collection._gsp_surface_quad_polygon_ids = visual.polygon_ids
-    collection._gsp_surface_quad_revision = visual.revision
+    setattr(collection, "_gsp_surface_quad_polygon_ids", visual.polygon_ids)
+    setattr(collection, "_gsp_surface_quad_revision", visual.revision)
     try:
-        axes.add_collection3d(collection, autolim=False)
+        getattr(axes, "add_collection3d")(collection, autolim=False)
     except Exception:
         if collection.axes is axes:
             collection.remove()
@@ -49,7 +57,9 @@ def render_surface_quad_visual(axes: Axes3D, visual: SurfaceQuadVisual) -> Poly3
     return collection
 
 
-def _ring_style(axes: Axes, visual: SurfaceQuadVisual):
+def _ring_style(
+    axes: Axes, visual: SurfaceQuadVisual
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     dpi = float(axes.figure.dpi)
     if not math.isfinite(dpi) or dpi <= 0:
         raise ValueError("surface quad reference requires finite positive current DPI")
@@ -64,14 +74,17 @@ def _ring_style(axes: Axes, visual: SurfaceQuadVisual):
     return widths, edges
 
 
-def _annotate(collection: PolyCollection, visual: SurfaceQuadVisual):
+def _annotate(collection: PolyCollection, visual: SurfaceQuadVisual) -> None:
     collection.set_joinstyle(visual.join.value)
     collection.set_zorder(visual.order)
     collection.set_gid(visual.id)
-    adaptations = ("matplotlib_surface_quad_painter_depth", "matplotlib_surface_quad_antialiasing")
+    adaptations: tuple[str, ...] = (
+        "matplotlib_surface_quad_painter_depth",
+        "matplotlib_surface_quad_antialiasing",
+    )
     if visual.join is StrokeJoin.MITER:
         adaptations += ("matplotlib_surface_quad_stock_miter_limit",)
-    collection._gsp_surface_quad_reference_adaptations = adaptations
+    setattr(collection, "_gsp_surface_quad_reference_adaptations", adaptations)
 
 
 def render_projected_surface_quad_visual(
@@ -83,7 +96,7 @@ def render_projected_surface_quad_visual(
 
     if (
         not isinstance(axes, Axes)
-        or isinstance(axes, Axes3D)
+        or isinstance(axes, _mplot3d.Axes3D)
         or type(view3d) is not View3D
         or type(visual) is not SurfaceQuadVisual
     ):
@@ -128,9 +141,9 @@ def render_projected_surface_quad_visual(
         clip_on=True,
     )
     _annotate(artist, visual)
-    artist._gsp_surface_quad_polygon_ids = tuple(visual.polygon_ids[i] for i in order)
-    artist._gsp_item_indices = tuple(map(int, order))
-    artist._gsp_surface_quad_revision = visual.revision
+    setattr(artist, "_gsp_surface_quad_polygon_ids", tuple(visual.polygon_ids[i] for i in order))
+    setattr(artist, "_gsp_item_indices", tuple(map(int, order)))
+    setattr(artist, "_gsp_surface_quad_revision", visual.revision)
     try:
         axes.add_collection(artist, autolim=False)
     except Exception:

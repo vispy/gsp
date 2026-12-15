@@ -1,5 +1,12 @@
 """Independent, axis-free reference for detached image or text proofs."""
 
+from __future__ import annotations
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from matplotlib.artist import Artist
+    from gsp.protocol.canvas_size import ResolvedCanvas
 import base64
 import io
 import math
@@ -15,11 +22,14 @@ from matplotlib.font_manager import FontProperties, get_font
 from pathlib import Path
 from PIL import Image
 from matplotlib import _image
+from matplotlib.text import Text
+from matplotlib.image import FigureImage
+from . import _agg
 from matplotlib.transforms import Affine2D
 from gsp._composition.evidence import REGULAR_SHA, array_record, digest, require, sha
 
 
-def can_render(c, target):
+def can_render(c: fc.FigureCompositionV1, target: ResolvedCanvas) -> bool:
     require(matplotlib.__version__ == "3.11.2" and c.scene is None, "reference context")
     w, h = target.framebuffer_width, target.framebuffer_height
     # Retain two complete readbacks, renderer, one active per-item ink buffer
@@ -46,7 +56,7 @@ def can_render(c, target):
     return True
 
 
-def _image_state(artist, target):
+def _image_state(artist: FigureImage, target: ResolvedCanvas) -> dict[str, object]:
     pixels = np.asanyarray(artist.get_array())
     require(
         not np.ma.is_masked(pixels) and artist.get_alpha() is None,
@@ -62,7 +72,9 @@ def _image_state(artist, target):
         min(target.framebuffer_width, x + w),
         min(target.framebuffer_height, y + h),
     )
-    state = dict(original=array_record(raw), offset=[x, artist.oy], origin=artist.origin)
+    state: dict[str, object] = dict(
+        original=array_record(raw), offset=[x, artist.oy], origin=artist.origin
+    )
     if left >= r or t >= b:
         return dict(state, outcome="empty-clip")
     state.update(
@@ -73,11 +85,17 @@ def _image_state(artist, target):
     return state
 
 
-def _text_state(artist, target, renderer, background, assembled):
+def _text_state(
+    artist: Text,
+    target: ResolvedCanvas,
+    renderer: RendererAgg,
+    background: np.ndarray,
+    assembled: np.ndarray,
+) -> dict[str, object]:
     w, h, dpi = target.framebuffer_width, target.framebuffer_height, target.output_dpi
     text = artist.get_text()
     tx, ty = artist.get_transform().transform(artist.get_position())
-    (line,) = artist._get_layout(renderer)[1]
+    (line,) = getattr(artist, "_get_layout")(renderer)[1]
     _, (advance, asc, desc), (dx, dy) = line
     x, y = float(tx + dx), float(h - ty - dy)
     font = artist.get_fontproperties()
@@ -86,14 +104,14 @@ def _text_state(artist, target, renderer, background, assembled):
     # measured ink is evidence only and never feeds the composition.
     pad = math.ceil(font.get_size_in_points() * dpi / 36) + 8
     require(0 <= x and x + advance <= w and 0 <= y <= h, "unproven text extent")
-    padded = RendererAgg(w + 2 * pad, h + 2 * pad, dpi)
-    pixels = np.asarray(padded.buffer_rgba())
+    padded = _agg.new_renderer(w + 2 * pad, h + 2 * pad, dpi)
+    pixels = _agg.renderer_rgba(padded)
     pixels[:] = background
     gc = padded.new_gc()
     try:
         gc.set_antialiased(True)
         gc.set_foreground(artist.get_color(), isRGBA=True)
-        padded.draw_text(gc, x + pad, y + pad, text, font, 0, ismath=False)
+        _agg.draw_text(padded, gc, x + pad, y + pad, text, font, 0, ismath=False)
     finally:
         gc.restore()
     changed = np.any(pixels != background, axis=2)
@@ -135,12 +153,18 @@ def _text_state(artist, target, renderer, background, assembled):
         item_ink_mask_shape=list(region.shape),
         item_ink_bbox=box,
         item_ink_sha256=sha(np.ascontiguousarray(part[mask])),
-        ha=artist.get_ha(),
-        va=artist.get_va(),
+        ha=artist.get_horizontalalignment(),
+        va=artist.get_verticalalignment(),
     )
 
 
-def render_candidate(c, target, *, check, poison):
+def render_candidate(
+    c: fc.FigureCompositionV1,
+    target: ResolvedCanvas,
+    *,
+    check: Callable[[], None],
+    poison: Callable[[], None],
+) -> tuple[bytes, dict[str, object]]:
     can_render(c, target)
     p = c.program
     w, h, dpi = target.framebuffer_width, target.framebuffer_height, target.output_dpi
@@ -151,11 +175,12 @@ def render_candidate(c, target, *, check, poison):
         facecolor=p.background_rgba,
         edgecolor="none",
         linewidth=0,
-        layout="none",
     )
+    fig.set_layout_engine("none")
     canvas = FigureCanvasAgg(fig)
     ordered = fc._paint_order(p)
-    artists = {}
+    artists: dict[str, Artist] = {}
+    a: Artist
     try:
         require(
             canvas.get_width_height() == (w, h) and not fig.axes,
@@ -163,6 +188,7 @@ def render_candidate(c, target, *, check, poison):
         )
         fig.suppressComposite = True
         for item in ordered:
+            assert isinstance(item, (fc.FigureImageV1, fc.FigureTextV1))
             if not item.visible:
                 continue
             if type(item) is fc.FigureImageV1:
@@ -174,9 +200,11 @@ def render_candidate(c, target, *, check, poison):
                     interpolation="nearest",
                 )
             else:
+                assert isinstance(item, fc.FigureTextV1)
                 font = FontProperties(fname=str(regular_path()), size=item.size_pt)
                 a = fig.text(
-                    *item.anchor,
+                    item.anchor[0],
+                    item.anchor[1],
                     item.text,
                     ha=item.horizontal.value,
                     va=item.vertical.value,
@@ -195,14 +223,14 @@ def render_candidate(c, target, *, check, poison):
             output = io.BytesIO()
             with warnings.catch_warnings():
                 warnings.filterwarnings("error", message="Glyph .* missing.*")
-                canvas.print_png(output)
+                _agg.print_png(canvas, output)
             check()
             png = output.getvalue()
             require(
                 canvas.get_width_height() == (w, h) and not fig.axes and fig.dpi == dpi,
                 "reference frame mutation",
             )
-            actual = fig._get_draw_artists(canvas.get_renderer())
+            actual = getattr(fig, "_get_draw_artists")(_agg.canvas_renderer(canvas))
             require(
                 tuple(a.get_gid() for a in actual) == tuple(artists),
                 "reference paint sequence",
@@ -214,6 +242,7 @@ def render_candidate(c, target, *, check, poison):
                 assembled[:] = background
             rows = []
             for index, item in enumerate(ordered):
+                assert isinstance(item, (fc.FigureImageV1, fc.FigureTextV1))
                 base = dict(id=item.id, index=index, ordinal=item.ordinal)
                 if not item.visible:
                     rows.append(dict(base, outcome="hidden"))
@@ -224,17 +253,21 @@ def render_candidate(c, target, *, check, poison):
                     "reference identity changed",
                 )
                 if type(item) is fc.FigureImageV1:
+                    assert isinstance(a, FigureImage)
                     observed = _image_state(a, target)
                     require(
                         observed["original"] == array_record(item.rgba8),
                         "reference lost authored texels",
                     )
                 else:
-                    observed = _text_state(a, target, canvas.get_renderer(), background, assembled)
+                    assert isinstance(a, Text) and assembled is not None
+                    observed = _text_state(
+                        a, target, _agg.canvas_renderer(canvas), background, assembled
+                    )
                 rows.append(dict(base, **observed))
             if assembled is not None:
                 require(
-                    np.array_equal(assembled, np.asarray(canvas.buffer_rgba())),
+                    np.array_equal(assembled, np.asarray(_agg.canvas_rgba(canvas))),
                     "unexplained reference ink",
                 )
             signature = digest((rows, png, canvas.get_width_height(), tuple(id(a) for a in actual)))
@@ -252,20 +285,20 @@ def render_candidate(c, target, *, check, poison):
         raise ValueError("unsettled reference")
     finally:
         try:
-            with fig._axobservers.blocked():
+            with getattr(fig, "_axobservers").blocked():
                 fig.clear()
         except BaseException:
             poison()
             raise
 
 
-def regular_path():
+def regular_path() -> Path:
     font = Path(matplotlib.get_data_path()) / "fonts" / "ttf" / "DejaVuSans.ttf"
     require(sha(font.read_bytes()) == REGULAR_SHA, "untrusted regular face")
     return font
 
 
-def ready():
+def ready() -> bool:
     return (
         matplotlib.__version__ == "3.11.2"
         and regular_path().is_file()
@@ -273,7 +306,7 @@ def ready():
     )
 
 
-def decode(png, target):
+def decode(png: bytes, target: ResolvedCanvas) -> np.ndarray:
     with Image.open(io.BytesIO(png), formats=["PNG"]) as image:
         require(
             image.size == (target.framebuffer_width, target.framebuffer_height)
@@ -283,7 +316,7 @@ def decode(png, target):
         return np.array(image.convert("RGBA"), dtype=np.uint8, order="C")
 
 
-def reference_bytes(pixels):
+def reference_bytes(pixels: np.ndarray) -> np.ndarray:
     # Reproduce the renderer's unit-scale identity pass on detached RGBA8.
     a = np.divide(pixels, 255, dtype=np.float32)
     al = a[:, :, 3].copy()
@@ -291,10 +324,12 @@ def reference_bytes(pixels):
         a *= al[..., None]
         a[:, :, 3] = al
     result = np.zeros_like(a)
-    _image.resample(a, result, Affine2D(), _image.NEAREST, True, 1.0, True, 4.0)
+    getattr(_image, "resample")(
+        a, result, Affine2D(), getattr(_image, "NEAREST"), True, 1.0, True, 4.0
+    )
     result /= np.where(al != 0, al, 1)[..., None]
     result[:, :, 3] = al
-    return (result * 255).astype(np.uint8)
+    return np.asarray(result * 255, dtype=np.uint8)
 
 
 _PINNED = tuple(

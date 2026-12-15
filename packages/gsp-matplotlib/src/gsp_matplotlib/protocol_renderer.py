@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 import math
-from typing import Any, cast
+from typing import Any, Literal, TypedDict, cast
 
 import matplotlib.artist
 import matplotlib.axes
@@ -46,6 +46,7 @@ from gsp.protocol import (
     ColorbarGuide,
     ContourBands,
     ColorbarOrientation,
+    ColorbarPlacement,
     ColorbarTitleDirection,
     ExplicitPanelLayoutV1,
     LogicalPixelRect,
@@ -108,6 +109,8 @@ from gsp.protocol.visuals import (
 )
 from gsp_matplotlib.color_mapping import (
     listed_colormap_for_scale,
+    listed_with_extremes,
+    unit_rgba,
     map_scalar_values,
     resolve_color_scale,
 )
@@ -493,7 +496,7 @@ def _render_protocol_scene_with_layout(
                     axes,
                     guide,
                     color_scales=color_scale_map,
-                    bands=(contour_bands or {}).get(guide.body.bands_id),
+                    bands=_guide_bands(contour_bands, guide),
                 ).ax,
             )
             for guide in colorbar_guide_tuple
@@ -548,7 +551,7 @@ def _render_protocol_scene_with_layout(
         if view.plot_background_rgba is not None:
             # GSP-VIEW-013: the axes face; the scene background does not replace it.
             axes.set_facecolor(view.plot_background_rgba)
-            axes._gsp_plot_face = True
+            setattr(axes, "_gsp_plot_face", True)
         render_axis_guides(axes, view, axis_guide_tuple)
         render_extra_guides(axes, view)
     elif view3d is not None and not axis_guide_tuple:
@@ -566,7 +569,7 @@ def _render_protocol_scene_with_layout(
                     axes,
                     guide,
                     color_scales=color_scale_map,
-                    bands=(contour_bands or {}).get(guide.body.bands_id),
+                    bands=_guide_bands(contour_bands, guide),
                 ).ax,
             )
             for guide in colorbar_guide_tuple
@@ -1944,7 +1947,7 @@ def render_path_visual(
 
         return render_path_rectangles(axes, visual)
     if visual.infinite_line is not None:
-        return (_render_infinite_line(axes, visual),)  # type: ignore[return-value]
+        return (_render_infinite_line(axes, visual),)
     positions, transform, _ = _render_line_point_positions(
         axes, visual, visual.positions, view, view3d, transform_resources
     )
@@ -2155,7 +2158,8 @@ def render_text_visual(
             # Display-plane offset in points: unrotated, independent of navigation.
             item_transform = matplotlib.transforms.offset_copy(
                 transform,
-                fig=axes.figure,
+                # A subfigure shares its root figure's dpi_scale_trans.
+                fig=axes.get_figure(root=True),
                 x=float(offsets[index, 0]),
                 y=float(offsets[index, 1]),
                 units="points",
@@ -2211,8 +2215,8 @@ def render_image_visual(
         interpolation=interpolation,
         origin=visual.origin.value,
         cmap=cmap,
-        # GSP-VIS-021 resamples the colour-mapped RGBA image.
-        **({"interpolation_stage": "rgba"} if interpolation == "hanning" else {}),
+        # GSP-VIS-021 resamples the colour-mapped RGBA image (None keeps the default).
+        interpolation_stage="rgba" if interpolation == "hanning" else None,
     )
     if visual.clim is not None and visual.color_scale_id is None:
         image.set_clim(*visual.clim)
@@ -2232,7 +2236,7 @@ def render_colorbar_guide(
 
     scale = resolve_color_scale(color_scales, guide.color_scale_id)
     plan = None
-    options = {}
+    options: _ColorbarOptions = {}
     from gsp.protocol import LogNormalize, TextMarkup
     from gsp.protocol.color_mapping import guide_requires_color_plan
     from ._text_markup import apply_markup
@@ -2247,8 +2251,8 @@ def render_colorbar_guide(
         # Give each cell a safe lookup centre, independently of its physical width.
         # This avoids BoundaryNorm's signed 16-bit index limit for large palettes.
         cmap = matplotlib.colors.ListedColormap(plan.colors.astype(np.float64) / 255.0)
-        cmap = cmap.with_extremes(
-            under=np.asarray(plan.low_color) / 255, over=np.asarray(plan.high_color) / 255
+        cmap = listed_with_extremes(
+            cmap, under=unit_rgba(plan.low_color), over=unit_rgba(plan.high_color)
         )
         norm = matplotlib.colors.Normalize(0.0, 1.0)
         edges = plan.edges
@@ -2260,7 +2264,7 @@ def render_colorbar_guide(
         if plan.high_fraction:
             edges = np.r_[edges, 2.0]
             samples = np.r_[samples, 2.0]
-        options = dict(
+        options = _ColorbarOptions(
             boundaries=edges,
             values=samples,
             spacing="proportional",
@@ -2274,7 +2278,7 @@ def render_colorbar_guide(
         mappable,
         cax=cax,
         orientation=guide.orientation.value,
-        location=guide.placement.value,
+        location=_placement(guide).value,
         **options,
     )
     horizontal = guide.orientation is ColorbarOrientation.HORIZONTAL
@@ -2287,13 +2291,19 @@ def render_colorbar_guide(
         label = colorbar.long_axis.label
         label.set_rotation_mode("anchor")
         label.set_rotation(-90)
-        label.set_horizontalalignment(
-            {"left": "right", "center": "center", "right": "left"}[label.get_horizontalalignment()]
-        )
-        label.set_verticalalignment("bottom" if guide.placement.value == "right" else "top")
+        mirrored: dict[str, Literal["left", "center", "right"]] = {
+            "left": "right",
+            "center": "center",
+            "right": "left",
+        }
+        label.set_horizontalalignment(mirrored[label.get_horizontalalignment()])
+        label.set_verticalalignment("bottom" if _placement(guide).value == "right" else "top")
     if plan is not None:
-        colorbar.set_ticks(plan.positions, labels=plan.labels)
-        colorbar.set_ticks(plan.minor_positions, labels=plan.minor_labels, minor=True)
+        # Colorbar.set_ticks stores the positions through FixedLocator (an array).
+        colorbar.set_ticks([float(v) for v in plan.positions], labels=plan.labels)
+        colorbar.set_ticks(
+            [float(v) for v in plan.minor_positions], labels=plan.minor_labels, minor=True
+        )
         for minor, modes in ((False, plan.markup), (True, plan.minor_markup)):
             axis = colorbar.long_axis
             ticks = axis.get_minor_ticks() if minor else axis.get_major_ticks()
@@ -2320,6 +2330,35 @@ def render_colorbar_guide(
     return colorbar
 
 
+class _ColorbarOptions(TypedDict, total=False):
+    """Keyword options forwarded to ``matplotlib.colorbar.Colorbar``."""
+
+    boundaries: npt.ArrayLike
+    values: npt.ArrayLike
+    spacing: str
+    extend: str
+    extendrect: bool
+    extendfrac: tuple[float, float]
+
+
+def _placement(guide: ColorbarGuide) -> ColorbarPlacement:
+    """Return the placement ``ColorbarGuide.__post_init__`` always resolves."""
+    placement = guide.placement
+    if placement is None:
+        raise TypeError("placement must be a ColorbarPlacement")
+    return placement
+
+
+def _guide_bands(
+    contour_bands: Mapping[str, ContourBands] | None, guide: ColorbarGuide
+) -> ContourBands | None:
+    """Return the contour bands a colorbar names, if any are supplied."""
+    bands_id = guide.body.bands_id
+    if bands_id is None or contour_bands is None:
+        return None
+    return contour_bands.get(bands_id)
+
+
 def _colorbar_bounds(
     axes: matplotlib.axes.Axes, guide: ColorbarGuide
 ) -> tuple[float, float, float, float]:
@@ -2341,7 +2380,7 @@ def _colorbar_bounds(
         gap = guide.style.label_gap_px / canvas_width_px
         y0 = axes_box.y0 + max(0.0, (axes_box.height - height) * guide.anchor_fraction)
         return (
-            decorated.x0 - width - gap if guide.placement.value == "left" else decorated.x1 + gap,
+            decorated.x0 - width - gap if _placement(guide).value == "left" else decorated.x1 + gap,
             y0,
             width,
             height,
@@ -2359,7 +2398,7 @@ def _colorbar_bounds(
         x0 = axes_box.x0 + max(0.0, (axes_box.width - width) * guide.anchor_fraction)
         return (
             x0,
-            decorated.y1 + gap if guide.placement.value == "top" else decorated.y0 - gap - height,
+            decorated.y1 + gap if _placement(guide).value == "top" else decorated.y0 - gap - height,
             width,
             height,
         )

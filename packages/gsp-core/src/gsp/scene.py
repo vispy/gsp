@@ -1,12 +1,16 @@
 """Immutable backend-neutral scene snapshot."""
 
 from __future__ import annotations
+from typing import TYPE_CHECKING, Literal
+
+if TYPE_CHECKING:
+    from .protocol import CapabilitySnapshot, TrackTargetV1, TrackRequestV1
 
 import math
 
 import numpy as np
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, is_dataclass
 
 from .protocol import (
     AffineTransform2DResource,
@@ -167,7 +171,7 @@ class Scene:
             raise ValueError("Scene panels must have unique ids")
         placement_ids = (
             [cell.panel_id for cell in self.panel_layout.cells]
-            if type(self.panel_layout) is PlotTrackLayoutV1
+            if isinstance(self.panel_layout, PlotTrackLayoutV1)
             else [placement.panel_id for placement in self.panel_layout.placements]
         )
         if set(placement_ids) != set(panel_ids):
@@ -262,6 +266,7 @@ class Scene:
 
                     validate_infinite_line_view(visual, view, attachment)
             if getattr(visual, "coordinate_mapping", None) is not None:
+                assert isinstance(visual, (PathVisual, PrimitiveVisual))
                 validate_mixed_view(visual, view)
                 if (
                     attachment.x_domain_id is not None
@@ -519,12 +524,17 @@ class Scene:
             raise TypeError("Scene.figure_title_guides must contain only FigureTitleGuide values")
         if len(self.figure_title_guides) > 1:
             raise ValueError("a scene has at most one figure title guide")
-        entity_ids = {self.id, *panel_ids, *(view.id for view in (*self.views2d, *self.views3d))}
+        entity_ids = {
+            self.id,
+            *panel_ids,
+            *(view.id for view in self.views2d),
+            *(v.id for v in self.views3d),
+        }
         entity_ids |= {visual.id for visual in self.visuals}
         for guide in self.figure_title_guides:
             if guide.id in entity_ids:
                 raise ValueError("figure title guide id must not collide with scene entities")
-            if type(self.panel_layout) is PlotTrackLayoutV1:
+            if isinstance(self.panel_layout, PlotTrackLayoutV1):
                 continue
             for placement in self.panel_layout.placements:
                 if rects_intersect(guide.rect, placement.allocation_rect):
@@ -666,8 +676,10 @@ def _validate_color_bands(scene: Scene) -> None:
     for guide in scene.colorbar_guides:
         if guide.body.kind is not ColorbarBodyKind.BANDS:
             continue
-        bands = resources.get(guide.body.bands_id)
-        if bands is None or guide.color_scale_id not in scales:
+        guide_bands = (
+            resources.get(guide.body.bands_id) if guide.body.bands_id is not None else None
+        )
+        if guide_bands is None or guide.color_scale_id not in scales:
             raise ValueError("unknown guide bands or color scale")
         for visual in scene.visuals:
             if visual.id not in guide.linked_visual_ids:
@@ -690,27 +702,28 @@ def _validate_color_bands(scene: Scene) -> None:
             if scale_id != guide.color_scale_id or (
                 encoding is not None
                 and encoding.bands_id is not None
-                and encoding.bands_id != bands.id
+                and encoding.bands_id != guide_bands.id
             ):
                 raise ValueError("contour guide links must share band and scale identity")
             if not any(
                 a.visual_id == visual.id and a.panel_id == guide.panel_id for a in scene.attachments
             ):
                 raise ValueError("banded guide and linked visual must share a panel")
-        guide_plan(scales[guide.color_scale_id], guide, bands=bands)
+        guide_plan(scales[guide.color_scale_id], guide, bands=guide_bands)
 
 
-def _track_initialized(record, cls, stage):
+def _track_initialized(record: object, cls: type[object], stage: str) -> None:
     if type(record) is not cls:
         raise TypeError(f"plot tracks: {stage} requires exact {cls.__name__}")
     try:
+        assert is_dataclass(cls)
         for field in fields(cls):
             object.__getattribute__(record, field.name)
     except AttributeError:
         raise TypeError(f"plot tracks: {stage} has uninitialized fields") from None
 
 
-def _validate_plot_track_scene(scene):
+def _validate_plot_track_scene(scene: Scene) -> None:
     """Strict opt-in relationships before the existing scene graph validation."""
     from .protocol.plot_tracks import _expect, _id, _region, _tuple, PlotTrackLayoutV1
     from .protocol import AspectPolicy, AspectAdjustable, ViewKind
@@ -718,6 +731,7 @@ def _validate_plot_track_scene(scene):
 
     _track_initialized(scene, Scene, "scene")
     _expect(scene.panel_layout, PlotTrackLayoutV1, "scene.panel_layout")
+    assert isinstance(scene.panel_layout, PlotTrackLayoutV1)
     _id(scene.id, "scene.id")
     panels = _tuple(scene.panels, "scene.panels", 1, 31)
     views = _tuple(scene.views2d, "scene.views2d", 1, 31)
@@ -807,7 +821,14 @@ def _validate_plot_track_scene(scene):
         raise ValueError(f"plot tracks: layout {scene.panel_layout.id} identity collision")
 
 
-def track_request_for_scene(scene, target, *, scene_revision, generation, view_revisions):
+def track_request_for_scene(
+    scene: Scene,
+    target: TrackTargetV1,
+    *,
+    scene_revision: int,
+    generation: int,
+    view_revisions: tuple[tuple[str, int], ...],
+) -> TrackRequestV1:
     """Copy current committed identities/ranges into a standalone arithmetic request."""
     from dataclasses import replace
     from .protocol.plot_tracks import (
@@ -822,6 +843,7 @@ def track_request_for_scene(scene, target, *, scene_revision, generation, view_r
     )
 
     _validate_plot_track_scene(scene)
+    assert isinstance(scene.panel_layout, PlotTrackLayoutV1)
     replace(scene)  # Keep all ordinary graph validation on restored ingress.
     _expect(target, TrackTargetV1, "target")
     _tuple(
@@ -850,11 +872,14 @@ def track_request_for_scene(scene, target, *, scene_revision, generation, view_r
     )
 
 
-def replace_plot_track_layout(scene, replacement, *, expected_revision):
+def replace_plot_track_layout(
+    scene: Scene, replacement: PlotTrackLayoutV1, *, expected_revision: int
+) -> Scene:
     from dataclasses import replace
     from .protocol.plot_tracks import PlotTrackLayoutV1, _expect, _int
 
     _validate_plot_track_scene(scene)
+    assert isinstance(scene.panel_layout, PlotTrackLayoutV1)
     replace(scene)
     _expect(replacement, PlotTrackLayoutV1, "replacement")
     _int(expected_revision, "expected_revision")
@@ -868,7 +893,7 @@ def replace_plot_track_layout(scene, replacement, *, expected_revision):
     return replace(scene, panel_layout=replacement)
 
 
-def require_plot_track_support(scene, capabilities):
+def require_plot_track_support(scene: Scene, capabilities: CapabilitySnapshot) -> None:
     from dataclasses import replace
     from .protocol.plot_tracks import (
         LAYOUT_PLOT_TRACKS_CAPABILITY,
@@ -881,6 +906,7 @@ def require_plot_track_support(scene, capabilities):
     if _scene_layout_kind(scene) != "tracks":
         return
     _validate_plot_track_scene(scene)
+    assert isinstance(scene.panel_layout, PlotTrackLayoutV1)
     replace(scene)
     try:
         _validate_inert_annotation(capabilities, CapabilitySnapshot, "capabilities")
@@ -898,12 +924,14 @@ def require_plot_track_support(scene, capabilities):
         raise ValueError(f"{LAYOUT_PLOT_TRACKS_UNSUPPORTED}: capability must occur exactly once")
 
 
-def _require_explicit_mutation_layout(scene):
+def _require_explicit_mutation_layout(scene: Scene) -> None:
     if _scene_layout_kind(scene) == "tracks":
         raise ValueError("plot tracks: generic mutation/refresh is not enabled")
 
 
-def _validate_inert_annotation(value, annotation, stage, active=None):
+def _validate_inert_annotation(
+    value: object, annotation: object, stage: str, active: set[int] | None = None
+) -> None:
     """Revalidate existing typed records before invoking their legacy validators.
 
     Annotations come only from the closed protocol classes selected by the caller.
@@ -956,6 +984,7 @@ def _validate_inert_annotation(value, annotation, stage, active=None):
         active.add(identity)
         try:
             if origin is dict:
+                assert isinstance(value, dict)
                 for key, item in value.items():
                     _validate_inert_annotation(key, args[0], stage, active)
                     _validate_inert_annotation(item, args[1], stage, active)
@@ -982,10 +1011,11 @@ def _validate_inert_annotation(value, annotation, stage, active=None):
             _validate_inert_annotation(
                 getattr(value, f.name), hints[f.name], f"{stage}.{f.name}", active
             )
+        assert is_dataclass(value) and not isinstance(value, type)
         replace(value)  # Original content invariants, after all operands are inert.
 
 
-def _scene_layout_kind(scene):
+def _scene_layout_kind(scene: Scene) -> Literal["tracks", "explicit"]:
     """Closed authority dispatch, including restored values at public gates."""
     from .protocol.plot_tracks import PlotTrackLayoutV1, _expect
 

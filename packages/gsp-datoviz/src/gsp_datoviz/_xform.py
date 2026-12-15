@@ -458,7 +458,7 @@ def projected_attachment_diagnostics(
         # No-projection identity: never touch the renderer or runtime.
         return ()
     dvz = getattr(renderer, "dvz", None)
-    if not hasattr(dvz, "dvz_panel_visual_coord_state"):
+    if dvz is None or not hasattr(dvz, "dvz_panel_visual_coord_state"):
         return ()
     out: list[str] = []
     for view in scene.views2d:

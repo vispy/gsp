@@ -10,6 +10,7 @@ from typing import cast
 import matplotlib.axes
 import matplotlib.backend_bases
 import matplotlib.figure
+import matplotlib.text
 import matplotlib.transforms
 import numpy as np
 
@@ -32,6 +33,7 @@ from gsp.protocol import (
     quantize_logical_rect,
 )
 from gsp.protocol.guides import PanelTextGuide, PanelTextRole
+from gsp.protocol.scales import LINEAR_SCALE
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,7 +102,8 @@ def resolve_matplotlib_layout_snapshot(
                     axes, metrics, native_plot_rect, plot_rect
                 ),
                 # GSP-SCENE-029: transData's affine part follows Matplotlib's scales.
-                **({"x_scale": view.x_scale, "y_scale": view.y_scale} if view is not None else {}),
+                x_scale=view.x_scale if view is not None else LINEAR_SCALE,
+                y_scale=view.y_scale if view is not None else LINEAR_SCALE,
                 guide_boxes=guide_boxes,
                 tick_label_boxes=tick_label_boxes,
                 axis_label_boxes=axis_label_boxes,
@@ -182,7 +185,12 @@ def _title_boxes(
     title_guides = tuple(guide for guide in guides if guide.role == PanelTextRole.TITLE)
     if not title_guides:
         return ()
-    artists = {"center": axes.title, "left": axes._left_title, "right": axes._right_title}
+    # Matplotlib keeps the side titles as private, unannotated Text attributes.
+    artists: dict[str, matplotlib.text.Text] = {
+        "center": axes.title,
+        "left": getattr(axes, "_left_title"),
+        "right": getattr(axes, "_right_title"),
+    }
     for guide in title_guides:
         title_artist = artists[guide.alignment.value]
         if not title_artist.get_visible() or not title_artist.get_text():

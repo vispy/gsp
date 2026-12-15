@@ -1049,7 +1049,8 @@ def plot_background_ready(dvz: Any) -> bool:
 
 def set_plot_background(dvz: Any, panel: Any, rgba: tuple[float, float, float, float]) -> None:
     """Paint the GSP-VIEW-013 plot face (straight RGBA, opaque) on a native panel."""
-    rgba8 = tuple(round(255 * c) for c in rgba)
+    r, g, b, a = (round(255 * c) for c in rgba)
+    rgba8 = (r, g, b, a)
     result = dvz.dvz_panel_set_plot_background_color(panel, _dvz_color(dvz, rgba8))
     if result not in (None, 0):
         raise DatovizV04Unsupported(f"Datoviz refused the plot face {rgba8} ({result})")

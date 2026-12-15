@@ -359,6 +359,7 @@ def _opaque_disc_inset_ready(dvz: ModuleType | Any | None) -> bool:
     ):
         return False
     try:
+        assert dvz is not None
         style = dvz.dvz_marker_style()
         return (
             hasattr(style, "stroke_width_px")

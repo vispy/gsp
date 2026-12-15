@@ -13,5 +13,5 @@ class MatplotlibFigureCompositionSession(_Session):
 
     backend_name = "matplotlib"
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__("reference", _BINDINGS)

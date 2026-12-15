@@ -5,6 +5,11 @@ teardown. This module never touches a renderer or publishes a scene.
 """
 
 from __future__ import annotations
+from typing import Protocol
+from collections.abc import Mapping
+from .protocol import QueryRequest, QueryResult
+from .protocol.color import ScalarColorEncoding
+from .scene import SceneVisual
 
 from collections.abc import Collection
 from dataclasses import dataclass, fields, is_dataclass
@@ -43,24 +48,33 @@ from .protocol.text_markup import scene_markup_items, TEXT_MARKUP_MATHTEXT_CAPAB
 COLOR_SCENE_UPDATE_CAPABILITY = "scene.update.color_plan.v1"
 
 
-def _scalar_encoding(visual):
+class _Hash(Protocol):
+    def update(self, data: bytes, /) -> None: ...
+
+
+class _Identified(Protocol):
+    @property
+    def id(self) -> str: ...
+
+
+def _scalar_encoding(visual: SceneVisual) -> ScalarColorEncoding | None:
     for name in ("color_encoding", "fill_color_encoding", "face_color_encoding"):
-        encoding = getattr(visual, name, None)
+        encoding: ScalarColorEncoding | None = getattr(visual, name, None)
         if encoding is not None:
             return encoding
     return None
 
 
-def _scale_id(visual):
+def _scale_id(visual: SceneVisual) -> str | None:
     return (
         visual.color_scale_id
         if isinstance(visual, ImageVisual)
-        else (None if _scalar_encoding(visual) is None else _scalar_encoding(visual).color_scale_id)
+        else (None if (encoding := _scalar_encoding(visual)) is None else encoding.color_scale_id)
     )
 
 
-def _hash_value(digest, value):
-    def chunk(tag, payload):
+def _hash_value(digest: _Hash, value: object) -> None:
+    def chunk(tag: bytes, payload: bytes) -> None:
         digest.update(tag + b":" + len(payload).to_bytes(8, "big") + payload)
 
     if value is None:
@@ -148,10 +162,14 @@ def _validate_color_graph(scene: Scene) -> None:
         if guide.color_scale_id not in scales:
             raise ValueError("unknown guide color scale")
         for identity in guide.linked_visual_ids:
-            visual = next((v for v in scene.visuals if v.id == identity), None)
-            if visual is None or _scale_id(visual) != guide.color_scale_id:
+            linked = next((v for v in scene.visuals if v.id == identity), None)
+            if linked is None or _scale_id(linked) != guide.color_scale_id:
                 raise ValueError("guide and linked scalar visual must share scale identity")
-        guide_plan(scales[guide.color_scale_id], guide, bands=bands.get(guide.body.bands_id))
+        guide_plan(
+            scales[guide.color_scale_id],
+            guide,
+            bands=bands.get(guide.body.bands_id) if guide.body.bands_id is not None else None,
+        )
 
 
 def required_color_capabilities(scene: Scene) -> tuple[str, ...]:
@@ -201,7 +219,11 @@ def validate_color_capabilities(
     scales = {scale.id: scale for scale in scene.color_scales}
     bands = {b.id: b for b in scene.contour_bands}
     for guide in scene.colorbar_guides:
-        plan = guide_plan(scales[guide.color_scale_id], guide, bands=bands.get(guide.body.bands_id))
+        plan = guide_plan(
+            scales[guide.color_scale_id],
+            guide,
+            bands=bands.get(guide.body.bands_id) if guide.body.bands_id is not None else None,
+        )
         labeled = len(plan.ticks) + sum(bool(label) for label in plan.minor_labels)
         unlabeled = sum(not label for label in plan.minor_labels)
         if max_labeled_ticks is not None and labeled > max_labeled_ticks:
@@ -257,7 +279,7 @@ def prepare_color_scene_update(
     for before, after in zip(old.visuals, proposed.visuals):
         if same_value(before, after):
             continue
-        if isinstance(before, ImageVisual):
+        if isinstance(before, ImageVisual) and isinstance(after, ImageVisual):
             if (
                 before.color_scale_id is None
                 or after.color_scale_id is None
@@ -266,7 +288,7 @@ def prepare_color_scene_update(
             ):
                 raise ValueError("color update requires linked scalar images")
             allowed = {"image", "color_scale_id", "valid", "invalid_reasons"}
-        elif isinstance(before, PrimitiveVisual):
+        elif isinstance(before, PrimitiveVisual) and isinstance(after, PrimitiveVisual):
             if (
                 before.topology is not PrimitiveTopology.TRIANGLE_LIST
                 or after.topology is not PrimitiveTopology.TRIANGLE_LIST
@@ -294,7 +316,7 @@ def prepare_color_scene_update(
                 raise ValueError(f"color update cannot change visual {field.name}")
         changed_visuals.add(after.id)
 
-    def changed(before, after):
+    def changed(before: Collection[_Identified], after: Collection[_Identified]) -> set[str]:
         a = {x.id: x for x in before}
         b = {x.id: x for x in after}
         return {
@@ -357,7 +379,13 @@ def validate_color_scene_update(
         raise ValueError("prepared color update invalidation plan is invalid")
 
 
-def measured_guide_query(scene, request, *, body_rects, scene_revision):
+def measured_guide_query(
+    scene: Scene,
+    request: QueryRequest,
+    *,
+    body_rects: Mapping[str, tuple[float, float, float, float]],
+    scene_revision: int,
+) -> QueryResult:
     """Tie guide queries to one revision and the measured panel-local geometry."""
     from dataclasses import replace
     import hashlib

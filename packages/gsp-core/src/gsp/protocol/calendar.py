@@ -103,8 +103,8 @@ def _text(value: Any, name: str, limit: int) -> str:
     return value
 
 
-def _literal(value: Any) -> str:
-    _text(value, "calendar format", 1024)
+def _literal(value: str) -> str:
+    value = _text(value, "calendar format", 1024)
     # Locale-sensitive directives are expanded using detached tables, never process locale.
     index = 0
     while index < len(value):
@@ -348,10 +348,10 @@ class CalendarResolverInputV1:
                 raise ValueError("calendar ranges must be nondegenerate")
             object.__setattr__(self, name, value)
         for name in ("pixel_length", "dpi"):
-            value = _real(getattr(self, name), name)
-            if value <= 0:
+            scalar = _real(getattr(self, name), name)
+            if scalar <= 0:
                 raise ValueError(f"{name} must be positive")
-            object.__setattr__(self, name, value)
+            object.__setattr__(self, name, scalar)
         _integer(self.revision, "revision", 0, 2**63 - 1)
 
 
@@ -407,7 +407,7 @@ def calendar_missing_capabilities(
     """Names a provider must satisfy before any calendar scene mutation."""
     if type(descriptor) is not CalendarTickSpecV1:
         raise TypeError("descriptor requires CalendarTickSpecV1")
-    required = ("descriptor", "regeneration", "coordinate_rebase")
+    required: tuple[str, ...] = ("descriptor", "regeneration", "coordinate_rebase")
     if descriptor.formatter.kind == "concise-date" and descriptor.formatter.show_offset:
         required += ("offset_reading",)
     missing = [

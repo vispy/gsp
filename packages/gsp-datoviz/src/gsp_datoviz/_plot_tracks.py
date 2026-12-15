@@ -1,5 +1,15 @@
 """Measure and commit an offscreen native plot-track candidate."""
 
+from __future__ import annotations
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .protocol_renderer import DatovizV04ProtocolRenderer as Renderer
+    from gsp.scene import Scene
+    from .session import DatovizSession
+    from gsp.protocol.plot_tracks import TrackRequestV1, ResolvedTrackFrameV1
+from collections.abc import Iterable
+
 import ctypes as ct
 import math
 import sys
@@ -30,9 +40,17 @@ from gsp.protocol.plot_tracks import (
 from . import capture_execution as _capture_execution
 from ._stock_markers import _capacity, _live
 
+_Row = dict[str, Any]
 
-def frame(api, panel, figure, *, data=True):
-    def edges(r):
+
+_CFUNC_PTR: type[Any] = getattr(ct, "_CFuncPtr")
+
+
+_Bands = tuple[TrackReserveV1, ...]
+
+
+def frame(api: Any, panel: Any, figure: Any, *, data: bool = True) -> _Row:
+    def edges(r: Any) -> list[float]:
         return [r.x, r.y, r.x + r.width, r.y + r.height]
 
     h = api.dvz_panel_resolve_frame(panel)
@@ -112,7 +130,7 @@ def frame(api, panel, figure, *, data=True):
         api.dvz_panel_frame_unref(h)
 
 
-def all_frames(ren, ss):
+def all_frames(ren: Renderer, ss: Scene) -> list[_Row]:
     frames = []
     # Activation saves the outgoing view. Reject stale bindings before it
     # can overwrite the evidence of a missing or misdirected primary.
@@ -140,7 +158,7 @@ def all_frames(ren, ss):
     return frames
 
 
-def _seed(req, bands):
+def _seed(req: TrackRequestV1, bands: _Bands) -> ExplicitPanelLayoutV1:
     w, h = req.target.logical_width_px, req.target.logical_height_px
     placements = []
     for panel, band in zip(resolve_track_plots(req), bands):
@@ -157,11 +175,12 @@ def _seed(req, bands):
     return ExplicitPanelLayoutV1(tuple(placements))
 
 
-def _styles(ren, scene, bands):
+def _styles(ren: Renderer, scene: Scene, bands: _Bands) -> None:
     api = ren.dvz
     for band in bands:
         ren.activate_panel(band.panel_id)
         view = scene.primary_view_for_panel(band.panel_id)
+        assert view is not None and ren.view2d_axis_state is not None
         guides = {g.side: g for g in scene.axis_guides if g.view_id == view.id}
         axis2 = ren.axes2_panels[band.panel_id]
         other = [g for g in scene.axis_guides if g.view_id == view.id and g.converter]
@@ -173,6 +192,7 @@ def _styles(ren, scene, bands):
         _require(axes.keys() == guides.keys(), "unexpected axis mapping")
         for side, axis in axes.items():
             src = guides[side].style
+            assert src.spine_width_px is not None and src.spine_rgba is not None
             style = api.dvz_axis_style()
             style.reserve_px = math.ceil(src.spine_width_px + 1)
             style.show_spine = True
@@ -192,8 +212,10 @@ def _styles(ren, scene, bands):
     ren.activate_panel(scene.panels[0].id)
 
 
-def _measure(req, rows, bands, ri, scene):
-    def q(vs):
+def _measure(
+    req: TrackRequestV1, rows: list[_Row], bands: _Bands, ri: int, scene: Scene
+) -> ResolvedTrackFrameV1:
+    def q(vs: Iterable[float]) -> tuple[int, ...]:
         return tuple(math.floor(v + 0.5) for v in vs)
 
     w, h = req.target.logical_width_px, req.target.logical_height_px
@@ -256,16 +278,22 @@ def _measure(req, rows, bands, ri, scene):
             and q(row["bounds"]) == astuple(panel.panel_px),
             "actual plot mismatch",
         )
+    assert result.title_px is not None
     _require(q(title["bounds"]) == astuple(result.title_px), "title band mismatch")
     validate_track_frame(req, result)
     return result
 
 
-def render(session, scene, generation):
+def render(
+    session: DatovizSession, scene: Scene, generation: int
+) -> tuple[ResolvedTrackFrameV1, Renderer, bytes, list[_Row], tuple[object, ...]]:
     req, bands = request_for(scene, generation)
     _require(all(v.x_range == v.y_range == (0.0, 1.0) for v in req.views), "unit domain")
     _require(
-        all(1 <= g.style.spine_width_px <= 7 for g in scene.axis_guides),
+        all(
+            g.style.spine_width_px is not None and 1 <= g.style.spine_width_px <= 7
+            for g in scene.axis_guides
+        ),
         "unsupported native spine width",
     )
     # Each tick-free axis may own five paths and a dormant text handle.
@@ -301,7 +329,7 @@ def render(session, scene, generation):
         raise
 
 
-def _extent(ren, text, size, bold):
+def _extent(ren: Renderer, text: str, size: float, bold: bool) -> tuple[tuple[float, float], ...]:
     from .text import _text_renderer_value
 
     api = ren.dvz
@@ -328,7 +356,7 @@ def _extent(ren, text, size, bold):
     return tuple(metrics)
 
 
-def _inventory(ren, scene, frame):
+def _inventory(ren: Renderer, scene: Scene, frame: ResolvedTrackFrameV1) -> tuple[object, ...]:
     from .guides import NATIVE_THEME_TITLE_PT, native_theme_px, renderer_native_theme_scale
 
     previous = ren.panel_id
@@ -341,7 +369,10 @@ def _inventory(ren, scene, frame):
                 256 - counts[0] <= 29 * len(frame.panels) + 8 and 256 - counts[1] <= 29,
                 "deferred visual budget exceeded",
             )
+            from gsp.protocol import TextVisual
+
             (label,) = scene.visuals_for_panel(panel.panel_id)
+            assert isinstance(label, TextVisual) and label.offset_px is not None
             metrics = _extent(ren, label.texts[0], float(label.font_size_values()[0]), False)
             w, h = metrics[0]
             box = panel.plot_px
@@ -358,6 +389,7 @@ def _inventory(ren, scene, frame):
         )
         metrics = _extent(ren, title.text, size, title.style.bold)
         w, h = metrics[0]
+        assert frame.title_px is not None
         box = frame.title_px
         _require(w <= box.right - box.left and h <= box.bottom - box.top, "title overflow")
         return tuple(signature) + (metrics,)
@@ -367,23 +399,23 @@ def _inventory(ren, scene, frame):
 
 @dataclass(frozen=True)
 class _Proof:
-    scene: object
+    scene: Scene
     digest: str
-    frame: object
-    snapshots: tuple
-    metrics: tuple
+    frame: ResolvedTrackFrameV1
+    snapshots: list[_Row]
+    metrics: tuple[object, ...]
     png_digest: bytes
     owner: int
 
 
-def verified_capture(renderer):
+def verified_capture(renderer: Renderer) -> bytes:
     proof = renderer.track_proof
     _require(get_ident() == proof.owner and not renderer._closed, "inactive owner")
     frame = proof.frame
     scene = proof.scene
     request = frame.measurements.request
 
-    def check():
+    def check() -> None:
         from gsp._plot_track_profile import consumed_snapshot
 
         _require(
@@ -415,7 +447,12 @@ def verified_capture(renderer):
     return png
 
 
-def publish(session, scene, prior, target):
+def publish(
+    session: DatovizSession,
+    scene: Scene,
+    prior: tuple[Scene, Renderer] | None,
+    target: str | Path | None,
+) -> Renderer:
     _require(
         get_ident() == session._host_owner and not getattr(session, "_track_active", False),
         "owner or reentrancy",
@@ -445,7 +482,7 @@ def publish(session, scene, prior, target):
     session._track_active = True
     candidate = None
 
-    def check():
+    def check() -> None:
         _require(
             not session._closed
             and session._scene_renderers.get(scene.id) is prior
@@ -498,7 +535,7 @@ def publish(session, scene, prior, target):
     return candidate
 
 
-def ready(dvz):
+def ready(dvz: Any) -> bool:
     """Match the live module and typed frame, reserve, text and slot operations."""
     from ._titles import title_api_ready
     from .capabilities import (
@@ -560,7 +597,7 @@ def ready(dvz):
             symbol = "dvz_" + name
             op = getattr(api, symbol)
             if (
-                not isinstance(op, ct._CFuncPtr)
+                not isinstance(op, _CFUNC_PTR)
                 or op is not getattr(raw, symbol)
                 or op is not getattr(raw.dvz, symbol)
                 or op.argtypes != args

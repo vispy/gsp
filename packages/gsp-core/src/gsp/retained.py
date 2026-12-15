@@ -5,7 +5,7 @@ from typing import Any
 
 import numpy as np
 
-from .scene import Scene, _require_explicit_mutation_layout
+from .scene import SceneVisual, Scene, _require_explicit_mutation_layout
 from .protocol import (
     ImageVisual,
     MarkerVisual,
@@ -89,8 +89,8 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
             raise ValueError("retained 2D update can change only view ranges")
     if [(v.id, type(v)) for v in old.visuals] != [(v.id, type(v)) for v in proposed.visuals]:
         raise ValueError("retained 2D update cannot change visual topology")
-    for before, after in zip(old.visuals, proposed.visuals):
-        if type(before) is StockMarkerBatchV1 and not same_value(before, after):
+    for old_visual, new_visual in zip(old.visuals, proposed.visuals):
+        if type(old_visual) is StockMarkerBatchV1 and not same_value(old_visual, new_visual):
             raise ValueError("stock markers require prepare_stock_marker_replacement")
     replacements = tuple(
         replace(
@@ -136,7 +136,7 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
                 getattr(prior_primitive, field.name), getattr(primitive, field.name)
             ):
                 raise ValueError(f"retained primitive update cannot change {field.name}")
-        if np.shape(prior_primitive.colors) != np.shape(primitive.colors):
+        if np.asarray(prior_primitive.colors).shape != np.asarray(primitive.colors).shape:
             raise ValueError("retained primitive update cannot change color storage kind")
     markers = {v.id: v for v in replacements if isinstance(v, MarkerVisual)}
     for marker in markers.values():
@@ -158,6 +158,6 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
         old,
         tuple(v for v in replacements if isinstance(v, (PointVisual, ImageVisual))),
     )
-    direct = {**paths, **primitives, **markers}
+    direct: dict[str, SceneVisual] = {**paths, **primitives, **markers}
     visuals = tuple(direct.get(v.id, v) for v in values) if direct else values
     return replace(proposed, visuals=visuals)

@@ -478,7 +478,7 @@ class _ScalarVisualData:
     visual_family: VisualFamily | str
     item_kind: str
     color_slot: ScalarColorSlot
-    values: npt.NDArray[np.float64]
+    values: npt.NDArray[np.float64] | npt.NDArray[np.float32]
     color_scale: ColorScale
     alpha: float = 1.0
     edge_ends: tuple[int, ...] = ()

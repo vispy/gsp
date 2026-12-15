@@ -130,7 +130,12 @@ def _marker_fill_colors(
 
 
 def _rgba8_scalar_values(
-    values: npt.ArrayLike, scale: ColorScale, *, alpha: float, valid=None, invalid_reasons=None
+    values: npt.ArrayLike,
+    scale: ColorScale,
+    *,
+    alpha: float,
+    valid: npt.NDArray[np.bool_] | None = None,
+    invalid_reasons: npt.NDArray[np.uint8] | None = None,
 ) -> npt.NDArray[np.uint8]:
     mapped = map_scalar_values(
         values, scale, alpha=alpha, valid=valid, invalid_reasons=invalid_reasons
@@ -203,7 +208,7 @@ def _scalar_payload_for_query_result(
 
 
 def _resolved_scalar_texel(
-    values: npt.NDArray[np.float64], result: QueryResult
+    values: npt.NDArray[np.float64] | npt.NDArray[np.float32], result: QueryResult
 ) -> tuple[int, int] | None:
     if values.ndim != 2:
         return None

@@ -74,7 +74,7 @@ def axis_scale_ready(dvz: Any) -> bool:
         return False
     desc_type = getattr(dvz, "DvzAxisScaleDesc", None)
     try:
-        return ctypes.sizeof(desc_type) == AXIS_SCALE_DESC_SIZE
+        return desc_type is not None and ctypes.sizeof(desc_type) == AXIS_SCALE_DESC_SIZE
     except TypeError:
         return False
 
@@ -500,6 +500,7 @@ def apply_log_tick_policy(policy: Any, spec: TickSpec | None, dvz: Any = None) -
             defaults = dvz.dvz_axis_tick_policy()
             ctypes.memmove(ctypes.byref(policy), ctypes.byref(defaults), ctypes.sizeof(policy))
             policy.major_locator = int(dvz.DVZ_AXIS_MAJOR_LOCATOR_MULTIPLE_V1)
+            assert spec.multiple_base is not None
             policy.major_base = float(spec.multiple_base)
             policy.major_offset = float(spec.multiple_offset)
             if spec.multiple_minor_base is not None:

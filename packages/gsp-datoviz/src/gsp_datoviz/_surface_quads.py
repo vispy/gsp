@@ -5,7 +5,11 @@ from __future__ import annotations
 import ctypes
 import inspect
 import math
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._surface_runs import PreparedSurface
+    from .protocol_renderer import DatovizV04ProtocolRenderer
 
 import numpy as np
 from gsp.protocol import (
@@ -28,6 +32,8 @@ from .native_api import (
     datoviz_v04_view3d_retained_data_ready,
 )
 
+_CFUNC_PTR: type[Any] = getattr(ctypes, "_CFuncPtr")
+
 
 def _destroy_function(dvz: Any) -> Any:
     function = getattr(dvz, "dvz_visual_destroy", None)
@@ -47,7 +53,7 @@ def surface_quads_ready(dvz: Any) -> bool:
             raw = getattr(underlying, "__globals__", {}).get("_raw")
         native = getattr(raw, "dvz_surface_quads", None)
         if (
-            not isinstance(native, ctypes._CFuncPtr)
+            not isinstance(native, _CFUNC_PTR)
             or len(getattr(native, "argtypes", ()) or ()) != 8
             or tuple(native.argtypes[-3:]) != (ctypes.c_int, ctypes.c_float, ctypes.c_uint32)
             or not callable(function)
@@ -143,7 +149,7 @@ def _projected_precision(
     if offset is not None:
         restored += np.asarray(offset, dtype=np.float64)
     for original, recovered in zip(source.reshape(-1, 3), restored.reshape(-1, 3), strict=True):
-        projections = []
+        projections: list[tuple[float, float, float] | None] = []
         for point in (original, recovered):
             try:
                 projections.append(
@@ -151,11 +157,11 @@ def _projected_precision(
                         renderer.view3d, tuple(point), aspect_ratio=width / height
                     )
                 )
-            except ValueError as error:
-                if "point is behind the perspective camera" not in str(error):
+            except ValueError as exc:
+                if "point is behind the perspective camera" not in str(exc):
                     raise DatovizV04Unsupported(
                         "surface_quad_precision: invalid source projection"
-                    ) from error
+                    ) from exc
                 projections.append(None)
         if projections == [None, None]:
             view = renderer.view3d
@@ -177,6 +183,7 @@ def _projected_precision(
         if any(value is None for value in projections):
             raise DatovizV04Unsupported("surface_quad_precision: camera-plane crossing changed")
         before, after = projections
+        assert before is not None and after is not None
         error = (
             np.abs(np.asarray(after[:2]) - np.asarray(before[:2])) * np.array([width, height]) / 2
         )
@@ -186,7 +193,9 @@ def _projected_precision(
             )
 
 
-def _surface_arrays(renderer, visual):
+def _surface_arrays(
+    renderer: DatovizV04ProtocolRenderer, visual: SurfaceQuadVisual
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     if type(visual) is not SurfaceQuadVisual or type(renderer.view3d) is not View3D:
         raise DatovizV04Unsupported(
             "surface_quad_unsupported: requires SurfaceQuadVisual on View3D"
@@ -237,14 +246,21 @@ def add_surface_quad_visual(renderer: Any, visual: SurfaceQuadVisual) -> Any:
     return handle
 
 
-def emit_surface_draw(renderer, draw):
+def emit_surface_draw(renderer: DatovizV04ProtocolRenderer, draw: PreparedSurface) -> Any:
     """Attach the complete prepared draw. Its handle is published by the owner."""
     return _attach_surface(
         renderer, draw.style, draw.positions, draw.fills, draw.edges, draw.widths
     )
 
 
-def _attach_surface(renderer, visual, positions, fills, edges, widths):
+def _attach_surface(
+    renderer: DatovizV04ProtocolRenderer,
+    visual: SurfaceQuadVisual,
+    positions: np.ndarray,
+    fills: np.ndarray,
+    edges: np.ndarray,
+    widths: np.ndarray,
+) -> Any:
     order = round(visual.order)
     desc = _visual_attach_desc(
         renderer.dvz, coord_space="data", z_layer=order, controller_mode="apply"

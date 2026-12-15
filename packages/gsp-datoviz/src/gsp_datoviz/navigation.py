@@ -481,6 +481,7 @@ class _DatovizLiveView2DNavigation:
             self.adapter.accept_navigation_result(result)
             return
         self.view = result.view
+        assert result.new_view2d_revision is not None
         self.controller = replace(
             self.controller, current_view2d_revision=result.new_view2d_revision
         )
@@ -507,6 +508,7 @@ class _DatovizLiveView2DNavigation:
             layout_snapshot_id=self.layout_snapshot_id,
         )
         self.view = view
+        assert result.new_view2d_revision is not None
         self.controller = replace(
             self.controller, current_view2d_revision=result.new_view2d_revision
         )

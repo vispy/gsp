@@ -1,6 +1,16 @@
 """Static Agg realization and transactional publication of validated plot tracks."""
 
 from __future__ import annotations
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from gsp.protocol import ResolvedTrackFrameV1, TrackRequestV1, TrackReserveV1
+    from gsp.scene import Scene
+    from matplotlib.artist import Artist
+    from matplotlib.text import Text
+    from .session import MatplotlibSession
+
+    _Proof = tuple[ResolvedTrackFrameV1, str, bytes]
 
 import math
 from hashlib import sha256
@@ -20,14 +30,14 @@ from gsp._plot_track_profile import (
 from gsp.color_updates import color_scene_fingerprint
 from gsp.protocol import (
     AxisSide,
-    ResolvedTrackFrameV1,
     TrackBoxV1,
     TrackMeasurementsV1,
     resolve_track_frame,
     resolve_track_plots,
     validate_track_frame,
 )
-from matplotlib.backends.backend_agg import FigureCanvasAgg, RendererAgg
+from matplotlib.backends.backend_agg import FigureCanvasAgg
+from . import _agg
 from matplotlib.figure import Figure
 from matplotlib.font_manager import findfont, get_font
 from matplotlib.transforms import Affine2D
@@ -36,23 +46,23 @@ from ._figure_title import render_figure_title_guides
 from .protocol_renderer import MatplotlibProtocolRenderResult, _configure_matplotlib_canvas
 
 
-def _ink_box(rgba):
+def _ink_box(rgba: np.ndarray) -> TrackBoxV1:
     ys, xs = np.nonzero(rgba[..., 3])
     _require(len(xs) > 0, "required artist has no actual ink")
     return TrackBoxV1(int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1)
 
 
-def _artist_ink(artist, width, height, dpi):
+def _artist_ink(artist: Artist, width: int, height: int, dpi: float) -> TrackBoxV1:
     """Measure actual Agg coverage and compare every AA pixel to a padded draw."""
-    normal = RendererAgg(width, height, dpi)
+    normal = _agg.new_renderer(width, height, dpi)
     artist.draw(normal)
-    actual = np.asarray(normal.buffer_rgba()).copy()
+    actual = _agg.renderer_rgba(normal).copy()
     bounds = artist.get_window_extent(normal)
     _require(all(math.isfinite(v) for v in bounds.extents), "nonfinite actual artist bounds")
     if hasattr(artist, "get_fontsize"):
         outset = math.ceil(artist.get_fontsize() * dpi / 72) + 2
     else:
-        outset = math.ceil(artist.get_linewidth() * dpi / 72) + 2
+        outset = math.ceil(getattr(artist, "get_linewidth")() * dpi / 72) + 2
     padding = max(
         4,
         math.ceil(max(0, -bounds.x0, -bounds.y0, bounds.x1 - width, bounds.y1 - height)) + outset,
@@ -61,7 +71,7 @@ def _artist_ink(artist, width, height, dpi):
         (width + 2 * padding) * (height + 2 * padding) <= 2 * _MAX_PIXELS,
         "padded artist raster budget exceeded",
     )
-    padded = RendererAgg(width + 2 * padding, height + 2 * padding, dpi)
+    padded = _agg.new_renderer(width + 2 * padding, height + 2 * padding, dpi)
     transform, clipped = artist.get_transform(), artist.get_clip_on()
     try:
         artist.set_transform(transform + Affine2D().translate(padding, padding))
@@ -70,7 +80,7 @@ def _artist_ink(artist, width, height, dpi):
     finally:
         artist.set_transform(transform)
         artist.set_clip_on(clipped)
-    reference = np.asarray(padded.buffer_rgba())
+    reference = _agg.renderer_rgba(padded)
     crop = reference[padding : padding + height, padding : padding + width]
     _require(np.array_equal(actual, crop), "artist clipping differs from padded reference")
     ink = _ink_box(reference)
@@ -84,14 +94,14 @@ def _artist_ink(artist, width, height, dpi):
     return _ink_box(actual)
 
 
-def _contained(outer, inner):
+def _contained(outer: TrackBoxV1, inner: TrackBoxV1) -> bool:
     return (
         outer.left <= inner.left < inner.right <= outer.right
         and outer.top <= inner.top < inner.bottom <= outer.bottom
     )
 
 
-def _glyphs(text):
+def _glyphs(text: Text) -> None:
     path = findfont(text.get_fontproperties(), fallback_to_default=False)
     font = get_font(path)
     _require(
@@ -104,19 +114,19 @@ def _glyphs(text):
 
 
 def render_plot_tracks(
-    scene, request, bands
+    scene: Scene, request: TrackRequestV1, bands: tuple[TrackReserveV1, ...]
 ) -> tuple[ResolvedTrackFrameV1, MatplotlibProtocolRenderResult]:
     """Consume one isolated static candidate; retain two identical complete observations."""
     labels, guides, original = _preflight(scene, request, bands)
     target = request.target
     w, h, dpi = target.logical_width_px, target.logical_height_px, target.dpi
+    assert dpi is not None
     plots = resolve_track_plots(request)
-    fig = Figure(
-        figsize=(w / dpi, h / dpi), dpi=dpi, layout="none", facecolor=scene.background_rgba
-    )
+    fig = Figure(figsize=(w / dpi, h / dpi), dpi=dpi, facecolor=scene.background_rgba)
     try:
         fig.patch.set_edgecolor("none")
         fig.patch.set_linewidth(0)
+        fig.set_layout_engine("none")
         FigureCanvasAgg(fig)
         canvas = _configure_matplotlib_canvas(
             fig, canvas_size=scene.canvas_size, output_dpi=dpi, device_scale=1.0
@@ -142,8 +152,10 @@ def render_plot_tracks(
             for g in sides:
                 spine = ax.spines[g.side.value]
                 spine.set_visible(True)
+                assert g.style.spine_width_px is not None
                 spine.set_linewidth(g.style.spine_width_px * 72 / dpi)
                 spine.set_edgecolor(g.style.spine_rgba)
+            assert label.offset_px is not None
             text = ax.text(
                 0.5,
                 0.5 + label.offset_px[0, 1] / (plot.bottom - plot.top),
@@ -176,7 +188,7 @@ def render_plot_tracks(
             validate_track_frame(request, frame)
             ink = []
             for panel, view, (ax, text) in zip(frame.panels, request.views, artists):
-                b = ax.get_window_extent(fig.canvas.get_renderer())
+                b = ax.get_window_extent(_agg.canvas_renderer(fig.canvas))
                 actual = (b.x0, h - b.y1, b.x1, h - b.y0)
                 expected = (
                     panel.plot_px.left,
@@ -212,7 +224,7 @@ def render_plot_tracks(
                 frame.title_fb_px,
                 title_ink,
                 tuple(ink),
-                bytes(fig.canvas.buffer_rgba()),
+                bytes(_agg.canvas_rgba(fig.canvas)),
             )
             if current == previous:
                 break
@@ -238,22 +250,23 @@ def render_plot_tracks(
         raise
 
 
-def _pixels(fig):
-    return sha256(fig.canvas.buffer_rgba()).digest()
+def _pixels(fig: Figure) -> bytes:
+    return sha256(_agg.canvas_rgba(fig.canvas)).digest()
 
 
-def verified_capture(scene, result, proof):
+def verified_capture(scene: Scene, result: MatplotlibProtocolRenderResult, proof: _Proof) -> bytes:
     frame, digest, pixels = proof
     fig = result.figure
     request = frame.measurements.request
 
-    def check():
+    def check() -> None:
         _require(color_scene_fingerprint(scene) == digest, "stale semantic state")
         req, bands = request_for(scene, request.generation)
         validate_track_frame(req, frame)
         from gsp._plot_track_profile import consumed_snapshot
         from gsp.protocol import CanvasMetricsSource
 
+        assert scene.canvas_size is not None
         expected_canvas = scene.canvas_size.resolve(
             output_dpi=req.target.dpi, device_scale=1.0, metrics_source=CanvasMetricsSource.EXPLICIT
         )
@@ -289,12 +302,17 @@ def verified_capture(scene, result, proof):
 
     out = BytesIO()
     check()
-    fig.canvas.print_png(out)
+    _agg.print_png(fig.canvas, out)
     check()
     return out.getvalue()
 
 
-def publish(session, scene, prior, target):
+def publish(
+    session: MatplotlibSession,
+    scene: Scene,
+    prior: tuple[Scene, MatplotlibProtocolRenderResult] | None,
+    target: str | Path | None,
+) -> MatplotlibProtocolRenderResult:
     _require(
         not session._results
         or prior is not None
@@ -310,7 +328,7 @@ def publish(session, scene, prior, target):
     candidate = None
     session._track_active = True
 
-    def check():
+    def check() -> None:
         _require(
             not session._closed
             and session._scene_results.get(scene.id) is prior
@@ -350,11 +368,11 @@ def publish(session, scene, prior, target):
     return candidate
 
 
-def retire(session, result):
+def retire(session: MatplotlibSession, result: MatplotlibProtocolRenderResult) -> None:
     # Unregister axes without notifying application observers on a superseded
     # figure. Cleanup cannot invalidate a successfully published replacement.
     try:
-        with result.figure._axobservers.blocked():
+        with getattr(result.figure, "_axobservers").blocked():
             result.figure.clear()
     except Exception as exc:
         session._diagnostics.append(f"plot tracks retired Figure cleanup: {type(exc).__name__}")

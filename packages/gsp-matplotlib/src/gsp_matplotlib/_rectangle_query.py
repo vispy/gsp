@@ -4,13 +4,25 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import math
-from typing import Any
+from typing import TYPE_CHECKING, Any
 import numpy as np
-from matplotlib.backends.backend_agg import RendererAgg
+from matplotlib.axes import Axes
 from matplotlib.patches import PathPatch
 
 from gsp._rectangle_query import RectangleFrame, check_rectangle_request
-from gsp.protocol import QueryStatus, PixelOrigin
+from gsp.protocol import (
+    PixelOrigin,
+    QueryRequest,
+    QueryResult,
+    QueryStatus,
+    ResolvedLayoutSnapshot,
+)
+from gsp.scene import Scene
+
+from . import _agg
+
+if TYPE_CHECKING:
+    from .protocol_renderer import MatplotlibProtocolRenderResult
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,10 +32,10 @@ class ReferenceRectangleState:
     signature: tuple[Any, ...]
 
 
-def _signature(axes, patches):
+def _signature(axes: Axes, patches: tuple[PathPatch, ...]) -> tuple[Any, ...]:
     figure = axes.figure
 
-    def signature(p):
+    def signature(p: PathPatch) -> tuple[Any, ...]:
         path = p.get_path()
         clip = p.get_clip_box()
         if (
@@ -33,6 +45,9 @@ def _signature(axes, patches):
             or not p.get_transform().is_affine
         ):
             raise ValueError("unqualified rectangle path transform or clip")
+        codes = path.codes
+        if codes is None:
+            raise ValueError("unqualified rectangle path without codes")
         return (
             p.get_gid(),
             p.get_visible(),
@@ -49,8 +64,8 @@ def _signature(axes, patches):
             tuple(p.get_facecolor()),
             p.get_hatch(),
             p.get_sketch_params(),
-            path.vertices.tobytes(),
-            path.codes.tobytes(),
+            np.asarray(path.vertices).tobytes(),
+            np.asarray(codes).tobytes(),
             p.get_transform().get_matrix().tobytes(),
             tuple(clip.bounds) if clip is not None else None,
         )
@@ -65,7 +80,11 @@ def _signature(axes, patches):
     )
 
 
-def bind_rectangles(scene, result, layout):
+def bind_rectangles(
+    scene: Scene,
+    result: MatplotlibProtocolRenderResult,
+    layout: ResolvedLayoutSnapshot | None,
+) -> ReferenceRectangleState | None:
     frame = RectangleFrame.from_scene(scene, layout)
     if frame is None:
         return None
@@ -86,19 +105,29 @@ def bind_rectangles(scene, result, layout):
     return ReferenceRectangleState(frame, patches, _signature(axes, patches))
 
 
-def query_rectangles(result, scene, request, capabilities, state):
+def query_rectangles(
+    result: MatplotlibProtocolRenderResult,
+    scene: Scene,
+    request: QueryRequest,
+    capabilities: tuple[str, ...],
+    state: ReferenceRectangleState | None,
+) -> QueryResult:
     frame = None if state is None else state.frame
     layout = result.layout_snapshot
-    decision = check_rectangle_request(scene, layout, frame, request, capabilities)
+    decision: QueryResult | None = check_rectangle_request(
+        scene, layout, frame, request, capabilities
+    )
     if decision is not None and decision.status not in (
         QueryStatus.OUTSIDE_PANEL,
         QueryStatus.MISS,
     ):
         return decision
+    # The core check returns a diagnostic for every request lacking a bound frame.
+    assert state is not None and frame is not None
     axes = result.axes_for_panel(frame.panel_id)
     fig = axes.figure
 
-    def stale():
+    def stale() -> bool:
         try:
             return fig.stale or _signature(axes, state.patches) != state.signature
         except (ValueError, TypeError, AttributeError):
@@ -120,12 +149,12 @@ def query_rectangles(result, scene, request, capabilities, state):
     )
     if not (0 <= col < width and 0 <= row < height):
         return frame.result(request, QueryStatus.MISS)
-    mask = RendererAgg(width, height, fig.dpi)
+    mask = _agg.new_renderer(width, height, fig.dpi)
     for i in reversed(range(len(state.patches))):
         patch = state.patches[i]
-        mask.clear()
+        _agg.clear(mask)
         patch.draw(mask)
-        if not np.asarray(mask.buffer_rgba())[row, col, 3]:
+        if not _agg.renderer_rgba(mask)[row, col, 3]:
             continue
         coords = patch.get_transform().transform(patch.get_path().vertices)
         cx, cy = col + 0.5, height - row - 0.5
@@ -138,7 +167,9 @@ def query_rectangles(result, scene, request, capabilities, state):
             return frame.result(
                 request, QueryStatus.STALE, "rectangle painter changed during selection"
             )
-        return frame.hit(scene, request, i, distances.index(min(distances)), data)
+        return frame.hit(
+            scene, request, i, distances.index(min(distances)), (float(data[0]), float(data[1]))
+        )
     if stale():
         return frame.result(
             request, QueryStatus.STALE, "rectangle painter changed during selection"

@@ -123,7 +123,7 @@ class ColorGuideQueryV2:
         return {"kind": COLORBAR_QUERY_V2_KIND, **data}
 
     @classmethod
-    def from_dict(cls, payload: object):
+    def from_dict(cls, payload: object) -> ColorGuideQueryV2:
         from dataclasses import fields
 
         names = {field.name for field in fields(cls)}
@@ -200,6 +200,7 @@ def guide_plan(
     """Resolve flat body cells and deterministic major labels without a backend."""
     body_edges = _body_edges(scale, guide, bands)
     if guide.body.kind is ColorbarBodyKind.BINS:
+        assert isinstance(scale.normalize, BoundaryNormalize)
         colors = palette_lut(scale)[scale.normalize.indices]
     elif guide.body.kind is ColorbarBodyKind.BANDS:
         assert bands is not None
@@ -291,8 +292,8 @@ def guide_plan(
         if guide.minor_tick_labels is not None
         else tuple("" for _ in minor_ticks),
         minor_markup=minor_markup,
-        low_color=tuple(map(int, low_color)),
-        high_color=tuple(map(int, high_color)),
+        low_color=(int(low_color[0]), int(low_color[1]), int(low_color[2]), int(low_color[3])),
+        high_color=(int(high_color[0]), int(high_color[1]), int(high_color[2]), int(high_color[3])),
         inverted=guide.inverted,
         low_fraction=ends.low_fraction
         if guide.ends.side in (ColorbarExtend.MIN, ColorbarExtend.BOTH)
@@ -311,7 +312,7 @@ def guide_value(
     *,
     bands: ContourBands | None = None,
     apply_inversion: bool = True,
-):
+) -> npt.NDArray[np.float64]:
     """Invert body positions only, preserving the guide's independent transform."""
     edges = _body_edges(scale, guide, bands)
     t = np.asarray(fractions, dtype=np.float64)
@@ -404,7 +405,12 @@ def guide_hit(
         coordinate,
         index,
         guide.body.bands_id,
-        tuple(float(c) / 255 for c in color),
+        (
+            float(color[0]) / 255,
+            float(color[1]) / 255,
+            float(color[2]) / 255,
+            float(color[3]) / 255,
+        ),
     )
 
 
@@ -442,16 +448,18 @@ def guide_query_result(
             diagnostic="colorbar query requires a finite panel point",
         )
 
-    def result(status, diagnostic=None, **kwargs):
+    def result(
+        status: QueryStatus, diagnostic: str | None = None, *, hits: tuple[QueryHit, ...] = ()
+    ) -> QueryResult:
         return QueryResult(
             request.id,
             status,
             status is QueryStatus.HIT,
-            tuple(coordinate),
+            coordinate,
             diagnostic=diagnostic,
             layout_snapshot_id=request.layout_snapshot_id,
             view_snapshot_id=request.view_snapshot_id,
-            **kwargs,
+            hits=hits,
         )
 
     if len(coordinate) != 2 or not all(
@@ -501,7 +509,7 @@ def guide_query_result(
     for guide in reversed(guides):
         if guide.color_scale_id not in scales:
             return result(QueryStatus.UNSUPPORTED, "colorbar query cannot resolve its scale")
-        resource = bands.get(guide.body.bands_id)
+        resource = bands.get(guide.body.bands_id) if guide.body.bands_id is not None else None
         try:
             plan = guide_plan(scales[guide.color_scale_id], guide, bands=resource)
         except (ValueError, TypeError) as error:

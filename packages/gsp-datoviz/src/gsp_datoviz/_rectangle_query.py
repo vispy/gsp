@@ -1,6 +1,13 @@
 """Datoviz ITEM readback for an explicitly consumed rectangle-only panel."""
 
 from __future__ import annotations
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .protocol_renderer import DatovizV04ProtocolRenderer as Renderer
+    from gsp.scene import Scene
+    from gsp.protocol import QueryRequest, QueryResult, PathVisual, ResolvedLayoutSnapshot
+from collections.abc import Iterable
 
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -35,17 +42,18 @@ class NativeRectangleState:
     handles: tuple[Any, ...]
     native_frame: tuple[str, str]
     revision: int
-    scene: Any
-    layout: Any
+    scene: Scene
+    layout: ResolvedLayoutSnapshot
     panel: Any
 
 
-def bind_rectangles(renderer, scene, revision):
+def bind_rectangles(renderer: Renderer, scene: Scene, revision: int) -> NativeRectangleState | None:
     layout = renderer.consumed_layout_snapshot
     frame = RectangleFrame.from_scene(scene, layout)
     dvz = renderer.dvz
     if (
-        frame is None
+        layout is None
+        or frame is None
         or not datoviz_v04_query_binding_ready(dvz)
         or not _query_frame_resolution_ready(dvz)
     ):
@@ -67,7 +75,7 @@ def bind_rectangles(renderer, scene, revision):
     )
 
 
-def add_rectangles(renderer, v):
+def add_rectangles(renderer: Renderer, v: PathVisual) -> tuple[Any, ...]:
     from ._path_rectangle import add_path_rectangles
 
     table = renderer.__dict__.setdefault("rectangle_handles", {})
@@ -82,17 +90,21 @@ def add_rectangles(renderer, v):
     return handles
 
 
-def query_rectangles(renderer, scene, request, capabilities):
-    state = getattr(renderer, "rectangle_state", None)
+def query_rectangles(
+    renderer: Renderer, scene: Scene, request: QueryRequest, capabilities: Iterable[str]
+) -> QueryResult:
+    state: NativeRectangleState | None = getattr(renderer, "rectangle_state", None)
     frame = state.frame if state is not None else None
     layout = renderer.consumed_layout_snapshot
     result = check_rectangle_request(scene, layout, frame, request, capabilities)
     if result is not None and result.status not in (QueryStatus.OUTSIDE_PANEL, QueryStatus.MISS):
         return result
 
-    def stale(queued=False):
+    assert state is not None and frame is not None and layout is not None
+
+    def stale(queued: bool = False) -> bool:
         return (
-            getattr(renderer, "rectangle_state", None) is not state
+            renderer.rectangle_state is not state
             or renderer._closed
             or state.scene is not scene
             or state.layout is not layout
@@ -113,7 +125,7 @@ def query_rectangles(renderer, scene, request, capabilities):
     if result is not None:
         return result
 
-    def fail(reason):
+    def fail(reason: str) -> QueryResult:
         return frame.result(request, QueryStatus.FAILED, reason)
 
     dvz = renderer.dvz

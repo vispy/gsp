@@ -1,5 +1,14 @@
 """Resolve mixed source coordinates from a real native hit and its committed frame."""
 
+from __future__ import annotations
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .protocol_renderer import DatovizV04ProtocolRenderer as Renderer
+    from gsp.protocol import QueryRequest, QueryHit, CoordinateMapping2D
+from collections.abc import Mapping
+from typing import TypedDict
+
 import ctypes
 from dataclasses import replace
 from gsp.protocol import (
@@ -14,8 +23,17 @@ from .native_api import _ctypes_pointer_arg, _is_null_handle
 from .layout import _native_uint_id
 from .query import _unsupported_query_result
 
+_Pair = tuple[float, float]
 
-def _frame(renderer, panel_id, revision, *, query_queued=False):
+
+class _Coordinates(TypedDict):
+    visual_coordinate: _Pair | None
+    data_coordinate: _Pair | None
+
+
+def _frame(
+    renderer: Renderer, panel_id: str, revision: int, *, query_queued: bool = False
+) -> tuple[str, str] | None:
     dvz = renderer.dvz
     handle = dvz.dvz_panel_resolve_frame(renderer.panel)
     if _is_null_handle(handle):
@@ -42,7 +60,9 @@ def _frame(renderer, panel_id, revision, *, query_queued=False):
             tuple(info.visible_data_x),
             tuple(info.visible_data_y),
         )
-        cache = renderer.__dict__.setdefault("_mixed_frame_ids", {})
+        cache: dict[str, tuple[object, tuple[int, ...], str, str]] = renderer.__dict__.setdefault(
+            "_mixed_frame_ids", {}
+        )
         # Enqueuing a query requests exactly one frame. In this ABI panel, layout,
         # visual and guide revisions are aliases of figure.frame_revision. Require
         # that step, and reject every other change during the read.
@@ -74,7 +94,12 @@ def _frame(renderer, panel_id, revision, *, query_queued=False):
         dvz.dvz_panel_frame_unref(handle)
 
 
-def mixed_query(renderer, request, mappings, revision):
+def mixed_query(
+    renderer: Renderer,
+    request: QueryRequest,
+    mappings: Mapping[str, CoordinateMapping2D],
+    revision: int,
+) -> QueryResult:
     from .query_execution import query_panel
 
     if (
@@ -95,7 +120,7 @@ def mixed_query(renderer, request, mappings, revision):
         return _unsupported_query_result(request, "mixed frame unavailable")
     layout, view = frame
 
-    def stale():
+    def stale() -> QueryResult:
         return QueryResult(
             request.id,
             QueryStatus.STALE,
@@ -132,7 +157,7 @@ def mixed_query(renderer, request, mappings, revision):
         request = replace(
             request, coordinate_space=QueryCoordinateSpace.PANEL, coordinate=tuple(pixel)
         )
-    metadata = {}
+    metadata: dict[str, Any] = {}
     # The native identity pass always computes position for the winning attachment.
     result = query_panel(
         renderer,
@@ -147,7 +172,7 @@ def mixed_query(renderer, request, mappings, revision):
         return _unsupported_query_result(request, "native query freshness unavailable")
     if result.hit and result.visual_id not in renderer.visuals:
         return _unsupported_query_result(request, "native source visual identity unresolved")
-    mapping = mappings.get(result.visual_id)
+    mapping = mappings.get(result.visual_id) if result.visual_id is not None else None
     if mapping is not None:
         if result.visual_coordinate is None or result.data_coordinate is not None:
             return _unsupported_query_result(request, "mixed attachment inverse unavailable")
@@ -158,17 +183,19 @@ def mixed_query(renderer, request, mappings, revision):
         )
     if result.hit and origins:
 
-        def restore(pair):
+        def restore(pair: _Pair | None) -> _Pair | None:
             if pair is None:
                 return None
-            return tuple(
+            x, y = (
                 float(value) + origins[i].origin
                 if i in origins and (mapping is None or mapping.data_axis == i)
                 else value
                 for i, value in enumerate(pair)
             )
 
-        def fields(hit):
+            return x, y
+
+        def fields(hit: QueryResult | QueryHit) -> _Coordinates:
             return dict(
                 visual_coordinate=restore(hit.visual_coordinate),
                 data_coordinate=restore(hit.data_coordinate),

@@ -1,14 +1,35 @@
 """Pixel-footprint queries for linear combinations of data and plot-fraction channels."""
 
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
+
 import numpy as np
-from matplotlib.backends.backend_agg import RendererAgg
 from matplotlib.transforms import Affine2D
-from gsp.protocol import PathVisual, QueryCoordinateSpace, QueryResult, QueryStatus
+from gsp.protocol import (
+    PathVisual,
+    PrimitiveVisual,
+    QueryCoordinateSpace,
+    QueryRequest,
+    QueryResult,
+    QueryStatus,
+)
+from . import _agg
 from .guides import matplotlib_dashes
 from .protocol_query import unsupported_query_result
 
+if TYPE_CHECKING:
+    from gsp.scene import Scene
 
-def mixed_query(scene, result, visual):
+    from .protocol_renderer import MatplotlibProtocolRenderResult
+
+
+def mixed_query(
+    scene: Scene,
+    result: MatplotlibProtocolRenderResult,
+    visual: PathVisual | PrimitiveVisual,
+) -> Callable[[QueryRequest], QueryResult | None]:
     panel_id = scene.attachment_for_visual(visual.id).panel_id
     axes = result.axes_for_panel(panel_id)
     mapping = visual.coordinate_mapping
@@ -20,7 +41,7 @@ def mixed_query(scene, result, visual):
     path = isinstance(visual, PathVisual)
     patches = [p for p in axes.patches if p.get_gid() == visual.id] if path else []
 
-    def query(request):
+    def query(request: QueryRequest) -> QueryResult | None:
         if request.coordinate_space is QueryCoordinateSpace.PANEL:
             target = result.layout_snapshot.render_target
             rect = result.layout_snapshot.panel(panel_id).panel_rect_px
@@ -45,8 +66,9 @@ def mixed_query(scene, result, visual):
         if visual.color_encoding is not None:
             return unsupported_query_result(request, "mixed scalar query unavailable")
 
-        def hit(index):
-            pair = tuple(map(float, transform.inverted().transform(point)))
+        def hit(index: int | np.integer[Any]) -> QueryResult:
+            x, y = map(float, transform.inverted().transform(point))
+            pair = (x, y)
             return QueryResult(
                 request.id,
                 QueryStatus.HIT,
@@ -60,13 +82,13 @@ def mixed_query(scene, result, visual):
                 data_coordinate=pair if mapping is None else None,
             )
 
-        if path:
+        if isinstance(visual, PathVisual):
             if len(patches) != len(visual.path_lengths):
                 return unsupported_query_result(request, "mixed path identity unavailable")
             shift = Affine2D().translate(*(-np.floor(point)))
             for index in reversed(range(len(patches))):
                 patch = patches[index]
-                renderer = RendererAgg(1, 1, axes.figure.dpi)
+                renderer = _agg.new_renderer(1, 1, axes.figure.dpi)
                 gc = renderer.new_gc()
                 gc.set_linewidth(patch.get_linewidth())
                 gc.set_capstyle(patch.get_capstyle())
@@ -75,11 +97,14 @@ def mixed_query(scene, result, visual):
                 if visual.dash is not None:
                     gc.set_dashes(*matplotlib_dashes(axes, visual.dash))
                 tr = patch.get_transform()
-                renderer.draw_path(
-                    gc, tr.transform_path_non_affine(patch.get_path()), tr.get_affine() + shift
+                _agg.draw_path(
+                    renderer,
+                    gc,
+                    tr.transform_path_non_affine(patch.get_path()),
+                    tr.get_affine() + shift,
                 )
                 gc.restore()
-                if not np.asarray(renderer.buffer_rgba())[0, 0, 3]:
+                if not _agg.renderer_rgba(renderer)[0, 0, 3]:
                     continue
                 vertices = patch.get_transform().transform(patch.get_path().vertices)
                 vectors = np.diff(vertices, axis=0)
@@ -97,8 +122,11 @@ def mixed_query(scene, result, visual):
                     vertices[:-1] + np.clip(t, 0, 1)[:, None] * vectors - point, axis=1
                 )
                 distance[~valid] = np.inf
-                return hit(sum(n - 1 for n in visual.path_lengths[:index]) + np.argmin(distance))
+                first = sum(n - 1 for n in visual.path_lengths[:index])
+                return hit(first + np.argmin(distance))
             return None
+        if visual.colors is None:
+            raise ValueError("mixed spans require uniform direct color")
         indices = visual.resolved_vertex_indices().reshape(-1, 3)
         rgba = np.broadcast_to(visual.colors, (len(visual.positions), 4))
         for end in range(len(indices), 0, -16384):

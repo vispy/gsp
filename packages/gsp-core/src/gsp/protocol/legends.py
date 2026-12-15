@@ -263,14 +263,14 @@ class LegendGuide:
         return tuple(dict.fromkeys(v for entry in self.entries for v in entry.linked_visual_ids))
 
 
-def _rgba(name: str, value: object) -> RGBA:
+def _rgba(name: str, value: RGBA) -> RGBA:
     try:
-        rgba = tuple(float(c) for c in value)  # type: ignore[union-attr]
+        rgba = tuple(float(c) for c in value)
     except TypeError as exc:
         raise TypeError(f"{name} must be four floats") from exc
     if len(rgba) != 4 or not all(math.isfinite(c) and 0.0 <= c <= 1.0 for c in rgba):
         raise ValueError(f"{name} must be four finite floats in [0, 1]")
-    return rgba  # type: ignore[return-value]
+    return rgba
 
 
 def _positive(name: str, value: float) -> None:

@@ -1,13 +1,29 @@
 """Private, independent per-layer straight-alpha compositor controls."""
 
+from collections.abc import Callable
+from typing import Literal, TypedDict
 import numpy as np
+from numpy.typing import NDArray
+from gsp.protocol.canvas_size import ResolvedCanvas
 from gsp.protocol import figure_composition as fc
 
 
 from .evidence import require, sha
 
 
-def observe(c, target, role, actual, convert):
+class _Blend(TypedDict):
+    layers: list[dict[str, str]]
+    rgba: str
+    rule: str
+
+
+def observe(
+    c: fc.FigureCompositionV1,
+    target: ResolvedCanvas,
+    role: Literal["reference", "native"],
+    actual: NDArray[np.uint8],
+    convert: Callable[[NDArray[np.uint8]], NDArray[np.uint8]] | None,
+) -> _Blend:
     # The detached bytes are the sole source. For the reference, predict the
     # documented second identity conversion on the uint8 artist, before blend.
     p = c.program
@@ -20,6 +36,7 @@ def observe(c, target, role, actual, convert):
         result[:] = [round(x * 255) for x in p.background_rgba]
     layers = []
     for item in fc._paint_order(p):
+        assert isinstance(item, fc.FigureImageV1)
         if not item.visible:
             continue
         ny, nx = item.rgba8.shape[:2]
@@ -31,6 +48,7 @@ def observe(c, target, role, actual, convert):
             continue
         pixels = item.rgba8
         if agg:
+            assert convert is not None
             pixels = convert(pixels)
         if item.origin.value == "lower":
             pixels = pixels[::-1]
@@ -58,7 +76,7 @@ def observe(c, target, role, actual, convert):
         np.array_equal(result, actual),
         "readback differs from independent straight-byte composition",
     )
-    return dict(
+    return _Blend(
         layers=layers,
         rgba=sha(result),
         rule="agg-u8-plain-second-pass" if agg else "native-u8-rounded",

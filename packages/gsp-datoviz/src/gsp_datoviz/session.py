@@ -11,6 +11,8 @@ from pathlib import Path
 from typing import Any
 
 from gsp import Scene
+from gsp.scene import SceneVisual
+from gsp.protocol.query import ScalarColorQueryPayload
 from gsp.frames import (
     FrameCoordinator,
     FrameHeldError,
@@ -222,6 +224,7 @@ class DatovizSession:
         facade must expose the Datoviz v0.4 names the renderers call, e.g. a scene-call
         recorder that runs and records each call.
         """
+        self._track_retirement_failed: bool
         self._host_owner = get_ident()
         self.request = request
         self._path_rendering = request.path_rendering
@@ -340,9 +343,9 @@ class DatovizSession:
             if previous_scene
             else {}
         )
-        for visual in quads:
-            if visual.id in prior_quads:
-                prepare_surface_quad_replacement(previous_scene[0], visual)
+        for quad in quads:
+            if previous_scene is not None and quad.id in prior_quads:
+                prepare_surface_quad_replacement(previous_scene[0], quad)
         if quads and (scene.figure_layers or layout_snapshot is not None):
             raise DatovizV04Unsupported("surface_quad_unsupported: requires a live View3D scene")
         for visual in scene.visuals:
@@ -351,21 +354,22 @@ class DatovizSession:
 
                 if layout_snapshot is not None:
                     raise ValueError("infinite lines require a live plot rectangle")
-                missing = set(infinite_line_capabilities(visual)) - set(
+                infinite_missing = set(infinite_line_capabilities(visual)) - set(
                     self.capabilities.extensions
                 )
-                if missing:
-                    raise ValueError(f"unsupported infinite line: {sorted(missing)}")
+                if infinite_missing:
+                    raise ValueError(f"unsupported infinite line: {sorted(infinite_missing)}")
             if getattr(visual, "coordinate_mapping", None) is None:
                 continue
             if layout_snapshot is not None:
                 raise ValueError("mixed coordinates require a live plot rectangle")
             panel_id = scene.attachment_for_visual(visual.id).panel_id
             view = scene.primary_view_for_panel(panel_id)
+            assert isinstance(visual, (PathVisual, PrimitiveVisual)) and isinstance(view, View2D)
             required = mixed_coordinate_capabilities(visual, view)
-            missing = set(required) - set(self.capabilities.extensions)
-            if missing:
-                raise ValueError(f"unsupported mixed coordinates: {sorted(missing)}")
+            mixed_missing = set(required) - set(self.capabilities.extensions)
+            if mixed_missing:
+                raise ValueError(f"unsupported mixed coordinates: {sorted(mixed_missing)}")
         if {COLOR_PLAN_CAPABILITY, COLORBAR_TITLE_DIRECTION_CAPABILITY}.intersection(
             required_color_capabilities(scene)
         ):
@@ -390,7 +394,7 @@ class DatovizSession:
                 self._dvz,
                 colorbar,
                 resolve_color_scale(scales, colorbar.color_scale_id),
-                bands.get(colorbar.body.bands_id),
+                bands.get(colorbar.body.bands_id) if colorbar.body.bands_id is not None else None,
             )
             require_position(self._dvz, COLORBAR_SETTER, colorbar.label_position)
             require_title_direction(self._dvz, colorbar.title_direction)
@@ -628,7 +632,9 @@ class DatovizSession:
         return renderer
 
     @staticmethod
-    def _colorbar_rects(scene, renderer):
+    def _colorbar_rects(
+        scene: Scene, renderer: DatovizV04ProtocolRenderer
+    ) -> dict[str, tuple[float, float, float, float]]:
         from .native_api import _ctypes_pointer_arg
 
         rects = {}
@@ -668,7 +674,7 @@ class DatovizSession:
 
     def inspect_scalar_color(
         self, visual_id: str, *, index: int | tuple[int, int], scene_id: str | None = None
-    ):
+    ) -> ScalarColorQueryPayload | ScalarColorQueryV2:
         """Read a known source address, independently of visible picking and occlusion."""
         from gsp.protocol.color_mapping import inspect_scalar_color
 
@@ -979,7 +985,7 @@ class DatovizSession:
         mixed = {
             v.id: v.coordinate_mapping
             for v in scene.visuals_for_panel(request.panel_id)
-            if getattr(v, "coordinate_mapping", None) is not None
+            if isinstance(v, (PathVisual, PrimitiveVisual)) and v.coordinate_mapping is not None
         }
         if (
             mixed or getattr(renderer, "calendar_plans", {}).get(getattr(panel_view, "id", None))
@@ -1250,7 +1256,7 @@ class DatovizSession:
                 f"runtime does not realize View2D scales {missing!r}"
             )
 
-    def _check_rectangle_owner(self):
+    def _check_rectangle_owner(self) -> None:
         if getattr(self, "_rectangle_read", False):
             raise RuntimeError("session is reading a rectangle selection")
         if (
@@ -1389,6 +1395,8 @@ class DatovizSession:
             else None
         )
         panel_bounds = None
+        r, g, b, a = (int(round(255.0 * v)) for v in scene.background_rgba)
+        background_rgba8 = (r, g, b, a)
         renderer = DatovizV04ProtocolRenderer(
             dvz=self._dvz,
             path_rendering=self._path_rendering,
@@ -1415,7 +1423,7 @@ class DatovizSession:
                 item.visual_id for item in scene.attachments if item.clip_scope is ClipScope.PANEL
             ),
             # GSP-SCENE-033: panels and the figure background panel take the scene colour.
-            background_rgba8=tuple(int(round(255.0 * v)) for v in scene.background_rgba),
+            background_rgba8=background_rgba8,
         )
         try:
             if track_demand is not None:
@@ -1496,7 +1504,9 @@ class DatovizSession:
                     ):
                         _add_visual(
                             renderer,
-                            local_visual(visual, calendar_plans.get(getattr(view, "id", None))),
+                            local_visual(
+                                visual, calendar_plans.get(view.id) if view is not None else None
+                            ),
                         )
                 renderer.grid_band = 0
                 for guide in scene.colorbar_guides:
@@ -1701,8 +1711,8 @@ def _add_visual(renderer: DatovizV04ProtocolRenderer, visual: object) -> None:
 
 
 def _canonical_visual_emission_order(
-    visuals: tuple[object, ...],
-) -> tuple[object, ...]:
+    visuals: tuple[SceneVisual, ...],
+) -> tuple[SceneVisual, ...]:
     """Emit geometry first, then stable overlay text ordered by semantic z-order."""
     geometry = tuple(visual for visual in visuals if not isinstance(visual, TextVisual))
     text = tuple(

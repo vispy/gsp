@@ -5,8 +5,10 @@ query, importer or backend capability. All geometry is top-left half-open edges.
 """
 
 from __future__ import annotations
+from typing import TypeVar, Any
+from collections.abc import Iterable
 
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, is_dataclass
 from enum import Enum
 from fractions import Fraction
 import math
@@ -30,17 +32,17 @@ class TrackKind(str, Enum):
 class _Value:
     __slots__ = ()
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         _check(self, normalize=True)
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         _check(self)
         if type(self) is not type(other):
             return NotImplemented
         _check(other)
         return _key(self) == _key(other)
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         _check(self)
         return hash(_key(self))
 
@@ -152,6 +154,7 @@ class ResolvedTrackFrameV1(_Value):
     title_fb_px: TrackBoxV1 | None
 
 
+_T = TypeVar("_T", bound=_Value)
 _RECORDS = (
     TrackV1,
     TrackCellV1,
@@ -168,7 +171,7 @@ _RECORDS = (
 )
 
 
-def _real(value, name):
+def _real(value: object, name: str) -> float:
     if type(value) is not float and type(value) is not int:
         raise TypeError(f"{name}: expected plain binary64 real")
     try:
@@ -180,7 +183,7 @@ def _real(value, name):
     return 0.0 if result == 0 else result
 
 
-def _int(value, name, low=0, high=_U63):
+def _int(value: object, name: str, low: int = 0, high: int = _U63) -> int:
     if type(value) is not int:
         raise TypeError(f"{name}: expected plain integer")
     if not low <= value <= high:
@@ -188,14 +191,14 @@ def _int(value, name, low=0, high=_U63):
     return value
 
 
-def _id(value, name):
+def _id(value: object, name: str) -> None:
     if type(value) is not str:
         raise TypeError(f"{name}: expected plain ID string")
     if re.fullmatch(r"[A-Za-z][A-Za-z0-9_.:-]{0,254}", value) is None:
         raise ValueError(f"{name}: invalid ID {value!r}")
 
 
-def _tuple(value, name, low, high):
+def _tuple[T](value: tuple[T, ...], name: str, low: int, high: int) -> tuple[T, ...]:
     if type(value) is not tuple:
         raise TypeError(f"{name}: expected exact tuple")
     if not low <= len(value) <= high:
@@ -203,14 +206,14 @@ def _tuple(value, name, low, high):
     return value
 
 
-def _expect(value, cls, name):
+def _expect(value: object, cls: type[_T], name: str) -> _T:
     if type(value) is not cls:
         raise TypeError(f"{name}: expected exact {cls.__name__}")
     _check(value)
     return value
 
 
-def _region(value, name, *, copy=False):
+def _region(value: object, name: str, *, copy: bool = False) -> NormalizedRenderTargetRect:
     if type(value) is not NormalizedRenderTargetRect:
         raise TypeError(f"{name}: expected exact NormalizedRenderTargetRect")
     try:
@@ -237,7 +240,9 @@ def _region(value, name, *, copy=False):
     return NormalizedRenderTargetRect(*nums) if copy else value
 
 
-def _numbers(value, name, count, normalize):
+def _numbers(
+    value: tuple[object, ...], name: str, count: int, normalize: bool
+) -> tuple[float, ...]:
     values = _tuple(value, name, count, count)
     result = tuple(_real(v, name) for v in values)
     if not normalize and any(
@@ -247,17 +252,20 @@ def _numbers(value, name, count, normalize):
     return result
 
 
-def _check(record, *, normalize=False):
+def _check(record: object, *, normalize: bool = False) -> None:
     kind = type(record)
     if not any(kind is cls for cls in _RECORDS):
         raise TypeError("track record: exact named record required")
     try:
+        assert is_dataclass(kind)
         for f in fields(kind):
             object.__getattribute__(record, f.name)
     except AttributeError as error:
         raise TypeError(f"{kind.__name__}: uninitialized field {error}") from None
 
-    def number(name, low=None, high=None, positive=False):
+    def number(
+        name: str, low: float | None = None, high: float | None = None, positive: bool = False
+    ) -> None:
         original = getattr(record, name)
         value = _real(original, f"{kind.__name__}.{name}")
         if (
@@ -271,34 +279,36 @@ def _check(record, *, normalize=False):
         elif type(original) is not float or (original == 0 and math.copysign(1, original) < 0):
             raise TypeError(f"{kind.__name__}.{name}: noncanonical stored real")
 
-    def region(name):
+    def region(name: str) -> None:
         value = _region(getattr(record, name), name, copy=normalize)
         if normalize:
             object.__setattr__(record, name, value)
 
-    def sequence(name, cls, low=1, high=31):
+    def sequence(name: str, cls: type[_Value], low: int = 1, high: int = 31) -> None:
         for value in _tuple(getattr(record, name), name, low, high):
             _expect(value, cls, name)
 
-    if kind is TrackV1:
+    if type(record) is TrackV1:
         if type(record.kind) is not TrackKind or not any(record.kind is k for k in TrackKind):
             raise TypeError("TrackV1.kind: exact TrackKind required")
         number("value", positive=True)
-    elif kind is TrackCellV1:
+    elif type(record) is TrackCellV1:
         _id(record.panel_id, "cell.panel_id")
         _id(record.source_id, "cell.source_id")
         for name in ("row_start", "row_stop", "col_start", "col_stop"):
             _int(getattr(record, name), name, 0, 32)
         if record.row_start >= record.row_stop or record.col_start >= record.col_stop:
             raise ValueError(f"cell {record.panel_id}: empty span")
-    elif kind is PlotTrackLayoutV1:
+    elif type(record) is PlotTrackLayoutV1:
         _id(record.id, "layout.id")
         _int(record.revision, "layout.revision")
         region("region")
         sequence("columns", TrackV1, 1, 32)
         sequence("rows", TrackV1, 1, 32)
         sequence("cells", TrackCellV1)
-        panels, sources, slots = set(), set(), set()
+        panels: set[str] = set()
+        sources: set[str] = set()
+        slots: set[tuple[int, int]] = set()
         for cell in record.cells:
             if cell.panel_id in panels or cell.source_id in sources:
                 raise ValueError(
@@ -318,12 +328,12 @@ def _check(record, *, normalize=False):
             if slots & occupied:
                 raise ValueError(f"cell {cell.panel_id}: occupied slot overlap")
             slots |= occupied
-    elif kind is TrackBoxV1:
+    elif type(record) is TrackBoxV1:
         for name in ("left", "top", "right", "bottom"):
             number(name, 0, _MAX)
         if record.left >= record.right or record.top >= record.bottom:
             raise ValueError("TrackBoxV1: collapsed box")
-    elif kind is TrackTargetV1:
+    elif type(record) is TrackTargetV1:
         for name in (
             "logical_width_px",
             "logical_height_px",
@@ -340,7 +350,7 @@ def _check(record, *, normalize=False):
             or box.bottom > record.framebuffer_height_px
         ):
             raise ValueError("viewport: integral contained framebuffer box required")
-    elif kind is TrackViewV1:
+    elif type(record) is TrackViewV1:
         _id(record.panel_id, "view.panel_id")
         _id(record.view_id, "view.view_id")
         _int(record.view_revision, "view.revision")
@@ -351,10 +361,10 @@ def _check(record, *, normalize=False):
                 raise ValueError(f"view {record.view_id}.{name}: nonfinite or zero difference")
             if normalize:
                 object.__setattr__(record, name, pair)
-    elif kind is TrackTitleV1:
+    elif type(record) is TrackTitleV1:
         _id(record.guide_id, "title.guide_id")
         region("region")
-    elif kind is TrackRequestV1:
+    elif type(record) is TrackRequestV1:
         _id(record.scene_id, "request.scene_id")
         _int(record.scene_revision, "request.scene_revision")
         _int(record.generation, "request.generation")
@@ -383,11 +393,11 @@ def _check(record, *, normalize=False):
             t.kind is TrackKind.FIXED_PT for t in (*layout.columns, *layout.rows)
         ):
             raise ValueError(f"layout {layout.id}: fixed_pt requires dpi")
-    elif kind is TrackReserveV1:
+    elif type(record) is TrackReserveV1:
         _id(record.panel_id, "reserve.panel_id")
         for name in ("left_px", "top_px", "right_px", "bottom_px"):
             number(name, 0, _MAX)
-    elif kind is TrackMeasurementsV1:
+    elif type(record) is TrackMeasurementsV1:
         request = _expect(record.request, TrackRequestV1, "measurements.request")
         _int(record.round_index, "measurements.round_index", 1, 8)
         sequence("reserves", TrackReserveV1)
@@ -401,7 +411,7 @@ def _check(record, *, normalize=False):
             ink = _expect(record.title_ink_px, TrackBoxV1, "measurements.title_ink_px")
             if not _integral_box(ink):
                 raise ValueError("measurements.title_ink_px: outward integral edges required")
-    elif kind is ResolvedTrackPanelV1:
+    elif type(record) is ResolvedTrackPanelV1:
         for name in ("panel_id", "source_id", "view_id"):
             _id(getattr(record, name), name)
         for name in ("plot_px", "panel_px", "plot_fb_px", "panel_fb_px"):
@@ -423,7 +433,7 @@ def _check(record, *, normalize=False):
             raise ValueError("data_to_logical: affine axis matrix required")
         if normalize:
             object.__setattr__(record, "data_to_logical", matrix)
-    elif kind is ResolvedTrackFrameV1:
+    elif type(record) is ResolvedTrackFrameV1:
         measurements = _expect(record.measurements, TrackMeasurementsV1, "frame.measurements")
         sequence("panels", ResolvedTrackPanelV1)
         for name in ("title_px", "title_fb_px"):
@@ -436,8 +446,8 @@ def _check(record, *, normalize=False):
             raise ValueError("frame: derived fields differ from recomputed candidate")
 
 
-def _key(value):
-    if any(type(value) is cls for cls in _RECORDS):
+def _key(value: object) -> object:
+    if any(type(value) is cls for cls in _RECORDS) and is_dataclass(value):
         return (type(value).__name__, *(_key(getattr(value, f.name)) for f in fields(value)))
     if type(value) is NormalizedRenderTargetRect:
         return (value.left, value.top, value.width, value.height)
@@ -446,22 +456,22 @@ def _key(value):
     return value
 
 
-def _integral_box(box):
+def _integral_box(box: TrackBoxV1) -> bool:
     return all(v.is_integer() for v in (box.left, box.top, box.right, box.bottom))
 
 
-def _contains(outer, inner):
+def _contains(outer: TrackBoxV1, inner: TrackBoxV1) -> bool:
     return (
         outer.left <= inner.left < inner.right <= outer.right
         and outer.top <= inner.top < inner.bottom <= outer.bottom
     )
 
 
-def _overlap(a, b):
+def _overlap(a: TrackBoxV1, b: TrackBoxV1) -> bool:
     return a.left < b.right and b.left < a.right and a.top < b.bottom and b.top < a.bottom
 
 
-def _sum(values, stage):
+def _sum(values: Iterable[float], stage: str) -> float:
     try:
         value = math.fsum(values)
     except (OverflowError, ValueError):
@@ -471,25 +481,34 @@ def _sum(values, stage):
     return value
 
 
-def _axis(tracks, origin, extent, target_extent, dpi, vertical):
+def _axis(
+    tracks: tuple[TrackV1, ...],
+    origin: float,
+    extent: float,
+    target_extent: int,
+    dpi: float | None,
+    vertical: bool,
+) -> tuple[int, ...]:
     start, stop = origin * target_extent, (origin + extent) * target_extent
     length = extent * target_extent
-    lengths, weights = [], []
+    fixed_lengths: list[float | None] = []
+    weights: list[float] = []
     for track in tracks:
         if track.kind is TrackKind.WEIGHT:
-            lengths.append(None)
+            fixed_lengths.append(None)
             weights.append(track.value)
         else:
             value = track.value
             if track.kind is TrackKind.FIXED_PT:
+                assert dpi is not None
                 value *= dpi
                 if not math.isfinite(value):
                     raise ValueError("fixed_pt: multiplication overflow")
                 value /= 72
             if not math.isfinite(value) or value <= 0:
                 raise ValueError("track: collapsed fixed length")
-            lengths.append(value)
-    fixed = _sum((v for v in lengths if v is not None), "fixed tracks")
+            fixed_lengths.append(value)
+    fixed = _sum((v for v in fixed_lengths if v is not None), "fixed tracks")
     weight = _sum(weights, "track weights")
     if fixed > length or (weight > 0 and fixed >= length):
         raise ValueError("tracks: fixed lengths exhaust region")
@@ -497,7 +516,8 @@ def _axis(tracks, origin, extent, target_extent, dpi, vertical):
     if weight and (not math.isfinite(scale) or scale <= 0):
         raise ValueError("tracks: collapsed weight scale")
     lengths = [
-        track.value * scale if value is None else value for track, value in zip(tracks, lengths)
+        track.value * scale if value is None else value
+        for track, value in zip(tracks, fixed_lengths)
     ]
     if any(not math.isfinite(v) or v <= 0 for v in lengths):
         raise ValueError("tracks: collapsed computed length")
@@ -524,11 +544,11 @@ def _axis(tracks, origin, extent, target_extent, dpi, vertical):
     return edges
 
 
-def _map_edge(edge, extent, first, last):
+def _map_edge(edge: float, extent: int, first: float, last: float) -> int:
     return int(first) + (2 * int(edge) * (int(last) - int(first)) + extent) // (2 * extent)
 
 
-def _map_box(box, target):
+def _map_box(box: TrackBoxV1, target: TrackTargetV1) -> TrackBoxV1:
     vp = target.viewport_px
     return TrackBoxV1(
         _map_edge(box.left, target.logical_width_px, vp.left, vp.right),
@@ -538,7 +558,7 @@ def _map_box(box, target):
     )
 
 
-def _title(request):
+def _title(request: TrackRequestV1) -> tuple[TrackBoxV1 | None, TrackBoxV1 | None]:
     if request.title is None:
         return None, None
     r, t = request.title.region, request.target
@@ -551,7 +571,7 @@ def _title(request):
     return box, _map_box(box, t)
 
 
-def _separation(boxes, physical):
+def _separation(boxes: tuple[TrackBoxV1, ...], physical: tuple[TrackBoxV1, ...]) -> None:
     for i, a in enumerate(boxes):
         for j in range(i):
             b = boxes[j]
@@ -568,7 +588,9 @@ def _separation(boxes, physical):
                         raise ValueError("geometry: positive gap collapsed in framebuffer")
 
 
-def _plots(request):
+def _plots(
+    request: TrackRequestV1,
+) -> tuple[tuple[TrackBoxV1, ...], tuple[TrackBoxV1, ...], TrackBoxV1 | None, TrackBoxV1 | None]:
     layout, target = request.layout, request.target
     r = layout.region
     xs = _axis(layout.columns, r.left, r.width, target.logical_width_px, target.dpi, False)
@@ -594,12 +616,12 @@ def _plots(request):
     return plots, mapped, title, title_fb
 
 
-def resolve_track_plots(request):
+def resolve_track_plots(request: TrackRequestV1) -> tuple[TrackBoxV1, ...]:
     _expect(request, TrackRequestV1, "resolve_track_plots.request")
     return _plots(request)[0]
 
 
-def _half_ulp_bound(magnitude, stage):
+def _half_ulp_bound(magnitude: Fraction, stage: str) -> Fraction:
     """Outward bound on one binary64 rounding over a bounded magnitude interval."""
     try:
         upper = float(magnitude)
@@ -616,8 +638,16 @@ def _half_ulp_bound(magnitude, stage):
 
 
 def _affine_interval_proof(
-    a, b, scale, offset, first, last, physical_extent, logical_extent, view_id
-):
+    raw_a: float,
+    raw_b: float,
+    raw_scale: float,
+    raw_offset: float,
+    raw_first: float,
+    raw_last: float,
+    physical_extent: int,
+    logical_extent: int,
+    view_id: str,
+) -> None:
     """Certify forward and inverse/reprojection error throughout both intervals.
 
     Exact rational bounds are used only for the proof, never for a transform.
@@ -628,7 +658,9 @@ def _affine_interval_proof(
     The inverse bound includes its data quantization and both reprojection steps.
     Conservative refusal means the quarter-pixel budget cannot be certified.
     """
-    a, b, scale, offset, first, last = map(Fraction, (a, b, scale, offset, first, last))
+    a, b, scale, offset, first, last = map(
+        Fraction, (raw_a, raw_b, raw_scale, raw_offset, raw_first, raw_last)
+    )
     stage = f"matrix {view_id}: whole-interval precision"
     abs_scale = abs(scale)
     affine_a, affine_b = scale * a + offset, scale * b + offset
@@ -651,7 +683,7 @@ def _affine_interval_proof(
         raise ValueError(f"{stage}: ULP error bound exceeds quarter pixel")
 
 
-def _matrix(plot, view, target):
+def _matrix(plot: TrackBoxV1, view: TrackViewV1, target: TrackTargetV1) -> tuple[float, ...]:
     x0, x1 = view.x_range
     y0, y1 = view.y_range
     sx, sy = (plot.right - plot.left) / (x1 - x0), -(plot.bottom - plot.top) / (y1 - y0)
@@ -705,7 +737,9 @@ def _matrix(plot, view, target):
     return (sx, 0.0, tx, 0.0, sy, ty, 0.0, 0.0, 1.0)
 
 
-def _components(request, measurements):
+def _components(
+    request: TrackRequestV1, measurements: TrackMeasurementsV1
+) -> tuple[tuple[ResolvedTrackPanelV1, ...], TrackBoxV1 | None, TrackBoxV1 | None]:
     if _key(request) != _key(measurements.request):
         raise ValueError("measurements: stale or different request")
     plots, mapped, title, title_fb = _plots(request)
@@ -744,32 +778,35 @@ def _components(request, measurements):
             )
         )
     logical = tuple(p.panel_px for p in panels)
-    physical = tuple(p.panel_fb_px for p in panels)
+    physical_boxes = tuple(p.panel_fb_px for p in panels)
     _separation(
         logical + ((title,) if title is not None else ()),
-        physical + ((title_fb,) if title_fb is not None else ()),
+        physical_boxes + ((title_fb,) if title_fb is not None else ()),
     )
     if title is not None:
         ink = measurements.title_ink_px
+        assert title_fb is not None and ink is not None
         if not _contains(title, ink) or not _contains(title_fb, _map_box(ink, t)):
             raise ValueError("title: ink exceeds logical/physical title band")
     return tuple(panels), title, title_fb
 
 
-def resolve_track_frame(request, measurements):
+def resolve_track_frame(
+    request: TrackRequestV1, measurements: TrackMeasurementsV1
+) -> ResolvedTrackFrameV1:
     _expect(request, TrackRequestV1, "resolve_track_frame.request")
     _expect(measurements, TrackMeasurementsV1, "resolve_track_frame.measurements")
     return ResolvedTrackFrameV1(measurements, *_components(request, measurements))
 
 
-def validate_track_frame(request, frame):
+def validate_track_frame(request: TrackRequestV1, frame: ResolvedTrackFrameV1) -> None:
     _expect(request, TrackRequestV1, "validate_track_frame.request")
     _expect(frame, ResolvedTrackFrameV1, "validate_track_frame.frame")
     if _key(request) != _key(frame.measurements.request):
         raise ValueError("frame: request differs from current request")
 
 
-def _dict(data, names, stage):
+def _dict(data: object, names: Iterable[str], stage: str) -> dict[str, Any]:
     if type(data) is not dict:
         raise TypeError(f"{stage}: expected plain dictionary")
     expected = set(names)
@@ -782,7 +819,7 @@ def _dict(data, names, stage):
     return dict(data)
 
 
-def plot_track_layout_to_dict(layout):
+def plot_track_layout_to_dict(layout: PlotTrackLayoutV1) -> dict[str, object]:
     _expect(layout, PlotTrackLayoutV1, "layout codec")
     return {
         "kind": PLOT_TRACK_LAYOUT_V1_KIND,
@@ -795,7 +832,7 @@ def plot_track_layout_to_dict(layout):
     }
 
 
-def plot_track_layout_from_dict(data):
+def plot_track_layout_from_dict(data: object) -> PlotTrackLayoutV1:
     data = _dict(
         data, ("kind", "id", "revision", "region", "columns", "rows", "cells"), "layout codec"
     )

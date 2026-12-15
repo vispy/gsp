@@ -1,6 +1,9 @@
 """Closed admission for fixed and scalable plot tracks in offscreen sessions."""
 
 from __future__ import annotations
+from typing import Protocol, Any
+import numpy.typing as npt
+from gsp.protocol import CapabilitySnapshot, ResolvedTrackFrameV1
 
 import math
 import re
@@ -59,28 +62,29 @@ _MAX_DIMENSION = 4096
 _ERROR = "GSP_LAYOUT_PLOT_TRACKS_UNSUPPORTED"
 
 
-def _require(ok, stage):
+def _require(ok: object, stage: str) -> None:
     if not ok:
         raise ValueError(f"{_ERROR}: {stage}")
 
 
-def _initialized(value, cls):
+def _initialized(value: object, cls: type[object]) -> None:
     _require(type(value) is cls, f"requires exact {cls.__name__}")
     try:
+        assert is_dataclass(cls)
         for f in fields(cls):
             object.__getattribute__(value, f.name)
     except AttributeError:
         raise ValueError(f"{_ERROR}: uninitialized {cls.__name__}") from None
 
 
-def _identifier(value):
+def _identifier(value: object) -> None:
     _require(
         type(value) is str and re.fullmatch(r"[A-Za-z][A-Za-z0-9_.:-]{0,254}", value) is not None,
         "invalid identity",
     )
 
 
-def _plain(value):
+def _plain(value: object) -> bool:
     return (
         type(value) is str
         and 0 < len(value) <= 120
@@ -91,7 +95,7 @@ def _plain(value):
     )
 
 
-def _matches(value, expected):
+def _matches(value: object, expected: object) -> bool:
     """Closed expected-value traversal, never input equality/conversion hooks."""
     if type(value) is not type(expected):
         return False
@@ -107,7 +111,7 @@ def _matches(value, expected):
             )
         except AttributeError:
             return False
-    if type(expected) is tuple:
+    if type(expected) is tuple and type(value) is tuple:
         return len(value) == len(expected) and all(_matches(a, b) for a, b in zip(value, expected))
     if (
         type(expected) is str
@@ -119,8 +123,11 @@ def _matches(value, expected):
     return False
 
 
-def _array(value, dtype, shape):
-    _require(type(value) is np.ndarray, "requires exact label arrays")
+def _array(
+    value: np.ndarray[Any, Any] | None, dtype: npt.DTypeLike, shape: tuple[int, ...]
+) -> None:
+    if type(value) is not np.ndarray:
+        raise ValueError(f"{_ERROR}: requires exact label arrays")
     _require(
         value.dtype.metadata is None
         and value.dtype.isnative
@@ -130,7 +137,7 @@ def _array(value, dtype, shape):
         and not value.flags.writeable,
         "invalid label dtype/shape/ownership",
     )
-    owner = value
+    owner: object = value
     while type(owner) is np.ndarray and owner.base is not None:
         owner = owner.base
     _require(
@@ -138,8 +145,9 @@ def _array(value, dtype, shape):
     )
 
 
-def _label(value):
+def _label(value: object) -> None:
     _initialized(value, TextVisual)
+    assert isinstance(value, TextVisual)
     _identifier(value.id)
     _require(
         type(value.texts) is tuple and len(value.texts) == 1 and _plain(value.texts[0]),
@@ -162,6 +170,7 @@ def _label(value):
     _array(value.positions, np.float64, (1, 2))
     _array(value.rgba, np.uint8, (4,))
     _array(value.offset_px, np.float64, (1, 2))
+    assert value.offset_px is not None
     _require(
         np.array_equal(value.positions, [[0.5, 0.5]])
         and value.rgba[3] == 255
@@ -171,7 +180,7 @@ def _label(value):
     )
 
 
-def _guide(value):
+def _guide(value: AxisGuide) -> None:
     _initialized(value, AxisGuide)
     _identifier(value.id)
     _identifier(value.view_id)
@@ -203,7 +212,9 @@ def _guide(value):
     _require(_matches(value, expected), "only four stock visible spine guides may paint")
 
 
-def _preflight(scene, request, bands):
+def _preflight(
+    scene: Scene, request: TrackRequestV1, bands: tuple[TrackReserveV1, ...]
+) -> tuple[tuple[TextVisual, ...], tuple[tuple[AxisGuide, ...], ...], str]:
     _initialized(scene, Scene)
     _initialized(request, TrackRequestV1)
     resolve_track_plots(request)  # Recursive restored-state validation before field operations.
@@ -315,9 +326,12 @@ def _preflight(scene, request, bands):
     )
     size = scene.canvas_size
     _initialized(size, CanvasSize)
-    for value in (size.width, size.height, size.reference_dpi):
+    assert size is not None
+    for dimension in (size.width, size.height, size.reference_dpi):
         _require(
-            (type(value) is int or type(value) is float) and math.isfinite(value) and value > 0,
+            (type(dimension) is int or type(dimension) is float)
+            and math.isfinite(dimension)
+            and dimension > 0,
             "plain finite canvas scalar required",
         )
     _require(
@@ -359,7 +373,11 @@ def _preflight(scene, request, bands):
     )
     labels, guides = [], []
     for view in request.views:
-        _require(scene.view(view.view_id).plot_background_rgba is None, "custom axes face")
+        from .protocol import View2D
+
+        primary = scene.view(view.view_id)
+        assert isinstance(primary, View2D)
+        _require(primary.plot_background_rgba is None, "custom axes face")
         found = scene.visuals_for_panel(view.panel_id)
         _require(len(found) == 1, "one visible label per plot required")
         label = found[0]
@@ -375,15 +393,20 @@ def _preflight(scene, request, bands):
             len(sides) == 4 and len({g.side for g in sides}) == 4,
             "missing or duplicate stock spines",
         )
+        assert isinstance(label, TextVisual)
         labels.append(label)
         guides.append(sides)
     return tuple(labels), tuple(guides), color_scene_fingerprint(scene)
 
 
-def request_for(scene, generation):
+def request_for(scene: Scene, generation: int) -> tuple[TrackRequestV1, tuple[TrackReserveV1, ...]]:
     _validate_plot_track_scene(scene)
     size = scene.canvas_size
     _initialized(size, CanvasSize)
+    assert size is not None
+    assert isinstance(scene.panel_layout, PlotTrackLayoutV1)
+    if type(size.width) is not int or type(size.height) is not int:
+        raise TypeError("logical target dimensions must be plain integers")
     target = TrackTargetV1(
         size.width,
         size.height,
@@ -398,8 +421,9 @@ def request_for(scene, generation):
         scene_revision=generation,
         generation=generation,
         view_revisions=tuple(
-            (scene.primary_view_for_panel(cell.panel_id).id, generation)
+            (primary.id, generation)
             for cell in scene.panel_layout.cells
+            if (primary := scene.primary_view_for_panel(cell.panel_id)) is not None
         ),
     )
     labels, groups, digest = _preflight(
@@ -407,7 +431,11 @@ def request_for(scene, generation):
     )
     bands = []
     for view, guides in zip(req.views, groups, strict=True):
-        widths = {g.side: math.ceil(g.style.spine_width_px + 1) for g in guides}
+        widths = {
+            g.side: math.ceil(g.style.spine_width_px + 1)
+            for g in guides
+            if g.style.spine_width_px is not None
+        }
         bands.append(
             TrackReserveV1(
                 view.panel_id,
@@ -420,7 +448,16 @@ def request_for(scene, generation):
     return req, tuple(bands)
 
 
-def preflight(session, scene, prior, revision):
+class _Session(Protocol):
+    @property
+    def _host_owner(self) -> int: ...
+    @property
+    def capabilities(self) -> CapabilitySnapshot: ...
+
+
+def preflight(
+    session: _Session, scene: Scene, prior: tuple[Scene, *tuple[object, ...]] | None, revision: int
+) -> tuple[Scene, str]:
     _require(
         get_ident() == session._host_owner and not getattr(session, "_track_active", False),
         "owner or reentrancy",
@@ -430,6 +467,9 @@ def preflight(session, scene, prior, revision):
     if prior is not None:
         old = prior[0]
         _require(type(old.panel_layout) is PlotTrackLayoutV1, "incompatible replacement")
+        assert isinstance(old.panel_layout, PlotTrackLayoutV1) and isinstance(
+            scene.panel_layout, PlotTrackLayoutV1
+        )
         if old.panel_layout != scene.panel_layout:
             replace_plot_track_layout(
                 old, scene.panel_layout, expected_revision=old.panel_layout.revision
@@ -445,11 +485,11 @@ def preflight(session, scene, prior, revision):
     return snapshot, digest
 
 
-def _pixel_rect(box):
+def _pixel_rect(box: TrackBoxV1) -> LogicalPixelRect:
     return LogicalPixelRect(box.left, box.top, box.right - box.left, box.bottom - box.top)
 
 
-def consumed_snapshot(frame):
+def consumed_snapshot(frame: ResolvedTrackFrameV1) -> ResolvedLayoutSnapshot:
     """Call only after the backend has verified the entire measured, drawn frame."""
     request = frame.measurements.request
     validate_track_frame(request, frame)

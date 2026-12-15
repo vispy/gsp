@@ -15,7 +15,6 @@ from .ids import validate_id
 
 if TYPE_CHECKING:
     from gsp.scene import Scene
-    from .panels import View2D
     from .visuals import PathVisual
 
 PATH_SINGLE_PAINT_RECTANGLE_CAPABILITY = "pathvisual.single_paint.rectangle.v1"
@@ -157,10 +156,9 @@ def validate_path_paint(visual: PathVisual) -> None:
             or not np.all(np.isfinite(visual.widths))
         ):
             raise ValueError("rectangle widths require an exact float32/64 array shaped (N,)")
-        widths = visual.widths
     else:
-        widths = _real(visual.widths, "rectangle width")
-        object.__setattr__(visual, "widths", widths)
+        object.__setattr__(visual, "widths", _real(visual.widths, "rectangle width"))
+    widths = np.asarray(visual.widths, dtype=np.float64)
     if np.any(np.asarray(widths) <= 0) or np.any(np.asarray(widths) > 4096):
         raise ValueError("rectangle full logical widths must be in (0,4096]")
     miter = _real(visual.miter_limit, "rectangle miter_limit")
@@ -180,7 +178,7 @@ def validate_path_paint(visual: PathVisual) -> None:
     _rectangles(positions, count)
 
 
-def validate_path_rectangle_view(visual: PathVisual, view: View2D, attachment: Any) -> None:
+def validate_path_rectangle_view(visual: PathVisual, view: object, attachment: Any) -> None:
     from .coord_transforms import Interpolation
     from .panels import ClipScope, View2D
     from .scales import AxisScaleKind
@@ -209,7 +207,7 @@ def path_rectangle_to_dict(visual: PathVisual) -> dict[str, Any]:
     if type(visual) is not PathVisual or visual.coverage is not PathCoverage.SINGLE_PAINT_RECTANGLE:
         raise ValueError("rectangle codec requires an explicitly opted-in PathVisual")
     validate_path_paint(visual)
-    array_widths = isinstance(visual.widths, np.ndarray)
+    assert visual.colors is not None
     return dict(
         schema=_SCHEMA,
         id=visual.id,
@@ -223,8 +221,10 @@ def path_rectangle_to_dict(visual: PathVisual) -> dict[str, Any]:
         positions=visual.positions.tolist(),
         path_lengths=list(visual.path_lengths),
         colors=visual.colors.tolist(),
-        widths_dtype=str(visual.widths.dtype) if array_widths else "scalar",
-        widths=visual.widths.tolist() if array_widths else visual.widths,
+        widths_dtype=str(visual.widths.dtype)
+        if isinstance(visual.widths, np.ndarray)
+        else "scalar",
+        widths=visual.widths.tolist() if isinstance(visual.widths, np.ndarray) else visual.widths,
     )
 
 
@@ -239,7 +239,7 @@ def _list(
     name: str,
     size: int | None = None,
     maximum: int = PATH_SINGLE_PAINT_RECTANGLE_MAX_COUNT,
-):
+) -> list[Any]:
     if type(value) is not list or len(value) > maximum or (size is not None and len(value) != size):
         raise ValueError(f"{name} requires an exact bounded JSON list of the expected length")
     return value
@@ -254,7 +254,7 @@ def _decimal(value: Any) -> int:
 def _float32(value: float) -> float:
     if abs(value) > float(np.finfo(np.float32).max):
         raise ValueError("rectangle value exceeds float32 representation")
-    return struct.unpack("=f", struct.pack("=f", value))[0]
+    return float(struct.unpack("=f", struct.pack("=f", value))[0])
 
 
 def path_rectangle_from_dict(data: Any) -> PathVisual:
@@ -332,6 +332,7 @@ def path_rectangle_from_dict(data: Any) -> PathVisual:
     widths_dtype = data["widths_dtype"]
     if type(widths_dtype) is not str or widths_dtype not in ("scalar", "float32", "float64"):
         raise ValueError("unsupported rectangle widths dtype")
+    widths: float | list[float]
     if widths_dtype == "scalar":
         widths = _real(data["widths"], "width", wire=True)
         values = [widths]
@@ -352,7 +353,7 @@ def path_rectangle_from_dict(data: Any) -> PathVisual:
         np.array(rows, dtype=dtype),
         tuple(lengths),
         np.array(colors, dtype=np.uint8),
-        widths if widths_dtype == "scalar" else np.array(widths, dtype=widths_dtype),
+        widths if isinstance(widths, float) else np.array(widths, dtype=widths_dtype),
         coordinate_space=CoordinateSpace.DATA,
         coverage=PathCoverage.SINGLE_PAINT_RECTANGLE,
         paint_operations=tuple(operations),

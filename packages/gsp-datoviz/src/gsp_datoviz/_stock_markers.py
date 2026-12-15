@@ -1,6 +1,12 @@
 """Submit immutable, source-ordered stock batches through a live Datoviz V1 facade."""
 
 from __future__ import annotations
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .protocol_renderer import DatovizV04ProtocolRenderer as Renderer
+    from gsp.scene import Scene
+from collections.abc import Callable
 
 import ctypes
 import math
@@ -11,6 +17,8 @@ from gsp.protocol import StockMarkerBatchV1, StockMarkerProfile, View2D
 
 from ._state import DatovizV04Unsupported
 from .native_api import _add_visual_to_panel, _enum_value, _is_null_handle, _visual_attach_desc
+
+_CFUNC_PTR: type[Any] = getattr(ctypes, "_CFuncPtr")
 
 # Explicit translation. The legacy marker discriminants 1..4 have other meanings.
 _PROFILES = {
@@ -26,18 +34,18 @@ class _ObservedCall:
 
     __slots__ = ("__wrapped__", "_name", "_observe")
 
-    def __init__(self, function, name, observe):
+    def __init__(self, function: Any, name: str, observe: Callable[..., None]) -> None:
         object.__setattr__(self, "__wrapped__", function)
         object.__setattr__(self, "_name", name)
         object.__setattr__(self, "_observe", observe)
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> Any:
         return getattr(self.__wrapped__, name)
 
-    def __setattr__(self, name, value):
+    def __setattr__(self, name: str, value: Any) -> None:
         setattr(self.__wrapped__, name, value)
 
-    def __call__(self, *args, **kwargs):
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
         result = self.__wrapped__(*args, **kwargs)
         try:
             if kwargs:
@@ -55,7 +63,7 @@ class _LiveObserver:
 
     __slots__ = ("_real", "_observe")
 
-    def __init__(self, api, observe):
+    def __init__(self, api: ModuleType, observe: Callable[..., None]) -> None:
         if (
             type(api) is not ModuleType
             or api is not sys.modules.get("datoviz")
@@ -65,23 +73,23 @@ class _LiveObserver:
         object.__setattr__(self, "_real", api)
         object.__setattr__(self, "_observe", observe)
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> Any:
         op = getattr(self._real, name)
         if (name.startswith("dvz_") or name == "stock_marker_v1") and callable(op):
             return _ObservedCall(op, name, self._observe)
         return op
 
 
-def _live(dvz):
+def _live(dvz: Any) -> ModuleType | None:
     api = sys.modules.get("datoviz")
     if type(api) is not ModuleType:
         return None
     if dvz is api or (type(dvz) is _LiveObserver and dvz._real is api):
-        return api
+        return sys.modules["datoviz"]
     return None
 
 
-def _profile_value(api, profile):
+def _profile_value(api: Any, profile: StockMarkerProfile) -> Any:
     name, expected, _ = _PROFILES[profile]
     value = getattr(api, "DVZ_STOCK_MARKER_PROFILE_V1_" + name)
     if int(value) != expected:
@@ -89,7 +97,7 @@ def _profile_value(api, profile):
     return value
 
 
-def _binding_ok(api, raw):
+def _binding_ok(api: Any, raw: Any) -> bool:
     """Match complete V1 layout, symbols and fresh defaults on the same loaded library."""
     if type(raw) is not ModuleType or not isinstance(getattr(raw, "dvz", None), ctypes.CDLL):
         return False
@@ -112,7 +120,7 @@ def _binding_ok(api, raw):
             raw.DvzStockMarkerRGBA8SpanV1,
         )
 
-        def layout(record, n, fields):
+        def layout(record: Any, n: int, fields: Any) -> bool:
             return (
                 ctypes.sizeof(record) == n
                 and ctypes.alignment(record) == 8
@@ -193,7 +201,7 @@ def _binding_ok(api, raw):
         ):
             op = getattr(raw, name)
             if (
-                not isinstance(op, ctypes._CFuncPtr)
+                not isinstance(op, _CFUNC_PTR)
                 or op is not getattr(api, name)
                 or op is not getattr(module._raw, name)
                 or op.argtypes != args
@@ -217,13 +225,13 @@ def _binding_ok(api, raw):
         return False
 
 
-def stock_marker_capabilities(dvz):
+def stock_marker_capabilities(dvz: Any) -> tuple[str, ...]:
     """Check the loaded ABI and exercise each profile in a disposable scene."""
     api = _live(dvz)
     if api is None or not callable(getattr(api, "stock_marker_v1", None)):
         return ()
     raw = sys.modules.get("datoviz._ctypes")
-    if not _binding_ok(api, raw):
+    if raw is None or not _binding_ok(api, raw):
         return ()
     scene = api.dvz_scene()
     if _is_null_handle(scene):
@@ -253,7 +261,9 @@ def stock_marker_capabilities(dvz):
     return tuple(available)
 
 
-def stock_reservations(scene, max_buffer_bytes):
+def stock_reservations(
+    scene: Scene, max_buffer_bytes: int | None
+) -> tuple[int, dict[str, int]] | None:
     """Bound a new, independent dense-data scene before any renderer allocation.
 
     One axis can allocate five paths and one text with two glyph children. Allow
@@ -282,6 +292,7 @@ def stock_reservations(scene, max_buffer_bytes):
     by_panel = {}
     for panel in scene.panels:
         view = scene.primary_view_for_panel(panel.id)
+        assert view is not None
         axes = sum(g.view_id == view.id for g in scene.axis_guides)
         titles = sum(g.panel_id == panel.id for g in scene.panel_text_guides)
         # One attachment and one constructor per dense data visual. Include
@@ -316,15 +327,19 @@ def stock_reservations(scene, max_buffer_bytes):
     return total, by_panel
 
 
-def _capacity(renderer, need):
+def _capacity(renderer: Renderer, need: int) -> tuple[int, ...]:
     raw = sys.modules.get("datoviz._ctypes")
     values = []
     for owner, pointer in (("Scene", renderer.scene), ("Panel", renderer.panel)):
         name = f"dvz_{owner.lower()}_visual_slots_remaining"
-        f = getattr(raw, name, None)
+        f: Any = getattr(raw, name, None)
         op = getattr(renderer.dvz, name, None)
         if (
-            not isinstance(f, ctypes._CFuncPtr)
+            f is None
+            or not isinstance(f, _CFUNC_PTR)
+            or f.restype != ctypes.c_uint32
+            or tuple(f.argtypes or ()) != (ctypes.POINTER(getattr(raw, "Dvz" + owner)),)
+            or type(pointer) is not f.argtypes[0]
             or (
                 op is not f
                 and not (
@@ -333,9 +348,6 @@ def _capacity(renderer, need):
                     and op.__wrapped__ is f
                 )
             )
-            or f.restype is not ctypes.c_uint32
-            or tuple(f.argtypes or ()) != (ctypes.POINTER(getattr(raw, "Dvz" + owner)),)
-            or type(pointer) is not f.argtypes[0]
             or not bool(pointer)
         ):
             raise DatovizV04Unsupported("stock marker admission requires live runtime counters")
@@ -348,7 +360,7 @@ def _capacity(renderer, need):
     return tuple(values)
 
 
-def _dense_payload(dvz, handle, v, scale):
+def _dense_payload(dvz: Any, handle: Any, v: StockMarkerBatchV1, scale: float) -> None:
     """Check all six realized attributes in native storage while the candidate is live."""
     count = len(v.positions)
     positions = np.zeros((count, 3), np.float32)
@@ -375,7 +387,7 @@ def _dense_payload(dvz, handle, v, scale):
             raise DatovizV04Unsupported("unexpected retained marker data: " + name)
 
 
-def _plot_proof(renderer, dvz):
+def _plot_proof(renderer: Renderer, dvz: Any) -> tuple[object, ...]:
     frame = dvz.dvz_panel_resolve_frame(renderer.panel)
     if not frame:
         raise DatovizV04Unsupported("missing marker panel frame")
@@ -385,7 +397,7 @@ def _plot_proof(renderer, dvz):
             raise DatovizV04Unsupported("missing marker data view")
         c = renderer.resolved_canvas
 
-        def rect(r):
+        def rect(r: Any) -> tuple[float, float, float, float]:
             return (r.x, r.y, r.width, r.height)
 
         left, t, w, h = rect(info.plot_rect_px)
@@ -423,9 +435,9 @@ def _plot_proof(renderer, dvz):
         dvz.dvz_panel_frame_unref(frame)
 
 
-def verify_stock_capacity(renderer, scene):
+def verify_stock_capacity(renderer: Renderer, scene: Scene) -> tuple[object, ...]:
     active = renderer.panel_id
-    signature = []
+    signature: list[tuple[object, ...]] = []
     try:
         for panel_id in renderer._panel_states:
             renderer.activate_panel(panel_id)
@@ -440,6 +452,8 @@ def verify_stock_capacity(renderer, scene):
             ]
             if markers:
                 api = _live(renderer.dvz)
+                if api is None:
+                    raise DatovizV04Unsupported("stock marker binding unavailable")
                 signature.append(_plot_proof(renderer, api))
                 for visual in markers:
                     handle = renderer.visuals[visual.id]
@@ -464,7 +478,7 @@ def verify_stock_capacity(renderer, scene):
     return tuple(signature)
 
 
-def realize_stock_scene(renderer, scene, png):
+def realize_stock_scene(renderer: Renderer, scene: Scene, png: bytes) -> bytes:
     # Aligned plots can settle one frame after late axis text and title creation.
     previous = verify_stock_capacity(renderer, scene)
     for _ in range(3):
@@ -476,7 +490,7 @@ def realize_stock_scene(renderer, scene, png):
     raise DatovizV04Unsupported("unstable stock marker layout or realization")
 
 
-def add_stock_marker_visual(renderer, visual: StockMarkerBatchV1):
+def add_stock_marker_visual(renderer: Renderer, visual: StockMarkerBatchV1) -> Any:
     """Stage a single ordered batch and publish the handle only after attachment."""
     dvz = renderer.dvz
     api = _live(dvz)

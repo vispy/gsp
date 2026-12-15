@@ -1,6 +1,12 @@
 """Admission for one unpublished native 2D candidate with independent closed strokes."""
 
 from __future__ import annotations
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .protocol_renderer import DatovizV04ProtocolRenderer as Renderer
+    from gsp.scene import Scene
+
 
 import ctypes
 import sys
@@ -9,8 +15,10 @@ from gsp.protocol import PathVisual, PathCoverage
 from ._state import DatovizV04Unsupported
 from ._path_rectangle import path_rectangle_ready, prepare_path_rectangles
 
+_CFUNC_PTR: type[Any] = getattr(ctypes, "_CFuncPtr")
 
-def rectangle_slots_ready(dvz):
+
+def rectangle_slots_ready(dvz: Any) -> bool:
     if (
         type(dvz) is not ModuleType
         or dvz is not sys.modules.get("datoviz")
@@ -22,18 +30,19 @@ def rectangle_slots_ready(dvz):
         return False
     for owner in ("Scene", "Panel"):
         name = f"dvz_{owner.lower()}_visual_slots_remaining"
-        f = getattr(raw, name, None)
+        f: Any = getattr(raw, name, None)
         if (
-            not isinstance(f, ctypes._CFuncPtr)
-            or f is not getattr(dvz, name, None)
+            f is None
+            or not isinstance(f, _CFUNC_PTR)
             or f.restype != ctypes.c_uint32
             or tuple(f.argtypes or ()) != (ctypes.POINTER(getattr(raw, "Dvz" + owner)),)
+            or f is not getattr(dvz, name, None)
         ):
             return False
     return True
 
 
-def _remaining(renderer):
+def _remaining(renderer: Renderer) -> tuple[int, ...]:
     dvz = renderer.dvz
     if not rectangle_slots_ready(dvz):
         raise DatovizV04Unsupported("rectangle slot accounting requires a real native runtime")
@@ -49,7 +58,7 @@ def _remaining(renderer):
     return tuple(values)
 
 
-def admit_rectangles(renderer, scene):
+def admit_rectangles(renderer: Renderer, scene: Scene) -> None:
     # This first slice has zero late guide, text, layer or controller demand.
     if (
         len(scene.panels) != 1
@@ -91,6 +100,6 @@ def admit_rectangles(renderer, scene):
     renderer.rectangle_expected = tuple(n - needed for n in free)
 
 
-def finish_rectangles(renderer):
+def finish_rectangles(renderer: Renderer) -> None:
     if renderer.rectangle_queue or _remaining(renderer) != renderer.rectangle_expected:
         raise DatovizV04Unsupported("rectangle allocation disagrees with planned attachments")

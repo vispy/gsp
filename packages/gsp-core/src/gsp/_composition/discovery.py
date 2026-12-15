@@ -7,6 +7,12 @@ bytes, independently of any interpreter bytecode cache.
 
 from __future__ import annotations
 
+from collections.abc import Collection
+from typing import TYPE_CHECKING
+from os import PathLike
+
+if TYPE_CHECKING:
+    from _typeshed.importlib import PathEntryFinderProtocol
 import base64
 import builtins
 from dataclasses import dataclass
@@ -33,15 +39,29 @@ class _Member:
     source: bytes
     code: CodeType
 
-    def verify(self):
+    def verify(self) -> None:
         require(
             self.path.resolve() == self.path and self.path.read_bytes() == self.source,
             f"changed installed member {self.name}",
         )
 
 
-def _members(dist, paths):
-    root = Path(dist.locate_file("")).resolve()
+type _Files = dict[str, tuple[Path, bytes]]
+type _Origins = tuple[tuple[str, PathEntryFinderProtocol | None], ...]
+type _Operations = tuple[
+    tuple[str, FunctionType, CodeType, tuple[object, ...] | None, dict[str, object] | None], ...
+]
+
+
+def _root(dist: metadata.Distribution) -> Path:
+    location = dist.locate_file("")
+    if not isinstance(location, (str, PathLike)):
+        raise TypeError("installed distribution requires a filesystem path")
+    return Path(location).resolve()
+
+
+def _members(dist: metadata.Distribution, paths: Collection[str]) -> _Files:
+    root = _root(dist)
     found = {}
     for entry in dist.files or ():
         key = entry.as_posix()
@@ -69,11 +89,11 @@ def _members(dist, paths):
 class _ExecutionFiles:
     """Check trusted startup modules against the installed wheel and detect file drift."""
 
-    def __init__(self, distribution, modules):
+    def __init__(self, distribution: str, modules: tuple[ModuleType, ...]) -> None:
         owners = tuple(metadata.distributions(name=distribution))
         require(len(owners) == 1, "ambiguous installed module ownership")
         dist = owners[0]
-        self.root = Path(dist.locate_file("")).resolve()
+        self.root = _root(dist)
         records = [
             item
             for item in dist.files or ()
@@ -92,6 +112,7 @@ class _ExecutionFiles:
                 type(module) is ModuleType and type(module.__file__) is str,
                 "invalid startup module",
             )
+            assert module.__file__ is not None
             file = Path(module.__file__)
             require(file.is_relative_to(self.root), "unowned startup module")
             members[file.relative_to(self.root).as_posix()] = (module.__name__, module)
@@ -99,7 +120,7 @@ class _ExecutionFiles:
         self.members = tuple((*owner, *files[key]) for key, owner in members.items())
         self.verify()
 
-    def verify(self):
+    def verify(self) -> None:
         require(
             self.record.resolve() == self.record and sha(self.record.read_bytes()) == self.stamp,
             "changed startup record",
@@ -114,7 +135,7 @@ class _ExecutionFiles:
             )
 
 
-def _core_files():
+def _core_files() -> _ExecutionFiles:
     from ..protocol import figure_composition
     from . import authority, blend, evidence, observations, session
 
@@ -133,12 +154,12 @@ def _core_files():
     )
 
 
-def _function(fn, code, module):
+def _function(fn: object, code: CodeType, module: ModuleType) -> None:
     require(
         type(fn) is FunctionType
         and fn.__code__ == code
         and fn.__globals__ is vars(module)
-        and fn.__builtins__ is vars(builtins)
+        and getattr(fn, "__builtins__") is vars(builtins)
         and fn.__closure__ is None
         and fn.__module__ == module.__name__
         and fn.__qualname__ == code.co_qualname,
@@ -146,7 +167,7 @@ def _function(fn, code, module):
     )
 
 
-def _origins(members):
+def _origins(members: tuple[_Member, ...]) -> _Origins:
     """Populate lookup cache during trusted startup, without importing providers."""
     for member in members:
         paths = None if "." not in member.name else [str(member.path.parent)]
@@ -162,14 +183,16 @@ def _origins(members):
     return tuple((key, sys.path_importer_cache.get(key)) for key in roots)
 
 
-def _cached(origins):
+def _cached(origins: _Origins) -> None:
     require(
         all(sys.path_importer_cache.get(key) is finder for key, finder in origins),
         "changed provider import cache",
     )
 
 
-def _module(member, parent, *, child=None):
+def _module(
+    member: _Member, parent: ModuleType | None, *, child: _Member | None = None
+) -> ModuleType:
     """Standard module creation using the authenticated source instead of .pyc."""
     name = member.name
     leaf = name.rpartition(".")[2]
@@ -184,6 +207,7 @@ def _module(member, parent, *, child=None):
         and spec.loader.path == spec.origin,
         "provider module shadowed or unloaded",
     )
+    assert spec is not None
     if parent is None:
         require(
             spec.submodule_search_locations == [str(member.path.parent)],
@@ -200,6 +224,7 @@ def _module(member, parent, *, child=None):
             and vars(module)["__package__"] == name.partition(".")[0]
             and vars(module).get("__builtins__") is vars(builtins)
             and type(vars(module).get("__spec__")) is machinery.ModuleSpec
+            and module.__spec__ is not None
             and module.__spec__.origin == str(member.path)
             and not getattr(module.__spec__, "_initializing", False)
             and type(module.__loader__) is machinery.SourceFileLoader
@@ -241,9 +266,9 @@ def _module(member, parent, *, child=None):
     return module
 
 
-def _code(module, member, names):
+def _code(module: ModuleType, member: _Member, names: tuple[str, ...]) -> None:
     for name in names:
-        obj = module
+        obj: object = module
         code = member.code
         path = name.split(".")
         for index, part in enumerate(path):
@@ -263,7 +288,7 @@ def _code(module, member, names):
             obj = target
 
 
-def _ops(module):
+def _ops(module: ModuleType) -> _Operations:
     return tuple(
         (name, fn, fn.__code__, fn.__defaults__, fn.__kwdefaults__)
         for name, fn in vars(module).items()
@@ -274,7 +299,7 @@ def _ops(module):
 class _ImportInputs:
     """Bind the dependencies used by verified modules before first execution."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         # The checked adapter source imports these at module scope. A post-load
         # snapshot cannot authenticate the decorators or lock factories it used.
         from importlib import import_module
@@ -301,7 +326,7 @@ class _ImportInputs:
             "zlib": "decompressobj",
         }
         self.modules = tuple((name, import_module(name)) for name in names)
-        self.operations = []
+        self.operations: list[tuple[ModuleType, str, object, CodeType | None]] = []
         for name, module in self.modules:
             for key in names[name].split():
                 operation = vars(module)[key]
@@ -315,18 +340,23 @@ class _ImportInputs:
                 )
         self.verify()
 
-    def verify(self):
+    def verify(self) -> None:
         for name, module in self.modules:
             require(sys.modules.get(name) is module, "changed provider import " + name)
         for module, key, operation, code in self.operations:
             require(
-                vars(module).get(key) is operation and (code is None or operation.__code__ is code),
+                vars(module).get(key) is operation
+                and (
+                    code is None or (type(operation) is FunctionType and operation.__code__ is code)
+                ),
                 "changed provider dependency " + key,
             )
 
 
 class _Installed:
-    def __init__(self, name):
+    dispatch: Dispatch
+
+    def __init__(self, name: str) -> None:
         self.pid, self.owner = getpid(), current_thread()
         self.startup = (tuple(sys.path), tuple(sys.meta_path), tuple(sys.path_hooks))
         self.functions = tuple(
@@ -369,22 +399,25 @@ class _Installed:
         )
         self.import_inputs = _ImportInputs()
         self.core_files = _core_files()
-        self.entry = backends._entry_points_by_name().get(name)
+        entry = backends._entry_points_by_name().get(name)
         package = "gsp_" + name
         expected = package + ".plugin:get_provider"
         require(
-            type(self.entry) is metadata.EntryPoint and self.entry.value == expected,
+            type(entry) is metadata.EntryPoint and entry.value == expected,
             "optional composition provider missing",
         )
+        assert entry is not None
+        self.entry = entry
         dist = self.entry.dist
         require(
             dist is not None and dist.name == "gsp-" + name,
             "unexpected composition provider distribution",
         )
-        root = Path(dist.locate_file("")).resolve()
+        assert dist is not None
+        root = _root(dist)
         providers = [d for d in metadata.distributions(name=dist.name)]
         require(
-            len(providers) == 1 and Path(providers[0].locate_file("")).resolve() == root,
+            len(providers) == 1 and _root(providers[0]) == root,
             "ambiguous provider installation",
         )
         self.entry_identity = (self.entry.name, self.entry.value, self.entry.group, dist)
@@ -418,10 +451,12 @@ class _Installed:
             expected,
             tuple(sha(m.source) for m in checked),
         )
-        self.loaded = None
+        self.loaded: (
+            tuple[tuple[ModuleType, ...], type[_Session], tuple[_Operations, ...]] | None
+        ) = None
         self.blocked = False
 
-    def _verify(self):
+    def _verify(self) -> None:
         require(
             getpid() == self.pid and current_thread() is self.owner and not self.blocked,
             "inherited, foreign or unavailable provider binding",
@@ -462,7 +497,7 @@ class _Installed:
         for item in self.checked:
             item.verify()
 
-    def resolve(self):
+    def resolve(self) -> type[_Session]:
         self._verify()
         self.blocked = True
         package, plugin, renderer, session = self.checked
@@ -532,7 +567,7 @@ class _Installed:
         )
         session_name = self.name.capitalize() + "FigureCompositionSession"
         _code(module, session, (session_name + ".__init__",))
-        session_type = vars(module)[session_name]
+        session_type: type[_Session] = vars(module)[session_name]
         require(
             session_type.__bases__ == (_Session,) and session_type.backend_name == self.name,
             "wrong provider session",
@@ -542,6 +577,7 @@ class _Installed:
             type(bindings) is _Bindings and bindings.module is backend,
             "incorrect constructor binding",
         )
+        assert bindings is not None
         bindings.verify()
         modules = (parent, provider, backend, module)
         if self.loaded is None:
@@ -568,7 +604,7 @@ class _Installed:
         require(
             type(instance) is cls
             and not vars(instance)
-            and instance._composition_type() is session_type,
+            and getattr(instance, "_composition_type")() is session_type,
             "untrusted session factory",
         )
         self.blocked = False
@@ -576,7 +612,7 @@ class _Installed:
         return session_type
 
 
-def pin_default(name):
+def pin_default(name: str) -> _Installed:
     """Bind the conventional installed offscreen provider without importing it."""
     require(type(name) is str and name.isidentifier(), "invalid native provider name")
     binding = _Installed(name)
@@ -584,7 +620,7 @@ def pin_default(name):
     return binding
 
 
-def _module_file(package, key, members):
+def _module_file(package: str, key: str, members: _Files) -> _Member:
     name = package if key == "__init__" else package + "." + key
     path, data = members[f"{package}/{key}.py"]
     return _Member(name, path, data, compile(data, str(path), "exec", dont_inherit=True))
@@ -593,7 +629,7 @@ def _module_file(package, key, members):
 class _Dependency:
     """Installed raw binding bytes. No runtime import or probing at pin time."""
 
-    def __init__(self, package):
+    def __init__(self, package: str) -> None:
         import ctypes
         import os
         import platform
@@ -686,12 +722,12 @@ class _Dependency:
             profile["profile"] == "gsp.raw-figure-binding.v1" and profile["package"] == package,
             "invalid provider binding profile",
         )
-        self.keys = tuple(profile["modules"])
-        self.package_checks = tuple(profile["package_checks"])
-        self.binding_checks = tuple(profile["binding_checks"])
-        self.entry = profile["entry"]
-        self.symbol = profile["symbol"]
-        self.override = profile["override"]
+        self.keys: tuple[str, ...] = tuple(profile["modules"])
+        self.package_checks: tuple[str, ...] = tuple(profile["package_checks"])
+        self.binding_checks: tuple[str, ...] = tuple(profile["binding_checks"])
+        self.entry: str = profile["entry"]
+        self.symbol: str = profile["symbol"]
+        self.override: str = profile["override"]
         require(
             len(self.keys) == len(set(self.keys)) == 4
             and self.keys[0] == "__init__"
@@ -721,10 +757,10 @@ class _Dependency:
         self.library_sha = sha(blob)
         self.checked = tuple(_module_file(package, key, members) for key in self.keys)
         self.origins = _origins(self.checked)
-        self.loaded = None
+        self.loaded: tuple[ModuleType, ...] | None = None
         self.blocked = False
 
-    def check(self):
+    def check(self) -> None:
         import os
 
         require(
@@ -771,7 +807,7 @@ class _Dependency:
         for member in self.checked:
             member.verify()
 
-    def load(self, member):
+    def load(self, member: str) -> ModuleType:
         self.check()
         require(member in self.keys[2:], "unsupported dependency member")
         self.blocked = True
@@ -791,6 +827,7 @@ class _Dependency:
             and vars(package).get(self.entry) is vars(helper).get(self.entry),
             "unverified package entry",
         )
+        assert helper is not None
         _code(helper, run, (self.entry,))
         binding = _module(api, package)
         _code(binding, api, self.binding_checks)
@@ -809,10 +846,10 @@ class _Dependency:
         return binding if member == self.keys[2] else public
 
 
-_dependencies = {}
+_dependencies: dict[str, _Dependency] = {}
 
 
-def pin_dependency(package):
+def pin_dependency(package: str) -> None:
     """Pin installed binding inputs before handling any source data."""
     require(type(package) is str and package.isidentifier(), "invalid binding package")
     if package in _dependencies:
@@ -821,7 +858,7 @@ def pin_dependency(package):
         _dependencies[package] = _Dependency(package)
 
 
-def checked_dependency(package, member):
+def checked_dependency(package: str, member: str) -> ModuleType:
     """Load a pinned raw binding or refuse when no trusted activation exists."""
     require(
         type(package) is str and type(member) is str and package in _dependencies,

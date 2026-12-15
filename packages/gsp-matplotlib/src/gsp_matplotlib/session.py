@@ -8,7 +8,11 @@ from collections.abc import Callable
 
 from dataclasses import replace
 from pathlib import Path
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._plot_tracks import _Proof
+    from gsp.protocol.query import ScalarColorQueryPayload
 
 from gsp import Scene
 from gsp.scene import DEFAULT_SCENE_BACKGROUND_RGBA, is_panel_clippable_text
@@ -151,6 +155,7 @@ class MatplotlibSession:
                 "Matplotlib backend supports only stroked path rendering, not "
                 f"mode={request.path_rendering.mode!r}"
             )
+        self._track_proof: _Proof
         self._host_owner = get_ident()
         self.request = request
         self.capabilities = capability_snapshot()
@@ -256,9 +261,9 @@ class MatplotlibSession:
         prior_quads = (
             {v.id: v for v in prior[0].visuals if isinstance(v, SurfaceQuadVisual)} if prior else {}
         )
-        for visual in quads:
-            if visual.id in prior_quads:
-                prepare_surface_quad_replacement(prior[0], visual)
+        for quad in quads:
+            if prior is not None and quad.id in prior_quads:
+                prepare_surface_quad_replacement(prior[0], quad)
         if quads and (
             scene.figure_layers or layout_snapshot is not None or depth_order == "approximate"
         ):
@@ -273,21 +278,22 @@ class MatplotlibSession:
 
                 if layout_snapshot is not None:
                     raise ValueError("infinite lines require a live plot rectangle")
-                missing = set(infinite_line_capabilities(visual)) - set(
+                infinite_missing = set(infinite_line_capabilities(visual)) - set(
                     self.capabilities.extensions
                 )
-                if missing:
-                    raise ValueError(f"unsupported infinite line: {sorted(missing)}")
+                if infinite_missing:
+                    raise ValueError(f"unsupported infinite line: {sorted(infinite_missing)}")
             if getattr(visual, "coordinate_mapping", None) is None:
                 continue
             if layout_snapshot is not None:
                 raise ValueError("mixed coordinates require a live plot rectangle")
             panel_id = scene.attachment_for_visual(visual.id).panel_id
             view = scene.primary_view_for_panel(panel_id)
+            assert isinstance(visual, (PathVisual, PrimitiveVisual)) and isinstance(view, View2D)
             required = mixed_coordinate_capabilities(visual, view)
-            missing = set(required) - set(self.capabilities.extensions)
-            if missing:
-                raise ValueError(f"unsupported mixed coordinates: {sorted(missing)}")
+            mixed_missing = set(required) - set(self.capabilities.extensions)
+            if mixed_missing:
+                raise ValueError(f"unsupported mixed coordinates: {sorted(mixed_missing)}")
         if {COLOR_PLAN_CAPABILITY, COLORBAR_TITLE_DIRECTION_CAPABILITY}.intersection(
             required_color_capabilities(scene)
         ):
@@ -468,7 +474,11 @@ class MatplotlibSession:
 
                 if layout_snapshot is None:
                     result.figure.canvas.draw()
-                result.figure._gsp_rectangle_state = bind_rectangles(scene, result, layout_snapshot)
+                setattr(
+                    result.figure,
+                    "_gsp_rectangle_state",
+                    bind_rectangles(scene, result, layout_snapshot),
+                )
             for view2d in () if scene.figure_layers else scene.views2d:
                 if projected_view(view2d):
                     # ARCH-XFORM-1 v1: no live navigation on projected views.
@@ -476,10 +486,12 @@ class MatplotlibSession:
                 axes = result.axes_for_panel(view2d.panel_id)
                 if view2d.fixed_aspect:
                     # DATALIM views start from the adapter-resolved effective limits.
+                    x0, x1 = axes.get_xlim()
+                    y0, y1 = axes.get_ylim()
                     view2d = replace(
                         view2d,
-                        x_range=tuple(float(v) for v in axes.get_xlim()),
-                        y_range=tuple(float(v) for v in axes.get_ylim()),
+                        x_range=(float(x0), float(x1)),
+                        y_range=(float(y0), float(y1)),
                     )
                 bindings[axes] = _MatplotlibLiveView2DBinding(
                     result=result,
@@ -544,7 +556,7 @@ class MatplotlibSession:
                 )
             if stock:
 
-                def check_generation():
+                def check_generation() -> None:
                     if (
                         self._closed
                         or self._scene_results.get(scene.id) is not prior
@@ -556,6 +568,7 @@ class MatplotlibSession:
                 if staged_png is not None:
                     from tempfile import TemporaryDirectory
 
+                    assert target is not None
                     destination = Path(target)
                     with TemporaryDirectory(dir=destination.parent) as tmp:
                         candidate = Path(tmp) / "candidate.png"
@@ -634,7 +647,9 @@ class MatplotlibSession:
         return result
 
     @staticmethod
-    def _colorbar_rects(scene, result):
+    def _colorbar_rects(
+        scene: Scene, result: MatplotlibProtocolRenderResult
+    ) -> dict[str, tuple[float, float, float, float]]:
         figure = result.figure
         figure.canvas.draw()
         layout = result.layout_snapshot
@@ -677,7 +692,7 @@ class MatplotlibSession:
 
     def inspect_scalar_color(
         self, visual_id: str, *, index: int | tuple[int, int], scene_id: str | None = None
-    ):
+    ) -> ScalarColorQueryPayload | ScalarColorQueryV2:
         """Read a known source address, independently of visible picking and occlusion."""
         from gsp.protocol.color_mapping import inspect_scalar_color
 
@@ -1039,7 +1054,7 @@ class MatplotlibSession:
             )
 
         def queryable(visual: Any) -> bool:
-            if mixed_eligible(visual):
+            if isinstance(visual, (PathVisual, PrimitiveVisual)) and mixed_eligible(visual):
                 return True
             return isinstance(visual, _QUERYABLE_VISUAL_TYPES) or (
                 scalar_request
@@ -1117,7 +1132,7 @@ class MatplotlibSession:
                     )
                     if isinstance(visual, PointVisual)
                     else mixed_query(scene, result, visual)
-                    if mixed_eligible(visual)
+                    if isinstance(visual, (PathVisual, PrimitiveVisual)) and mixed_eligible(visual)
                     else scalar_path_query(scene, result, visual)
                     if isinstance(visual, PathVisual)
                     else scalar_triangle_query(

@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum, IntEnum
 import hashlib
+import math
+from typing import Any
 from numbers import Real
 
 import numpy as np
@@ -114,7 +116,7 @@ class GuideEnds:
             if (
                 not isinstance(value, Real)
                 or isinstance(value, (bool, np.bool_))
-                or not np.isfinite(value)
+                or not math.isfinite(float(value))
                 or value <= 0
             ):
                 raise ValueError("guide end fractions must be positive finite numbers")
@@ -437,6 +439,8 @@ class ColorbarBody:
         if not isinstance(self.kind, ColorbarBodyKind):
             raise TypeError("kind must be ColorbarBodyKind")
         if self.kind is ColorbarBodyKind.BANDS:
+            if self.bands_id is None:
+                raise TypeError("protocol id must be a string")
             validate_id(self.bands_id)
         elif self.bands_id is not None:
             raise ValueError("only a contour body references bands")
@@ -720,7 +724,9 @@ class ColorbarGuide:
 
 
 def validate_scalar_validity(
-    values: npt.NDArray, valid: npt.NDArray[np.bool_] | None, reasons: npt.NDArray[np.uint8] | None
+    values: npt.NDArray[Any],
+    valid: npt.NDArray[np.bool_] | None,
+    reasons: npt.NDArray[np.uint8] | None,
 ) -> None:
     """Validate an owned explicit mask, keeping nonfinite source provenance separate."""
     if valid is not None:

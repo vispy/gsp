@@ -5,7 +5,7 @@ from __future__ import annotations
 import ctypes
 import sys
 from dataclasses import dataclass, replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 import numpy as np
 from gsp.protocol import (
     TickSpecKind,
@@ -24,7 +24,17 @@ from gsp.protocol import (
 )
 from ._state import DatovizV04Unsupported
 
+if TYPE_CHECKING:
+    from gsp import Scene
+    from gsp.protocol import View3D
+
+    from .protocol_renderer import DatovizV04ProtocolRenderer
+
 _FREQUENCIES = (0, 1, 3, 4, 5, 6, 7)
+# ctypes does not export its foreign-function pointer base; it is the runtime ABI boundary.
+_CFUNC_PTR: type[Any] = getattr(ctypes, "_CFuncPtr")
+
+CalendarPlans = dict[str, dict[int, "CalendarAxis"]]
 
 
 def calendar_capabilities(dvz: Any) -> dict[str, Any]:
@@ -54,29 +64,29 @@ def calendar_capabilities(dvz: Any) -> dict[str, Any]:
             ("dvz_axis_calendar_readings", [axis, output]),
         ):
             func = getattr(dvz, name)
-            if not isinstance(func, ctypes._CFuncPtr):
+            if not isinstance(func, _CFUNC_PTR):
                 # Call observers must forward the exact loaded symbol and its ABI.
                 # All invocations still go through the supplied facade.
                 native = getattr(sys.modules.get("datoviz"), name, None)
                 if (
-                    not isinstance(native, ctypes._CFuncPtr)
-                    or getattr(func, "__wrapped__", None) is not native
+                    not isinstance(native, _CFUNC_PTR)
                     or func.argtypes != native.argtypes
                     or func.restype is not native.restype
+                    or getattr(func, "__wrapped__", None) is not native
                 ):
                     return {}
                 if name == "dvz_calendar_resolve":
                     resolver_runtime = sys.modules["datoviz"]
                 func = native
             if (
-                not isinstance(func, ctypes._CFuncPtr)
+                not isinstance(func, _CFUNC_PTR)
                 or func.argtypes != args
                 or func.restype is not ctypes.c_int32
             ):
                 return {}
     except (AttributeError, TypeError, RuntimeError):
         return {}
-    kinds = ("date-format", "concise-date")
+    kinds: tuple[str, ...] = ("date-format", "concise-date")
     if _probe_auto_date(resolver_runtime):
         kinds += ("auto-date",)
     return dict(
@@ -94,14 +104,14 @@ def calendar_capabilities(dvz: Any) -> dict[str, Any]:
     )
 
 
-def _literal(s):
+def _literal(s: str) -> bytes:
     raw = s.encode("utf-8")
     if len(raw) >= 128:
         raise DatovizV04Unsupported("calendar format exceeds 127 UTF-8 bytes")
     return raw
 
 
-def _probe_auto_date(dvz):
+def _probe_auto_date(dvz: Any) -> bool:
     """Check that the loaded resolver really understands the new tag and both regimes."""
     try:
         if int(dvz.DvzCalendarFormatter.DVZ_CALENDAR_AUTO_DATE) != 2:
@@ -138,7 +148,12 @@ def _probe_auto_date(dvz):
         return False
 
 
-def encode(dvz, descriptor, request, origin):
+def encode(
+    dvz: Any,
+    descriptor: CalendarTickSpecV1,
+    request: CalendarResolverInputV1,
+    origin: float,
+) -> tuple[Any, Any]:
     spec = dvz.DvzCalendarTickSpec()
     spec.epoch = descriptor.coordinates.epoch.encode("ascii")
     loc = descriptor.locator
@@ -183,7 +198,12 @@ def encode(dvz, descriptor, request, origin):
     return spec, inp
 
 
-def verify_reading(dvz, descriptor, request, origin):
+def verify_reading(
+    dvz: Any,
+    descriptor: CalendarTickSpecV1,
+    request: CalendarResolverInputV1,
+    origin: float,
+) -> tuple[Any, Any]:
     spec, inp = encode(dvz, descriptor, request, origin)
     expected = resolve_calendar_ticks(descriptor, request)
     out = dvz.DvzCalendarReadings()
@@ -207,13 +227,19 @@ def verify_reading(dvz, descriptor, request, origin):
 
 @dataclass(frozen=True)
 class CalendarAxis:
-    descriptor: Any
+    descriptor: CalendarTickSpecV1
     origin: float
     request: CalendarResolverInputV1
 
 
-def prepare_calendar(scene, dvz, provider, layout_snapshot, revision):
-    plans = {}
+def prepare_calendar(
+    scene: Scene,
+    dvz: Any,
+    provider: Any,
+    layout_snapshot: object | None,
+    revision: int,
+) -> CalendarPlans:
+    plans: CalendarPlans = {}
     for guide in scene.axis_guides:
         if guide.tick_spec.kind is not TickSpecKind.CALENDAR_V1:
             continue
@@ -231,8 +257,11 @@ def prepare_calendar(scene, dvz, provider, layout_snapshot, revision):
                 "calendar requires live primary Cartesian linear coordinates"
             )
         i = 0 if guide.dimension.value == "x" else 1
-        limits = tuple(map(float, (view.x_range, view.y_range)[i]))
+        source_range = (view.x_range, view.y_range)[i]
+        limits = (float(source_range[0]), float(source_range[1]))
         descriptor = guide.tick_spec.calendar
+        if descriptor is None:
+            raise DatovizV04Unsupported("calendar tick spec requires a calendar descriptor")
         dpi = float(scene.canvas_size.reference_dpi) if scene.canvas_size else 96.0
         pixels = (
             (scene.canvas_size.width, scene.canvas_size.height)[i]
@@ -276,11 +305,14 @@ def prepare_calendar(scene, dvz, provider, layout_snapshot, revision):
     return plans
 
 
-def local_view(view, plans, *, dvz=None):
-    changes = {}
+def local_view(view: View2D | View3D, plans: CalendarPlans, *, dvz: Any = None) -> View2D | View3D:
+    changes: dict[str, tuple[float, float]] = {}
     for i, plan in plans.get(view.id, {}).items():
+        if not isinstance(view, View2D):
+            raise DatovizV04Unsupported("calendar navigation requires a 2D view")
         key = ("x_range", "y_range")[i]
-        values = tuple(map(float, getattr(view, key)))
+        source_range = (view.x_range, view.y_range)[i]
+        values = (float(source_range[0]), float(source_range[1]))
         req = replace(plan.request, view_limits=values)
         if (view.x_scale, view.y_scale)[i].kind.value != "linear":
             raise DatovizV04Unsupported("calendar navigation requires linear coordinates")
@@ -288,14 +320,22 @@ def local_view(view, plans, *, dvz=None):
             verify_reading(dvz, plan.descriptor, req, plan.origin)
         else:
             resolve_calendar_ticks(plan.descriptor, req)
-        limits = tuple(CoordinateRebaseV1(plan.origin).forward(v) for v in values)
-        if len(set(np.float32(limits))) != 2 or not np.isfinite(np.float32(limits)).all():
+        rebase = CoordinateRebaseV1(plan.origin)
+        limits = (rebase.forward(values[0]), rebase.forward(values[1]))
+        narrowed = np.asarray(limits, dtype=np.float32)
+        if len(set(narrowed)) != 2 or not np.isfinite(narrowed).all():
             raise DatovizV04Unsupported("calendar view loses precision under the retained origin")
         changes[key] = limits
-    return replace(view, **changes) if changes else view
+    if not changes or not isinstance(view, View2D):
+        return view
+    return replace(
+        view,
+        x_range=changes.get("x_range", view.x_range),
+        y_range=changes.get("y_range", view.y_range),
+    )
 
 
-def local_visual(visual, plan):
+def local_visual(visual: Any, plan: dict[int, CalendarAxis] | None) -> Any:
     if not plan or getattr(visual, "coordinate_space", None) is not CoordinateSpace.DATA:
         return visual
     values = visual.positions.astype(np.float64, copy=True)
@@ -311,11 +351,13 @@ def local_visual(visual, plan):
     return replace(visual, positions=values)
 
 
-def install_calendar(renderer, view):
+def install_calendar(renderer: DatovizV04ProtocolRenderer, view: object) -> None:
     if not isinstance(view, View2D):
         return
     for i, plan in renderer.calendar_plans.get(view.id, {}).items():
         state = renderer.view2d_axis_state
+        if state is None:
+            raise DatovizV04Unsupported("native calendar axis install requires 2D axis state")
         axis = (state.x_axis, state.y_axis)[i]
         spec, inp = encode(renderer.dvz, plan.descriptor, plan.request, plan.origin)
         if renderer.dvz.dvz_axis_set_calendar(axis, ctypes.byref(spec), ctypes.byref(inp)) != 0:

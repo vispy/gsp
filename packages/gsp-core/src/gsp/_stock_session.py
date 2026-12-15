@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+from .scene import Scene
 from gsp.protocol import (
     StockMarkerBatchV1,
     negotiate_stock_marker_capabilities,
@@ -9,7 +11,7 @@ from gsp.protocol import (
 )
 
 
-def preflight_stock_scene(scene, prior, extensions):
+def preflight_stock_scene(scene: Scene, prior: Scene | None, extensions: Iterable[str]) -> bool:
     """Validate whole batches, hidden attachments and any retained identities."""
     current = {v.id: v for v in scene.visuals}
     previous = {v.id: v for v in prior.visuals} if prior is not None else {}
@@ -41,5 +43,6 @@ def preflight_stock_scene(scene, prior, extensions):
         if type(old) is not StockMarkerBatchV1 or type(new) is not StockMarkerBatchV1:
             raise ValueError("a retained stock marker id cannot change visual family")
         if new != old:
+            assert prior is not None
             prepare_stock_marker_replacement(prior, new)
     return True

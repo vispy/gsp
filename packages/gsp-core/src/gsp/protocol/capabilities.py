@@ -300,9 +300,11 @@ class AxisProviderCapability:
         object.__setattr__(self, "minor_tick_kinds", tuple(self.minor_tick_kinds))
         from .guides import MinorTickKind
 
-        known = {kind.value for kind in MinorTickKind}
-        if any(kind not in known for kind in self.minor_tick_kinds):
-            raise ValueError(f"minor_tick_kinds must be MinorTickKind values: {sorted(known)}")
+        minor_kinds = {kind.value for kind in MinorTickKind}
+        if any(kind not in minor_kinds for kind in self.minor_tick_kinds):
+            raise ValueError(
+                f"minor_tick_kinds must be MinorTickKind values: {sorted(minor_kinds)}"
+            )
 
     @property
     def native(self) -> bool:

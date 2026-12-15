@@ -54,8 +54,8 @@ class InfiniteLineSpec:
             object.__setattr__(self, "slope", slope)
 
 
-def _point(value: object, name: str) -> tuple[float, float]:
-    x, y = (float(v) for v in value)  # type: ignore[union-attr]
+def _point(value: tuple[float, float], name: str) -> tuple[float, float]:
+    x, y = (float(v) for v in value)
     if not (math.isfinite(x) and math.isfinite(y)):
         raise ValueError(f"infinite line {name} must be finite")
     return (x, y)
@@ -193,7 +193,8 @@ def validate_infinite_line_view(visual: object, view: object, attachment: object
         (float(positions[0][0]), float(positions[0][1])),
         (float(positions[1][0]), float(positions[1][1])),
     )
-    vx, vy = tuple(map(float, view.x_range)), tuple(map(float, view.y_range))
+    vx = (float(view.x_range[0]), float(view.x_range[1]))
+    vy = (float(view.y_range[0]), float(view.y_range[1]))
     _, start, stop = infinite_line_segment(spec, vx, vy)
     ok, worst = segment_matches(spec, vx, vy, witness, (start, stop))
     if not ok:

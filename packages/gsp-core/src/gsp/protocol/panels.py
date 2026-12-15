@@ -232,12 +232,11 @@ class View2D:
         self, x_range: tuple[float, float] | None = None, y_range: tuple[float, float] | None = None
     ) -> View2D:
         """Return this view with ranges given in scaled space (converted back to DATA)."""
-        changes = {}
-        if x_range is not None:
-            changes["x_range"] = _unscaled(self.x_scale, x_range)
-        if y_range is not None:
-            changes["y_range"] = _unscaled(self.y_scale, y_range)
-        return replace(self, **changes)
+        return replace(
+            self,
+            x_range=self.x_range if x_range is None else _unscaled(self.x_scale, x_range),
+            y_range=self.y_range if y_range is None else _unscaled(self.y_scale, y_range),
+        )
 
     @property
     def xlim(self) -> tuple[float, float]:

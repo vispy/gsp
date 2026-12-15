@@ -545,7 +545,7 @@ def text_object_state(
 def text_items(
     renderer: DatovizV04ProtocolRenderer,
     visual: TextVisual,
-    positions: npt.NDArray[np.float64],
+    positions: npt.NDArray[np.float64] | npt.NDArray[np.float32],
     colors: npt.NDArray[np.uint8],
     sizes: npt.NDArray[np.float32],
     rotations: npt.NDArray[np.float32],
@@ -589,7 +589,7 @@ def text_items(
 def add_text_visual_items(
     renderer: DatovizV04ProtocolRenderer,
     visual: TextVisual,
-    positions: npt.NDArray[np.float64],
+    positions: npt.NDArray[np.float64] | npt.NDArray[np.float32],
     colors: npt.NDArray[np.uint8],
     sizes: npt.NDArray[np.float32],
     rotations: npt.NDArray[np.float32],

@@ -225,9 +225,11 @@ class SurfaceQuadVisual:
         )
 
 
-def _sequence(value: Any, name: str, maximum: int, *, exact: int | None = None):
+def _sequence(
+    value: Any, name: str, maximum: int, *, exact: int | None = None
+) -> tuple[Any, ...] | list[Any]:
     if (
-        type(value) not in (tuple, list)
+        (type(value) is not tuple and type(value) is not list)
         or len(value) > maximum
         or (exact is not None and len(value) != exact)
     ):

@@ -3,26 +3,34 @@
 from __future__ import annotations
 
 import inspect
-from types import BuiltinFunctionType, FunctionType, ModuleType
+from types import CodeType, BuiltinFunctionType, FunctionType, ModuleType
 
 from .evidence import require
 
 
-def _defaults(fn):
+def _defaults(fn: FunctionType) -> tuple[tuple[str, int], ...]:
     return tuple((k, id(v)) for k, v in (fn.__kwdefaults__ or {}).items())
 
 
 class Dispatch:
     """Snapshot methods before user data, including helper references and defaults."""
 
-    def __init__(self, *owners):
-        self.items = []
-        self.types = []
-        self.methods = []
+    def __init__(self, *owners: ModuleType | type[object]) -> None:
+        self.items: list[tuple[ModuleType | type[object], str, object]] = []
+        self.types: list[tuple[type[object], frozenset[str]]] = []
+        self.methods: list[
+            tuple[
+                FunctionType,
+                CodeType,
+                tuple[object, ...] | None,
+                tuple[tuple[str, int], ...],
+                tuple[int, ...],
+            ]
+        ] = []
         for owner in owners:
             self._bind(owner)
 
-    def _bind(self, owner):
+    def _bind(self, owner: ModuleType | type[object]) -> None:
         if isinstance(owner, type):
             self.types.append((owner, frozenset(vars(owner))))
         for k, obj in vars(owner).items():
@@ -56,9 +64,9 @@ class Dispatch:
                     )
                 )
 
-    def verify(self):
-        for owner, names in self.types:
-            require(frozenset(vars(owner)) == names, "changed class dispatch")
+    def verify(self) -> None:
+        for cls, names in self.types:
+            require(frozenset(vars(cls)) == names, "changed class dispatch")
         for owner, key, original in self.items:
             require(inspect.getattr_static(owner, key) is original, "changed operation " + key)
         for fn, code, defaults, named, cells in self.methods:

@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections.abc import Iterable
+from typing import TypedDict, Unpack
+from .scene import Scene
+from .protocol import ResolvedLayoutSnapshot, LogicalPixelRect
 import math
 from .protocol import (
     PathVisual,
@@ -20,6 +24,14 @@ from .protocol import (
 from .protocol.ids import new_id
 
 
+class _HitFields(TypedDict, total=False):
+    visual_id: str
+    visual_family: str
+    item_id: int
+    data_coordinate: tuple[float, float]
+    value: PathRectangleHit
+
+
 @dataclass(frozen=True, slots=True)
 class RectangleFrame:
     """One exact rendered generation of a consumed, guide-free scene."""
@@ -31,7 +43,9 @@ class RectangleFrame:
     operations: tuple[tuple[int, PathVisual, int], ...]
 
     @classmethod
-    def from_scene(cls, scene, layout):
+    def from_scene(
+        cls, scene: Scene, layout: ResolvedLayoutSnapshot | None
+    ) -> RectangleFrame | None:
         if (
             layout is None
             or len(scene.panels) != 1
@@ -60,46 +74,63 @@ class RectangleFrame:
             for v in visuals.values()
         ):
             return None
-        operations = []
+        operations: list[tuple[int, PathVisual, int]] = []
         for i, attachment in sorted(enumerate(scene.attachments), key=lambda x: x[1].z_order):
             if not attachment.visible:
                 continue
             v = visuals[attachment.visual_id]
             if attachment.panel_id != panel or attachment.view_id != scene.views2d[0].id:
                 return None
+            assert isinstance(v, PathVisual)
             operations.extend((i, v, j) for j in range(len(v.paint_operations)))
         if not operations:
             return None
         return cls(scene.id, panel, layout.snapshot_id, new_id("view:rectangle"), tuple(operations))
 
-    def result(self, request, status, message=None, **fields):
+    def result(
+        self,
+        request: QueryRequest,
+        status: QueryStatus,
+        message: str | None = None,
+        **fields: Unpack[_HitFields],
+    ) -> QueryResult:
         return QueryResult(
             request.id,
             status,
             status is QueryStatus.HIT,
-            tuple(map(float, request.coordinate)),
+            (float(request.coordinate[0]), float(request.coordinate[1])),
             diagnostic=message,
             layout_snapshot_id=self.layout_snapshot_id,
             view_snapshot_id=self.view_snapshot_id,
             **fields,
         )
 
-    def hit(self, scene, request, ordinal, edge, data):
+    def hit(
+        self,
+        scene: Scene,
+        request: QueryRequest,
+        ordinal: int,
+        edge: int,
+        data: tuple[float, float],
+    ) -> QueryResult:
         if type(ordinal) is not int or not 0 <= ordinal < len(self.operations):
             raise ValueError("unrecognized rectangle operation")
         attachment_index, v, run = self.operations[ordinal]
         attachment = scene.attachments[attachment_index]
         op = v.paint_operations[run]
+        primary = scene.primary_view_for_panel(self.panel_id)
         if (
             scene.id != self.scene_id
             or attachment.panel_id != self.panel_id
             or request.panel_id != self.panel_id
             or attachment.visual_id != v.id
-            or scene.primary_view_for_panel(self.panel_id).id != attachment.view_id
+            or primary is None
+            or primary.id != attachment.view_id
             or not any(w is v for w in scene.visuals)
             or op.first_run != run
             or op.run_count != 1
             or not attachment.visible
+            or v.colors is None
             or not v.colors[run, 3]
         ):
             raise ValueError("unresolved or invisible rectangle operation")
@@ -110,12 +141,18 @@ class RectangleFrame:
             visual_id=v.id,
             visual_family="path",
             item_id=value.item_id,
-            data_coordinate=tuple(map(float, data)),
+            data_coordinate=(float(data[0]), float(data[1])),
             value=value,
         )
 
 
-def check_rectangle_request(scene, layout, frame, request, capabilities):
+def check_rectangle_request(
+    scene: Scene,
+    layout: ResolvedLayoutSnapshot | None,
+    frame: RectangleFrame | None,
+    request: QueryRequest,
+    capabilities: Iterable[str],
+) -> QueryResult | None:
     """Return a refusal or geometric miss, or pass on to the actual provider selector."""
     valid_coordinate = False
     if type(request.coordinate) is tuple and len(request.coordinate) == 2:
@@ -148,7 +185,9 @@ def check_rectangle_request(scene, layout, frame, request, capabilities):
             request.id,
             QueryStatus.INVALID,
             False,
-            (0.0, 0.0) if not valid_coordinate else tuple(map(float, request.coordinate)),
+            (0.0, 0.0)
+            if not valid_coordinate
+            else (float(request.coordinate[0]), float(request.coordinate[1])),
             diagnostic="invalid rectangle query request",
         )
     if (
@@ -168,7 +207,7 @@ def check_rectangle_request(scene, layout, frame, request, capabilities):
             request.id,
             QueryStatus.UNSUPPORTED,
             False,
-            tuple(map(float, request.coordinate)),
+            (float(request.coordinate[0]), float(request.coordinate[1])),
             diagnostic="rectangle queries require an isolated rectangle panel, explicit layout and qualified payload",
         )
     if (
@@ -183,7 +222,7 @@ def check_rectangle_request(scene, layout, frame, request, capabilities):
     # instead assigns each physical cell to exactly one half-open rectangle.
     x, y = request.coordinate
 
-    def inside(rect):
+    def inside(rect: LogicalPixelRect) -> bool:
         return rect.x <= x < rect.x + rect.width and rect.y <= y < rect.y + rect.height
 
     panel = layout.only_panel()
@@ -194,11 +233,11 @@ def check_rectangle_request(scene, layout, frame, request, capabilities):
     return None
 
 
-def check_paint_replacement(current, previous):
+def check_paint_replacement(current: Scene, previous: Scene | None) -> tuple[bool, bool]:
     """Treat a rectangle replacement as a complete candidate, never a partial path edit."""
     from .protocol import prepare_path_rectangle_replacement
 
-    def rectangles(scene):
+    def rectangles(scene: Scene) -> dict[str, PathVisual]:
         return {
             v.id: v
             for v in scene.visuals
@@ -213,5 +252,6 @@ def check_paint_replacement(current, previous):
         if visual.id not in active:
             raise ValueError("retained rectangle cannot change paint profile")
         if visual is not prior[visual.id]:
-            prepare_path_rectangle_replacement(previous, visual)
+            assert previous is not None
+            prepare_path_rectangle_replacement(previous, active[visual.id])
     return bool(active), bool(prior)

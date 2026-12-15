@@ -7,7 +7,11 @@ import os
 import time
 from collections.abc import Mapping, Callable
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from ._rectangle_query import NativeRectangleState
+    from ._calendar import CalendarPlans
 
 import numpy as np
 import numpy.typing as npt
@@ -930,7 +934,14 @@ class DatovizV04ProtocolRenderer:
     stock_scene: bool = field(default=False, init=False)
     stock_reservations: tuple[int, dict[str, int]] | None = field(default=None, init=False)
 
-    def _require_mutable_stock_view(self):
+    if TYPE_CHECKING:
+        rectangle_state: NativeRectangleState | None = field(init=False, repr=False, compare=False)
+        rectangle_handles: dict[str, tuple[Any, ...]] = field(init=False, repr=False, compare=False)
+        rectangle_expected: tuple[int, ...] = field(init=False, repr=False, compare=False)
+        rectangle_queue: list[PathVisual] = field(init=False, repr=False, compare=False)
+        _rectangle_read: bool = field(init=False, repr=False, compare=False)
+
+    def _require_mutable_stock_view(self) -> None:
         if self.track_proof is not None:
             raise DatovizV04Unsupported("plot tracks require full offscreen replacement")
         if self.stock_scene:
@@ -971,7 +982,7 @@ class DatovizV04ProtocolRenderer:
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None
     panel_bounds: tuple[float, float, float, float] | None = None
     panel_id: str = "panel:default"
-    calendar_plans: dict = field(default_factory=dict)
+    calendar_plans: CalendarPlans = field(default_factory=dict)
     panel_layout: PanelLayoutIntent | None = None
     consumed_layout_snapshot: ResolvedLayoutSnapshot | None = None
     consumed_axes: bool = False
@@ -1398,7 +1409,11 @@ class DatovizV04ProtocolRenderer:
         require_position(self.dvz, COLORBAR_SETTER, guide.label_position)
         require_title_direction(self.dvz, guide.title_direction)
         scale = resolve_color_scale(self.color_scales, guide.color_scale_id)
-        bands = (self.contour_bands or {}).get(guide.body.bands_id)
+        bands = (
+            (self.contour_bands or {}).get(guide.body.bands_id)
+            if guide.body.bands_id is not None
+            else None
+        )
         check_color_plan(self.dvz, guide, scale, bands)
         diagnostics = _datoviz_colorbar_diagnostics(self.dvz)
         if diagnostics:
@@ -1479,6 +1494,9 @@ class DatovizV04ProtocolRenderer:
         if needs_plan(self.dvz, scale, guide):
             self.native_scales[key] = native_scale
             return native_scale
+        from gsp.protocol.color import ColorMapRef
+
+        assert isinstance(scale.colormap, ColorMapRef)
         colormap = self.dvz.dvz_colormap_builtin(
             self.scene, _builtin_colormap_value(self.dvz, scale.colormap.id)
         )
@@ -1927,7 +1945,9 @@ class DatovizV04ProtocolRenderer:
             set_source_paint_order(self.dvz, self.panel)
         from ._calendar import local_view
 
-        view = local_view(view, self.calendar_plans)
+        localized = local_view(view, self.calendar_plans)
+        assert isinstance(localized, View2D)
+        view = localized
         # Scales first: a log domain is validated and fitted in scaled space.
         set_panel_scales(self.dvz, self.panel, view)
         has_panel_domain = hasattr(self.dvz, "dvz_panel_set_domain")

@@ -13,5 +13,5 @@ class DatovizFigureCompositionSession(_Session):
 
     backend_name = "datoviz"
 
-    def __init__(self):
+    def __init__(self) -> None:
         _Session.__init__(self, "native", _BINDINGS)

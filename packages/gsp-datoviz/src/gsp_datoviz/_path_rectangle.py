@@ -19,6 +19,8 @@ from ._surface_quads import _destroy_function
 from .geometry import _adapt_visual_positions
 from .native_api import _add_visual_to_panel, _enum_value, _is_null_handle, _visual_attach_desc
 
+_CFUNC_PTR: type[Any] = getattr(ctypes, "_CFuncPtr")
+
 
 def path_rectangle_ready(dvz: Any) -> bool:
     """Inspect the real export and array facade, without executing native code.
@@ -52,7 +54,8 @@ def path_rectangle_ready(dvz: Any) -> bool:
             return False
         expected = (ctypes.POINTER(scene), ctypes.c_void_p, color, ctypes.c_float, ctypes.c_uint32)
         if (
-            not isinstance(native, ctypes._CFuncPtr)
+            not callable(function)
+            or not isinstance(native, _CFUNC_PTR)
             or tuple(native.argtypes or ()) != expected
             or native.restype != ctypes.POINTER(visual)
             or tuple(getattr(function, "argtypes", ()) or ()) != expected
@@ -195,10 +198,12 @@ def _prepare_path_rectangles(
             )
         # Immutable byte ownership prevents callers from re-enabling WRITEABLE.
         corners = np.frombuffer(native.tobytes(), dtype=np.float32).reshape(4, 2)
+        assert visual.colors is not None
+        r, g, b, a = map(int, visual.colors[index])
         result.append(
             PathRectangleRun(
                 corners,
-                tuple(map(int, visual.colors[index])),
+                (r, g, b, a),
                 float(native_widths[index]),
                 operation.source_id,
                 operation.first_run,

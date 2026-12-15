@@ -125,7 +125,7 @@ def _array(value: Any, name: str, dtype: Any, shape: tuple[int, ...], owned: boo
     if not np.all(np.isfinite(value)):
         raise ValueError(f"{name} must be finite")
     if owned:
-        owner = value
+        owner: object = value
         while type(owner) is np.ndarray and owner.base is not None:
             owner = owner.base
         if type(owner) is not bytes or value.flags.writeable or not value.flags.c_contiguous:
@@ -156,8 +156,6 @@ class StockMarkerBatchV1:
                     name,
                     np.frombuffer(value.tobytes(order="C"), dtype=value.dtype).reshape(value.shape),
                 )
-
-    __hash__ = None
 
     def __eq__(self, other: object) -> bool:
         if type(other) is not StockMarkerBatchV1:
@@ -227,15 +225,15 @@ class StockMarkerBatchV1:
             raise ValueError("revision requires canonical ASCII uint63 decimal string")
         revision = _integer(int(revision), "revision", 0, _MAX_REVISION)
         order = _real(data["order"], "order")
-        style = _record(data["style"], {item.name for item in fields(StockMarkerStyleV1)})
+        style_fields = _record(data["style"], {item.name for item in fields(StockMarkerStyleV1)})
         for name, enum in (("profile", StockMarkerProfile), ("origin", StockMarkerOrigin)):
-            if type(style[name]) is not str:
+            if type(style_fields[name]) is not str:
                 raise ValueError(f"{name} requires a plain string")
             try:
-                style[name] = enum(style[name])
+                style_fields[name] = enum(style_fields[name])
             except ValueError:
                 raise ValueError(f"unsupported stock marker {name}") from None
-        style = StockMarkerStyleV1(**style)
+        style = StockMarkerStyleV1(**style_fields)
         positions = _list(data["positions"], "positions", 1, _MAX_COUNT)
         count = len(positions)
         # Validate all bounded JSON primitives before any ndarray conversion.
@@ -319,13 +317,13 @@ def _record(data: Any, keys: set[str]) -> dict[str, Any]:
     return dict(data)
 
 
-def _list(value: Any, name: str, low: int, high: int) -> list:
+def _list(value: Any, name: str, low: int, high: int) -> list[Any]:
     if type(value) is not list or not low <= len(value) <= high:
         raise ValueError(f"{name} requires a bounded plain JSON list")
     return value
 
 
-def _row(value: Any, name: str, size: int, check: Any) -> list:
+def _row(value: Any, name: str, size: int, check: Any) -> list[Any]:
     return [check(entry, name) for entry in _list(value, name, size, size)]
 
 
@@ -393,6 +391,7 @@ def validate_stock_marker_scene_inputs(visuals: Any, views: Any, attachments: An
         if attachment.visual_id in stock:
             _id(attachment.panel_id)
             _id(attachment.view_id)
+            assert attachment.view_id is not None
             view = exact_views.get(attachment.view_id)
             validate_stock_marker_view(stock[attachment.visual_id], view, attachment)
 

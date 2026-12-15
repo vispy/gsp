@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .color import ContourBands, ColorbarGuide
 
 import numpy as np
 
@@ -171,7 +174,7 @@ def _normalize_from_dict(
     )
 
 
-def contour_bands_to_dict(bands) -> dict[str, object]:
+def contour_bands_to_dict(bands: ContourBands) -> dict[str, object]:
     return dict(
         schema="gsp.contour-bands@0.1",
         id=bands.id,
@@ -186,7 +189,7 @@ def contour_bands_to_dict(bands) -> dict[str, object]:
     )
 
 
-def contour_bands_from_dict(payload: object):
+def contour_bands_from_dict(payload: object) -> ContourBands:
     from .color import ContourBands, ContourBandEnd
 
     data = _record(payload, {"schema", "id", "edges", "representatives", "low", "high"})
@@ -209,14 +212,15 @@ def contour_bands_from_dict(payload: object):
             end = _record(end, {"side", "representative"})
             end = ContourBandEnd(end["side"], end["representative"])
         ends.append(end)
-    return ContourBands(data["id"], *arrays, *ends)
+    return ContourBands(data["id"], arrays[0], arrays[1], ends[0], ends[1])
 
 
-def colorbar_to_dict(guide) -> dict[str, object]:
+def colorbar_to_dict(guide: ColorbarGuide) -> dict[str, object]:
     from dataclasses import asdict
 
+    assert guide.placement is not None
     extended = guide_requires_color_plan(guide)
-    result = dict(
+    result: dict[str, Any] = dict(
         schema="gsp.colorbar@0.2" if extended else "gsp.colorbar@0.1",
         id=guide.id,
         panel_id=guide.panel_id,
@@ -267,7 +271,7 @@ def colorbar_to_dict(guide) -> dict[str, object]:
     return result
 
 
-def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]):
+def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]) -> ColorbarGuide:
     from .color import (
         ColorbarGuide,
         ColorbarGuideStyle,
@@ -316,7 +320,7 @@ def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]):
     if directional:
         required |= {"title_direction", "required_capabilities"}
     checked = _record(payload, required, optional)
-    data = dict(
+    data: dict[str, Any] = dict(
         linked_visual_ids=[],
         orientation="vertical",
         placement=None,
@@ -359,7 +363,7 @@ def colorbar_from_dict(payload: object, *, supported_schemas: tuple[str, ...]):
             continue
         if not isinstance(values, list) or len(values) > MAX_LISTED_PALETTE_ROWS:
             raise ValueError("invalid serialized colorbar array")
-    extra = {}
+    extra: dict[str, Any] = {}
     if extended:
         body = _record(data["body"], {"kind", "bands_id"})
         extra = dict(

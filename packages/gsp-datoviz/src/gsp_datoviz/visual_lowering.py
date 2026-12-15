@@ -492,7 +492,9 @@ def add_primitive_visual(self: DatovizV04ProtocolRenderer, visual: PrimitiveVisu
             valid=encoding.valid,
             invalid_reasons=encoding.invalid_reasons,
             triangles=visual,
-            bands=(self.contour_bands or {}).get(encoding.bands_id),
+            bands=(self.contour_bands or {}).get(encoding.bands_id)
+            if encoding.bands_id is not None
+            else None,
         )
     self.visuals[visual.id] = dvz_visual
     _record_transform_adaptation(self.transform_adaptations, visual.id, visual.transform)
@@ -913,6 +915,7 @@ def _attach_infinite_line(
     }
     self.infinite_line_states[visual.id] = record
     view = self.view
+    assert view is not None
     self.infinite_line_checks.append(
         (
             visual.id,

@@ -2,21 +2,29 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
+
 import numpy as np
 from gsp.protocol import StockMarkerBatchV1, StockMarkerProfile
+from matplotlib.axes import Axes
 from matplotlib.collections import PathCollection
 from matplotlib.lines import Line2D
 from matplotlib.markers import MarkerStyle
 from matplotlib.transforms import IdentityTransform
+from numpy.typing import NDArray
 
 from .guides import _px_to_points
 
 
-def _rows(colors):
+def _rows(colors: NDArray[np.uint8] | None) -> NDArray[np.float64] | None:
     return None if colors is None else colors.astype(np.float64) / 255.0
 
 
-def _runs(sizes, faces, edges):
+def _runs(
+    sizes: NDArray[np.float64],
+    faces: NDArray[np.float64] | NDArray[np.uint8] | None,
+    edges: NDArray[np.float64] | NDArray[np.uint8] | None,
+) -> Iterator[tuple[np.intp, np.intp]]:
     """Only collapse successive equal styles, preserving source-over order."""
     changed = sizes[1:] != sizes[:-1]
     for channel in (faces, edges):
@@ -30,7 +38,7 @@ def _runs(sizes, faces, edges):
 _MAX_STOCK_ARTISTS = 256
 
 
-def preflight_stock_artists(visuals):
+def preflight_stock_artists(visuals: Iterable[object]) -> None:
     count = 0
     for v in visuals:
         if type(v) is not StockMarkerBatchV1:
@@ -43,7 +51,9 @@ def preflight_stock_artists(visuals):
             raise ValueError("stock marker artist run budget exceeded")
 
 
-def render_stock_markers(axes, visual: StockMarkerBatchV1):
+def render_stock_markers(
+    axes: Axes, visual: StockMarkerBatchV1
+) -> tuple[PathCollection | Line2D, ...]:
     """Paint the offset-relative paths at their nominal diameter plus centered edge."""
     if type(visual) is not StockMarkerBatchV1:
         raise TypeError("expected StockMarkerBatchV1")
@@ -67,9 +77,11 @@ def render_stock_markers(axes, visual: StockMarkerBatchV1):
     key = {StockMarkerProfile.DISC: "o", StockMarkerProfile.OPEN_PLUS: "+"}.get(
         style.profile, "^<v>"[style.quarter_turns]
     )
-    artists = []
+    artists: list[PathCollection | Line2D] = []
     try:
         if style.profile in (StockMarkerProfile.DISC, StockMarkerProfile.TRIANGLE_ROUND):
+            if faces is None:
+                raise ValueError("face must be absent exactly for open-plus")
             marker = MarkerStyle(key)
             path = marker.get_path().transformed(marker.get_transform())
             uniform = next(_runs(sizes, faces, edges))[1] == len(sizes)

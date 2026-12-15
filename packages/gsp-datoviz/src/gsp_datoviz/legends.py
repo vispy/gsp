@@ -406,7 +406,8 @@ def _set_blended(dvz: Any, visual: Any) -> None:
     stay below opaque handles, so all legend parts share the blended pass and
     keep their z-layer order.
     """
-    from .native_api import DVZ_ALPHA_BLENDED, _alpha_mode_value
+    from ._state import DVZ_ALPHA_BLENDED
+    from .native_api import _alpha_mode_value
 
     setter = getattr(dvz, "dvz_visual_set_alpha_mode", None)
     if setter is None:

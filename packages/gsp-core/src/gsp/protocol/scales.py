@@ -158,7 +158,7 @@ class AxisScale:
         if self.kind is AxisScaleKind.LINEAR:
             return a.copy()
         if self.kind is AxisScaleKind.LOG:
-            return np.power(self.base, a)
+            return np.asarray(np.power(self.base, a))
         adj, _, thresh = self._symlog_constants()
         abs_a = np.abs(a)
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):

@@ -98,7 +98,7 @@ def _frequency(low: datetime, high: datetime, locator: CalendarLocatorV1) -> tup
 def _positions(
     low: datetime, high: datetime, frequency: int, interval: int, cap: int
 ) -> list[datetime]:
-    values = []
+    values: list[datetime] = []
 
     def emit(value: datetime) -> None:
         if len(values) >= cap:
@@ -125,7 +125,7 @@ def _positions(
             if steps > 10000:
                 raise CalendarResolutionError("calendar civil iteration bound exceeded")
             if frequency == 1:
-                days = (1,) if (month - 1) % interval == 0 else ()
+                days: tuple[int, ...] | range = (1,) if (month - 1) % interval == 0 else ()
             elif interval == 14:
                 days = (1, 15)
             elif interval == 7:

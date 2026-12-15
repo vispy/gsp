@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from importlib import resources
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 import numpy as np
 import numpy.typing as npt
 
@@ -25,6 +25,10 @@ from .color import (
 from .ownership import immutable_array
 
 if TYPE_CHECKING:
+    from .color import ContourBands, ColorbarGuide, ScalarColorEncoding
+    from .color_guides import ColorGuidePlan
+    from .visuals import ImageVisual
+    from ..scene import SceneVisual
     from .query import ScalarColorQueryPayload, ScalarColorQueryV2
 
 
@@ -132,7 +136,7 @@ def map_scalar_value(
             None,
             None,
             None,
-            tuple(map(float, rgba)),
+            (float(rgba[0]), float(rgba[1]), float(rgba[2]), float(rgba[3])),
             "bad",
             valid=False,
             invalid_reason=reason,
@@ -234,6 +238,29 @@ def map_scalar_values(
     return rgba
 
 
+class _QueryFields(TypedDict):
+    visual_id: str
+    item_kind: str
+    color_slot: str
+    color_scale_id: str
+    source_value: float | None
+    normalized_value_raw: float | None
+    normalized_value_clipped: float | None
+    range_class: ScalarRangeClass | None
+    lut_index: int | None
+    displayed_rgba: tuple[float, float, float, float]
+    item_id: int | None
+    texel: tuple[int, int] | None
+    face_index: int | None
+
+
+class _FaceFields(TypedDict, total=False):
+    face_index: int
+    bands_id: str
+    band_ordinal: int
+    representative_value: float
+
+
 def scalar_query_payload(
     scale: ColorScale,
     mapped: ScalarColorResult,
@@ -255,7 +282,7 @@ def scalar_query_payload(
 
     if type(force_v2) is not bool:
         raise TypeError("force_v2 must be a bool")
-    common = dict(
+    common = _QueryFields(
         visual_id=visual_id,
         item_kind=item_kind,
         color_slot=color_slot,
@@ -284,7 +311,30 @@ def scalar_query_payload(
             valid=mapped.valid,
             invalid_reason=mapped.invalid_reason,
         )
-    return ScalarColorQueryPayload(**common, colormap_id=palette_id(scale))
+    if (
+        mapped.source_value is None
+        or mapped.normalized_value_raw is None
+        or mapped.normalized_value_clipped is None
+        or mapped.range_class is None
+        or mapped.lut_index is None
+    ):
+        raise ValueError("legacy scalar query requires a complete mapping")
+    return ScalarColorQueryPayload(
+        visual_id=visual_id,
+        item_kind=item_kind,
+        color_slot=color_slot,
+        color_scale_id=scale.id,
+        source_value=mapped.source_value,
+        normalized_value_raw=mapped.normalized_value_raw,
+        normalized_value_clipped=mapped.normalized_value_clipped,
+        range_class=mapped.range_class,
+        lut_index=mapped.lut_index,
+        displayed_rgba=mapped.displayed_rgba,
+        item_id=item_id,
+        texel=texel,
+        face_index=face_index,
+        colormap_id=palette_id(scale),
+    )
 
 
 def scalar_query_kind(payload: object) -> str | None:
@@ -333,7 +383,16 @@ def _map_boundary_value(source: float, scale: ColorScale, *, alpha: float) -> Sc
         color = lut[index]
     rgba = np.asarray(color, dtype=np.float64) / 255
     rgba[3] *= alpha
-    return ScalarColorResult(source, None, None, cls, index, tuple(map(float, rgba)), special, band)
+    return ScalarColorResult(
+        source,
+        None,
+        None,
+        cls,
+        index,
+        (float(rgba[0]), float(rgba[1]), float(rgba[2]), float(rgba[3])),
+        special,
+        band,
+    )
 
 
 def _map_boundary_values(
@@ -365,7 +424,9 @@ def _map_boundary_values(
     return rgba
 
 
-def guide_plan(scale: ColorScale, guide, *, bands=None):
+def guide_plan(
+    scale: ColorScale, guide: ColorbarGuide, *, bands: ContourBands | None = None
+) -> ColorGuidePlan:
     """Resolve the shared immutable guide plan (lazy import avoids a module cycle)."""
     from .color_guides import guide_plan as resolve
 
@@ -373,13 +434,13 @@ def guide_plan(scale: ColorScale, guide, *, bands=None):
 
 
 def inspect_scalar_color(
-    visual,
+    visual: SceneVisual,
     color_scales: Mapping[str, ColorScale],
     *,
     index: int | tuple[int, int],
-    bands=None,
+    bands: Mapping[str, ContourBands] | None = None,
     scene_revision: int = 0,
-):
+) -> ScalarColorQueryPayload | ScalarColorQueryV2:
     """Inspect an explicit source address; this performs no coordinate picking.
 
     Image addresses are (row, column), matching existing scalar texel query IDs.
@@ -437,7 +498,7 @@ def inspect_scalar_color(
     ):
         raise ValueError("visual has no inspectable scalar encoding")
     scale = resolve_color_scale(color_scales, encoding.color_scale_id)
-    kwargs = {}
+    kwargs: _FaceFields = {}
     source_index = index
     item_id = index
     item_kind = "path" if isinstance(visual, PathVisual) else "item"
@@ -477,11 +538,9 @@ def inspect_scalar_color(
             if source != float(np.asarray(representative, dtype=encoding.values.dtype)):
                 raise ValueError("triangle does not repeat its contour representative")
             source = representative
-            kwargs.update(
-                bands_id=encoding.bands_id,
-                band_ordinal=ordinal,
-                representative_value=representative,
-            )
+            kwargs["bands_id"] = encoding.bands_id
+            kwargs["band_ordinal"] = ordinal
+            kwargs["representative_value"] = representative
     else:
         if index >= len(encoding.values):
             raise ValueError("source address outside scalar encoding")
@@ -510,7 +569,7 @@ def inspect_scalar_color(
     )
 
 
-def encoding_requires_color_plan(encoding) -> bool:
+def encoding_requires_color_plan(encoding: ScalarColorEncoding | None) -> bool:
     return encoding is not None and (
         encoding.bands_id is not None
         or encoding.valid is not None
@@ -519,11 +578,11 @@ def encoding_requires_color_plan(encoding) -> bool:
     )
 
 
-def image_requires_color_plan(image) -> bool:
+def image_requires_color_plan(image: ImageVisual) -> bool:
     return image.valid is not None or image.invalid_reasons is not None
 
 
-def guide_requires_color_plan(guide) -> bool:
+def guide_requires_color_plan(guide: ColorbarGuide) -> bool:
     from .color import (
         ColorbarBody,
         ColorbarSpacing,

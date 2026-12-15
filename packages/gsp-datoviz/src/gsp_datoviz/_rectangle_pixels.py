@@ -1,5 +1,11 @@
 """One physical ITEM sample and a separate continuous pointer on a verified frame."""
 
+from __future__ import annotations
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .protocol_renderer import DatovizV04ProtocolRenderer as Renderer
+    from gsp.protocol import ResolvedLayoutSnapshot
 import ctypes
 import math
 from dataclasses import dataclass
@@ -7,17 +13,19 @@ from dataclasses import dataclass
 from gsp.protocol import PixelOrigin
 from .native_api import _is_null_handle
 
+_Pair = tuple[float, float]
+
 
 # Error bound for checking a native inverse, never applied to choose a cell.
 _MAX_PIXEL_ERROR = 1 / 64
 
 
-def _convert(renderer, op, pair):
+def _convert(renderer: Renderer, op: Any, pair: _Pair) -> _Pair | None:
     dvz = renderer.dvz
     out = (ctypes.c_double * 2)()
     if not op(renderer.panel, dvz.DVZ_PANEL_COORD_PANEL_PX, (ctypes.c_double * 2)(*pair), out):
         return None
-    return tuple(out) if all(map(math.isfinite, out)) else None
+    return (out[0], out[1]) if all(map(math.isfinite, out)) else None
 
 
 @dataclass(frozen=True)
@@ -28,7 +36,9 @@ class RectanglePixels:
     pointer: tuple[float, float]
     cell: tuple[int, int]
 
-    def _roundtrip(self, renderer, data, local, *, sample):
+    def _roundtrip(
+        self, renderer: Renderer, data: _Pair | None, local: _Pair, *, sample: bool
+    ) -> bool:
         if data is None or not all(map(math.isfinite, data)):
             return False
         back = _convert(renderer, renderer.dvz.dvz_panel_data_to_position, data)
@@ -42,14 +52,14 @@ class RectanglePixels:
             == self.cell
         )
 
-    def matches(self, raw):
+    def matches(self, raw: Any) -> bool:
         # The current DvzQueryResult.framebuffer_position stores *logical* figure pixels.
         expected = tuple(math.floor((n + 0.5) / self.scale) for n in self.cell)
         return (
             tuple(raw.panel_position) == self.sample and tuple(raw.framebuffer_position) == expected
         )
 
-    def inverse(self, renderer, raw):
+    def inverse(self, renderer: Renderer, raw: Any) -> _Pair | None:
         if not self._roundtrip(renderer, tuple(raw.data_position[:2]), self.sample, sample=True):
             return None
         native = renderer.dvz.dvz_panel_position_to_data
@@ -60,7 +70,9 @@ class RectanglePixels:
         return data if self._roundtrip(renderer, data, self.pointer, sample=False) else None
 
 
-def rectangle_pixels(renderer, layout, coordinate):
+def rectangle_pixels(
+    renderer: Renderer, layout: ResolvedLayoutSnapshot, coordinate: _Pair
+) -> RectanglePixels | None:
     """Require the guide-free native panel to be precisely the consumed DATA plot."""
     from ._axes3d import active_data_offset
 
@@ -117,6 +129,8 @@ def rectangle_pixels(renderer, layout, coordinate):
     result = RectanglePixels(origin, scale, local, pointer, (col, row))
     # With linear primary attachments the affine map is determined by the
     # corners. Also check interior anchors against the live native transform.
+    if renderer.view is None:
+        return None
     for a, b in ((0, 0), (1, 0), (1, 1), (0, 1), (0.25, 0.5), (0.75, 0.25)):
         expected = (a * plot.width, b * plot.height)
         x, y = renderer.view.x_range, renderer.view.y_range

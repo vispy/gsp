@@ -55,7 +55,15 @@ def panel_grid_cuts(scene: Scene, panel_id: str) -> tuple[int, ...]:
     if not isinstance(view, View2D):
         return ()
     guides = tuple(guide for guide in scene.axis_guides if guide.view_id == view.id)
-    return tuple(sorted({guide.grid_z_order for guide in placed_guides(guides)}))  # type: ignore[type-var]
+    return tuple(
+        sorted(
+            {
+                guide.grid_z_order
+                for guide in placed_guides(guides)
+                if guide.grid_z_order is not None
+            }
+        )
+    )
 
 
 def grid_band(cuts: tuple[int, ...], z_order: int) -> int:
@@ -102,6 +110,7 @@ def require_grid_orders(dvz: Any, scene: Scene) -> tuple[str, ...]:
         else:
             status = "grid_order_applied"
         view = scene.primary_view_for_panel(panel.id)
+        assert view is not None
         for guide in placed_guides(tuple(g for g in scene.axis_guides if g.view_id == view.id)):
             diagnostics.append(
                 f"{status}: guide {guide.id!r} grid_z_order={guide.grid_z_order}; "

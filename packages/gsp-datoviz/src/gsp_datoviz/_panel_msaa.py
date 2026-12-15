@@ -199,7 +199,7 @@ def realize_panel_msaa(renderer: Any, view: Any, view_label: str) -> None:
     single-sample with the adaptation.
     """
     planned: dict[str, Any] | None = getattr(renderer, "panel_msaa_planned", None)
-    fallback = getattr(renderer, "panel_msaa_fallback", set())
+    fallback: set[str] = getattr(renderer, "panel_msaa_fallback", set())
     if not planned and not fallback:
         return
     effective = renderer.panel_msaa_effective.setdefault(view_label, {})

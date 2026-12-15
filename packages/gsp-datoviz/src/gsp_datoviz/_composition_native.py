@@ -23,13 +23,30 @@ import sys
 import tempfile
 import threading
 import types
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, Any, Literal, NoReturn
 import numpy as np
+import numpy.typing as npt
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from gsp.protocol.canvas_size import ResolvedCanvas
+    from gsp.protocol.figure_composition import (
+        FigureCompositionV1,
+        FigureImageV1,
+        FigureLineV1,
+        FigurePanelV1,
+        FigureTextV1,
+    )
 
 PROVIDER = "datoviz.native.private.figure_composition.v1"
-_QUARANTINE = []
+_QUARANTINE: list[object] = []
 _LOCK = threading.Lock()
 _FRAME_LOCK = threading.Lock()
-_SCRATCH_QUARANTINE = []
+# ctypes does not export its foreign-function pointer base; it is the runtime ABI boundary.
+_CFUNC_PTR: type[Any] = getattr(C, "_CFuncPtr")
+_SCRATCH_QUARANTINE: list[object] = []
 # Mixed programs deliberately remain closed pending the independent combined paint gate.
 _MIXED_READY = False
 
@@ -43,20 +60,20 @@ class NativeDiagnostic:
 
 
 class NativeRefusal(RuntimeError):
-    def __init__(self, diagnostic):
+    def __init__(self, diagnostic: NativeDiagnostic) -> None:
         self.diagnostic = diagnostic
         super().__init__(f"{diagnostic.stage}: {diagnostic.code}: {diagnostic.message}")
 
 
-def _refuse(code, message, item=None, stage="admission"):
+def _refuse(code: str, message: str, item: str | None = None, stage: str = "admission") -> NoReturn:
     raise NativeRefusal(NativeDiagnostic(code, item, stage, message))
 
 
-def _hash(data):
+def _hash(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _file_hash(path):
+def _file_hash(path: Path) -> str:
     stat = path.stat()
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -74,18 +91,20 @@ def _file_hash(path):
     return digest.hexdigest()
 
 
-def _pins():
+def _pins() -> dict[str, Any]:
     return _installed_assets().evidence()
 
 
-def _code_identity(module):
+def _code_identity(module: ModuleType) -> None:
     # Reject stale imported functions after an on-disk overlay rebind, as well as replaced hooks.
+    if module.__file__ is None:
+        _refuse("core.code_identity", "unlocated " + module.__name__, stage="readiness")
     source = Path(module.__file__)
     compiled = compile(
         source.read_bytes(), str(source), "exec", dont_inherit=True, optimize=sys.flags.optimize
     )
 
-    def verify(code, namespace):
+    def verify(code: types.CodeType, namespace: Mapping[str, object]) -> None:
         for child in code.co_consts:
             if not isinstance(child, types.CodeType) or child.co_name.startswith("<"):
                 continue
@@ -107,7 +126,7 @@ def _code_identity(module):
     verify(compiled, vars(module))
 
 
-def _core():
+def _core() -> tuple[ModuleType, ModuleType]:
     core = importlib.import_module("gsp.protocol.figure_composition")
     canvas = importlib.import_module("gsp.protocol.canvas_size")
     proof = _record("gsp-core")
@@ -565,16 +584,16 @@ _ABI_CONSTANTS = (
 _REGULAR_FACE_SHA256 = "3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22"
 
 
-_RECORDS = {}
-_NATIVE = None
-_ASSETS = None
+_RECORDS: dict[str, _RecordProof] = {}
+_NATIVE: _Native | None = None
+_ASSETS: _Assets | None = None
 
 
 class _RecordProof:
     """One unique installed distribution and its checked hashed members."""
 
-    def __init__(self, package):
-        def canonical(name):
+    def __init__(self, package: str) -> None:
+        def canonical(name: str) -> str:
             return re.sub(r"[-_.]+", "-", name).lower()
 
         found = list(metadata.distributions(name=package))
@@ -583,10 +602,10 @@ class _RecordProof:
                 "asset.distribution", "missing or ambiguous installed " + package, stage="readiness"
             )
         self.dist = found[0]
-        self.root = Path(self.dist.locate_file("")).resolve()
-        self.entries = {}
-        self.members = {}
-        self.metadata = {}
+        self.root = Path(str(self.dist.locate_file(""))).resolve()
+        self.entries: dict[str, metadata.PackagePath] = {}
+        self.members: dict[str, tuple[Path, str, int]] = {}
+        self.metadata: dict[str, str] = {}
         for entry in self.dist.files or ():
             name = entry.as_posix()
             if name in self.entries:
@@ -599,14 +618,14 @@ class _RecordProof:
             _refuse("asset.record", "installed hashed wheel metadata required", stage="readiness")
         self.name, self.version = self.dist.name, self.dist.version
 
-    def _path(self, member):
+    def _path(self, member: str) -> Path:
         path = self.root / member
         resolved = path.resolve()
         if resolved != path or not resolved.is_relative_to(self.root):
             _refuse("asset.origin", "escaped or symlinked installed member", stage="readiness")
         return resolved
 
-    def member(self, member):
+    def member(self, member: str) -> Path:
         entry = self.entries.get(member)
         if entry is None or entry.hash is None or entry.hash.mode != "sha256" or entry.size is None:
             _refuse("asset.record", "missing/unhashed member " + member, stage="readiness")
@@ -620,7 +639,7 @@ class _RecordProof:
             _refuse("asset.changed", "installed member replaced", stage="readiness")
         return file
 
-    def module(self, module):
+    def module(self, module: ModuleType) -> str:
         if type(module) is not ModuleType:
             _refuse("asset.module", "exact installed module required", stage="readiness")
         namespace = vars(module)
@@ -633,7 +652,7 @@ class _RecordProof:
             _refuse("asset.origin", "wrong actual imported module", stage="readiness")
         return member
 
-    def verify(self):
+    def verify(self) -> None:
         for member, digest in self.metadata.items():
             if _file_hash(self._path(member)) != digest:
                 _refuse("asset.metadata", "installed metadata changed", stage="readiness")
@@ -645,7 +664,7 @@ class _RecordProof:
             ):
                 _refuse("asset.changed", "installed bytes changed", stage="readiness")
 
-    def evidence(self):
+    def evidence(self) -> dict[str, Any]:
         return {
             "distribution": self.name,
             "version": self.version,
@@ -655,7 +674,7 @@ class _RecordProof:
         }
 
 
-def _record(package):
+def _record(package: str) -> _RecordProof:
     proof = _RECORDS.get(package)
     if proof is None:
         proof = _RecordProof(package)
@@ -665,7 +684,7 @@ def _record(package):
 
 
 class _Assets:
-    def __init__(self):
+    def __init__(self) -> None:
         self.font = _record("matplotlib").member("matplotlib/mpl-data/fonts/ttf/DejaVuSans.ttf")
         if _file_hash(self.font) != _REGULAR_FACE_SHA256:
             _refuse("asset.font", "regular face differs from the approved face", stage="readiness")
@@ -680,13 +699,13 @@ class _Assets:
         ]:
             pillow.member(member)
 
-    def verify(self):
+    def verify(self) -> None:
         for package in ("matplotlib", "Pillow"):
             _RECORDS[package].verify()
         if _file_hash(self.font) != _REGULAR_FACE_SHA256:
             _refuse("asset.font", "regular face changed", stage="readiness")
 
-    def evidence(self):
+    def evidence(self) -> dict[str, Any]:
         # Called immediately after _installed_assets has verified both assets.
         library = None if _NATIVE is None else _NATIVE.library
         return {
@@ -713,7 +732,7 @@ class _Assets:
         }
 
 
-def _installed_assets():
+def _installed_assets() -> _Assets:
     global _ASSETS
     if _ASSETS is None:
         _ASSETS = _Assets()
@@ -721,7 +740,7 @@ def _installed_assets():
     return _ASSETS
 
 
-def regular_path():
+def regular_path() -> Path:
     """Return the checked actual RECORD-owned regular face without importing Matplotlib."""
     return _installed_assets().font
 
@@ -743,7 +762,7 @@ _CTYPE_SCALARS = tuple(
 )
 
 
-def _plain_type(ctype):
+def _plain_type(ctype: object) -> None:
     if not isinstance(ctype, type):
         _refuse("runtime.layout", "non-type ctypes binding", stage="readiness")
     for original, members, methods in _CTYPE_SCALARS:
@@ -765,7 +784,7 @@ def _plain_type(ctype):
             _refuse("runtime.layout", "Python hook on a native ABI type", stage="readiness")
 
 
-def _ctype_shape(ctype):
+def _ctype_shape(ctype: Any) -> tuple[object, ...]:
     _plain_type(ctype)
     if issubclass(ctype, C.Array):
         return ("array", ctype._length_, _ctype_shape(ctype._type_))
@@ -777,7 +796,7 @@ def _ctype_shape(ctype):
     return ("scalar", ctype._type_, C.sizeof(ctype))
 
 
-def _expected_type(name, binding):
+def _expected_type(name: str | None, binding: ModuleType) -> Any:
     if name is None:
         return None
     if name.startswith("ctypes."):
@@ -793,12 +812,19 @@ def _expected_type(name, binding):
     return result
 
 
-def _pointer(function):
+def _binding_member(module: object, name: str) -> Any:
+    """Return a dynamic ctypes binding member; callers validate it before any use."""
+    return vars(module).get(name)
+
+
+def _pointer(function: Any) -> int | None:
     return C.cast(function, C.c_void_p).value
 
 
-def _mapped_binary(address, library):
+def _mapped_binary(address: int | None, library: Path) -> None:
     """Bind the actual mapped code inode/path, without calling a native constructor."""
+    if address is None:
+        _refuse("runtime.loaded_binary", "null native symbol address", stage="readiness")
     try:
         stat = library.stat()
         for line in Path("/proc/self/maps").read_text().splitlines():
@@ -844,7 +870,7 @@ class _Native:
         "_sealed",
     )
 
-    def __setattr__(self, name, value):
+    def __setattr__(self, name: str, value: object) -> None:
         try:
             sealed = object.__getattribute__(self, "_sealed")
         except AttributeError:
@@ -853,7 +879,7 @@ class _Native:
             raise AttributeError("captured native facade is immutable")
         object.__setattr__(self, name, value)
 
-    def __init__(self, binding, raw):
+    def __init__(self, binding: ModuleType, raw: ModuleType) -> None:
         self.binding, self.raw = binding, raw
         self.proof = _record("datoviz")
         self.proof.module(binding)
@@ -863,14 +889,17 @@ class _Native:
         if type(dll) is not C.CDLL or Path(vars(dll).get("_name", "")) != self.library:
             _refuse("runtime.library", "wrong actual typed loaded library", stage="readiness")
         self.dll = dll
-        self.originals = {}
-        self.types = {}
-        self.symbols = {}
+        originals: dict[str, tuple[Any, int | None, tuple[Any, ...], Any]] = {}
+        types_: dict[str, Any] = {}
+        symbols: dict[str, Any] = {}
+        self.originals: Mapping[str, tuple[Any, int | None, tuple[Any, ...], Any]] = originals
+        self.types: Mapping[str, Any] = types_
+        self.symbols: Mapping[str, Any] = symbols
         for name, size, alignment, expected in _ABI_LAYOUTS:
-            cls = vars(binding).get(name)
+            cls = _binding_member(binding, name)
             _plain_type(cls)
             if (
-                vars(raw).get(name) is not cls
+                _binding_member(raw, name) is not cls
                 or C.sizeof(cls) != size
                 or C.alignment(cls) != alignment
             ):
@@ -883,15 +912,15 @@ class _Native:
                     or getattr(cls, field).offset != offset
                 ):
                     _refuse("runtime.layout", name + "." + field, stage="readiness")
-            self.types[name] = cls
+            types_[name] = cls
         for name, args, restype in _ABI_SIGNATURES:
-            function = vars(raw).get(name)
+            function = _binding_member(raw, name)
             expected_args = tuple(_expected_type(value, binding) for value in args)
             expected_return = _expected_type(restype, binding)
             if (
-                not isinstance(function, C._CFuncPtr)
-                or vars(binding).get(name) is not function
-                or vars(dll).get(name) is not function
+                not isinstance(function, _CFUNC_PTR)
+                or _binding_member(binding, name) is not function
+                or _binding_member(dll, name) is not function
             ):
                 _refuse("runtime.symbol", name, stage="readiness")
             _plain_type(type(function))
@@ -906,25 +935,25 @@ class _Native:
             _mapped_binary(address, self.library)
             clone = type(function)(address)
             clone.argtypes, clone.restype = list(expected_args), expected_return
-            self.symbols[name] = clone
-            self.originals[name] = (function, address, expected_args, expected_return)
+            symbols[name] = clone
+            originals[name] = (function, address, expected_args, expected_return)
             for ctype in (*expected_args, expected_return):
                 if ctype is not None and issubclass(ctype, C._Pointer):
                     cls = ctype._type_
-                    self.types.setdefault(cls.__name__, cls)
+                    types_.setdefault(cls.__name__, cls)
         for name, value in _ABI_CONSTANTS:
-            actual = vars(raw).get(name)
+            actual: Any = vars(raw).get(name)
             if not issubclass(type(actual), int) or int.__int__(actual) != value:
                 _refuse("runtime.constant", name, stage="readiness")
-            self.symbols[name] = value
-        self.symbols.update(self.types)
-        self.symbols = MappingProxyType(self.symbols)
-        self.types = MappingProxyType(self.types)
-        self.originals = MappingProxyType(self.originals)
+            symbols[name] = value
+        symbols.update(types_)
+        self.symbols = MappingProxyType(symbols)
+        self.types = MappingProxyType(types_)
+        self.originals = MappingProxyType(originals)
         self._members = self.symbols
         self._sealed = True
 
-    def disposer(self):
+    def disposer(self) -> tuple[Any, ...]:
         # Private fresh calls live only in the render frame, never in the exposed cache.
         calls = []
         for name in ("dvz_app_destroy", "dvz_scene_destroy"):
@@ -934,13 +963,13 @@ class _Native:
             calls.append(clone)
         return tuple(calls)
 
-    def __getattr__(self, name):
+    def __getattr__(self, name: str) -> Any:
         try:
             return self._members[name]
         except KeyError:
             raise AttributeError(name) from None
 
-    def verify(self, binding, raw):
+    def verify(self, binding: ModuleType, raw: ModuleType) -> None:
         if (
             binding is not self.binding
             or raw is not self.raw
@@ -992,12 +1021,12 @@ class _Native:
                 _refuse("runtime.signature", name, stage="readiness")
             _mapped_binary(address, self.library)
         for name, value in _ABI_CONSTANTS:
-            actual = vars(raw).get(name)
+            actual: Any = vars(raw).get(name)
             if not issubclass(type(actual), int) or int.__int__(actual) != value:
                 _refuse("runtime.constant", name, stage="readiness")
 
 
-def _runtime():
+def _runtime() -> _Native:
     global _NATIVE
     _installed_assets()
     # This authority is pinned by GSP before source execution. It authenticates before
@@ -1015,7 +1044,7 @@ def _runtime():
     return _NATIVE
 
 
-def decode(png: bytes, target):
+def decode(png: bytes, target: ResolvedCanvas) -> npt.NDArray[np.uint8]:
     """Decode the native RGBA8 PNG into immutable, owned, opaque C-order pixels.
 
     Shape, encoding and encoded size are checked before decompression/allocation.
@@ -1034,7 +1063,7 @@ def decode(png: bytes, target):
         _refuse("png.bounds", "invalid target extent", stage="readback")
     if not (45 <= len(png) <= 4 * w * h + 65536) or png[:8] != b"\x89PNG\r\n\x1a\n":
         _refuse("png.format", "invalid PNG signature or encoded length", stage="readback")
-    chunks = []
+    chunks: list[memoryview] = []
     position = 8
     seen_data = False
     ended_data = False
@@ -1086,7 +1115,7 @@ def decode(png: bytes, target):
     scanlines = bytearray()
     try:
         for chunk in chunks:
-            data = chunk
+            data: memoryview | bytes = chunk
             while len(data):
                 part = inflater.decompress(data, min(65536, expected + 1 - len(scanlines)))
                 scanlines.extend(part)
@@ -1135,7 +1164,7 @@ def decode(png: bytes, target):
     return result
 
 
-def ready():
+def ready() -> bool:
     """Strict installed dependency admission; creates no scene/app/context or image."""
     try:
         _core()
@@ -1145,15 +1174,15 @@ def ready():
         return False
 
 
-def _digest(value):
+def _digest(value: object) -> str:
     digest = hashlib.sha256()
 
-    def put(tag, data):
+    def put(tag: bytes, data: bytes) -> None:
         digest.update(tag)
         digest.update(struct.pack("!Q", len(data)))
         digest.update(data)
 
-    def visit(v):
+    def visit(v: object) -> None:
         if v is None:
             put(b"n", b"")
         elif type(v) is bool:
@@ -1187,15 +1216,17 @@ def _digest(value):
     return digest.hexdigest()
 
 
-def _distinct_pixels(lo, hi, extent):
-    return (
+def _distinct_pixels(lo: float, hi: float, extent: float) -> bool:
+    return bool(
         hi > lo
         and np.float32(lo) != np.float32(hi)
         and np.float32(2 * lo / extent - 1) != np.float32(2 * hi / extent - 1)
     )
 
 
-def _validate(composition, target):
+def _validate(
+    composition: FigureCompositionV1, target: ResolvedCanvas
+) -> tuple[ModuleType, tuple[Any, ...], dict[str, int]]:
     core, canvas = _core()
     core._expect(composition, core.FigureCompositionV1, "native.composition")
     if type(target) is not canvas.ResolvedCanvas:
@@ -1291,7 +1322,9 @@ def _validate(composition, target):
     )
 
 
-def _frame_readiness(composition, target):
+def _frame_readiness(
+    composition: FigureCompositionV1, target: ResolvedCanvas
+) -> Literal[True] | NativeDiagnostic:
     """Return True or an immutable typed diagnostic, without native allocation/function calls."""
     try:
         _validate(composition, target)
@@ -1303,42 +1336,44 @@ def _frame_readiness(composition, target):
         return NativeDiagnostic("invalid.or.unready", None, "admission", str(exc))
 
 
-def _ok(result, operation, item=None):
+def _ok(result: object, operation: str, item: str | None = None) -> None:
     if result != 0:
         _refuse("native.rejected", operation, item, "realization")
 
 
-def _handle(value, operation, item=None):
+def _handle(value: Any, operation: str, item: str | None = None) -> Any:
     if not value:
         _refuse("native.null", operation, item, "realization")
     return value
 
 
-def _copy(composition):
+def _copy(composition: FigureCompositionV1) -> FigureCompositionV1:
     core, _ = _core()
-    items = []
+    image_type: type[FigureImageV1] = core.FigureImageV1
+    items: list[FigurePanelV1 | FigureTextV1 | FigureLineV1 | FigureImageV1] = []
     for item in composition.program.items:
-        if type(item) is core.FigureImageV1:
+        if type(item) is image_type:
             a = np.frombuffer(item.rgba8.tobytes(), dtype=np.uint8).reshape(item.rgba8.shape)
             items.append(replace(item, rgba8=a))
         else:
             items.append(replace(item))
-    return core.FigureCompositionV1(
+    copied: FigureCompositionV1 = core.FigureCompositionV1(
         replace(
             composition.program, canvas=replace(composition.program.canvas), items=tuple(items)
         ),
         None,
     )
+    return copied
 
 
-def _set(n, visual, name, array):
+def _set(n: _Native, visual: Any, name: str, array: npt.NDArray[Any]) -> None:
     _ok(
         n.dvz_visual_set_data(visual, name.encode(), C.c_void_p(array.ctypes.data), len(array)),
         name,
     )
 
 
-def _panel(n, figure, color=None):
+def _panel(n: _Native, figure: Any, color: list[int] | None = None) -> Any:
     p = _handle(n.dvz_panel_full(figure), "panel_full")
     _ok(n.dvz_panel_clear_background(p), "clear_background")
     _ok(n.dvz_panel_set_paint_order(p, n.DVZ_PANEL_PAINT_ORDER_SOURCE), "paint_order")
@@ -1347,7 +1382,15 @@ def _panel(n, figure, color=None):
     return p
 
 
-def _image(n, scene, panel, item, target, keep, row):
+def _image(
+    n: _Native,
+    scene: Any,
+    panel: Any,
+    item: FigureImageV1,
+    target: ResolvedCanvas,
+    keep: list[object],
+    row: dict[str, Any],
+) -> None:
     core, _ = _core()
     a = item.rgba8
     h, w, _ = a.shape
@@ -1437,7 +1480,15 @@ def _image(n, scene, panel, item, target, keep, row):
     )
 
 
-def _text(n, scene, panel, item, target, keep, row):
+def _text(
+    n: _Native,
+    scene: Any,
+    panel: Any,
+    item: FigureTextV1,
+    target: ResolvedCanvas,
+    keep: list[object],
+    row: dict[str, Any],
+) -> Any:
     core, _ = _core()
     fd = n.DvzFontDesc()
     fd.struct_size = C.sizeof(fd)
@@ -1552,11 +1603,21 @@ def _text(n, scene, panel, item, target, keep, row):
     return atlas
 
 
-def _resources(n, scene, panels, atlases, target, reservation, caps):
-    facts = {
+def _resources(
+    n: _Native,
+    scene: Any,
+    panels: list[Any],
+    atlases: list[Any],
+    target: ResolvedCanvas,
+    reservation: dict[str, int],
+    caps: Any,
+) -> dict[str, Any]:
+    panel_facts: list[dict[str, object]] = []
+    atlas_facts: list[dict[str, int]] = []
+    facts: dict[str, Any] = {
         "visuals_used": 256 - int(n.dvz_scene_visual_slots_remaining(scene)),
-        "panels": [],
-        "atlases": [],
+        "panels": panel_facts,
+        "atlases": atlas_facts,
     }
     if facts["visuals_used"] > reservation["reserved_visuals"]:
         _refuse(
@@ -1571,7 +1632,7 @@ def _resources(n, scene, panels, atlases, target, reservation, caps):
             _refuse(
                 "panel.extent", "panel does not cover exact physical target", stage="observation"
             )
-        facts["panels"].append(
+        panel_facts.append(
             {
                 "id": int(n.dvz_panel_id(p)),
                 "rect": edges,
@@ -1584,7 +1645,7 @@ def _resources(n, scene, panels, atlases, target, reservation, caps):
             2048, caps.max_texture_dimension_2d
         ):
             _refuse("resource.atlas", "actual atlas exceeds device/admission", stage="observation")
-        facts["atlases"].append(
+        atlas_facts.append(
             {
                 "width": int(info.width),
                 "height": int(info.height),
@@ -1595,16 +1656,22 @@ def _resources(n, scene, panels, atlases, target, reservation, caps):
     return facts
 
 
-def _dispose(n, app, scene, keep, poison):
+def _dispose(
+    n: _Native | tuple[Any, ...] | None,
+    app: Any,
+    scene: Any,
+    keep: list[object],
+    poison: Callable[[], object],
+) -> None:
     """Pinned native99 app_destroy waits devices before scene destruction; never retry uncertainty."""
     try:
         if type(n) is tuple:
             # Invoke the captured native base call, bypassing replaced wrapper methods.
             if app:
-                C._CFuncPtr.__call__(n[0], app)
+                _CFUNC_PTR.__call__(n[0], app)
             if scene:
-                C._CFuncPtr.__call__(n[1], scene)
-        else:
+                _CFUNC_PTR.__call__(n[1], scene)
+        elif isinstance(n, _Native):
             if app:
                 n.dvz_app_destroy(app)
             if scene:
@@ -1615,7 +1682,13 @@ def _dispose(n, app, scene, keep, poison):
         raise
 
 
-def _render_frame(composition, target, *, check, poison):
+def _render_frame(
+    composition: FigureCompositionV1,
+    target: ResolvedCanvas,
+    *,
+    check: Callable[[], object],
+    poison: Callable[[], object],
+) -> tuple[bytes, dict[str, Any]]:
     """Own one isolated candidate through observations and teardown; never publish session state.
 
     check/poison are internal owner closures, never external user callbacks. The caller owns
@@ -1625,11 +1698,13 @@ def _render_frame(composition, target, *, check, poison):
         _refuse("internal.closure", "owner closures required")
     if not _FRAME_LOCK.acquire(blocking=False):
         _refuse("owner.busy", "concurrent/reentrant native consumer")
-    n = app = scene = None
-    disposer = None
-    keep = []
-    panels = []
-    atlases = []
+    n: _Native | None = None
+    app: Any = None
+    scene: Any = None
+    disposer: tuple[Any, ...] | _Native | None = None
+    keep: list[object] = []
+    panels: list[Any] = []
+    atlases: list[Any] = []
     try:
         ready = _frame_readiness(composition, target)
         if ready is not True:
@@ -1639,7 +1714,7 @@ def _render_frame(composition, target, *, check, poison):
         before = _digest((composition, target))
         owned_before = _digest((owned, target))
 
-        def guard():
+        def guard() -> None:
             check()
             # Runtime verifies actual assets, RECORD/library and captured calls; core
             # validation below verifies its own installed bytes. One proof per guard.
@@ -1766,10 +1841,10 @@ def _render_frame(composition, target, *, check, poison):
             else:
                 atlases.append(_text(n, scene, p, item, target, keep, row))
         guard()
-        last = None
-        last_png = None
-        png = None
-        accepted = None
+        last: dict[str, Any] | None = None
+        last_png: bytes | None = None
+        png: bytes | None = None
+        accepted: npt.NDArray[np.uint8] | None = None
         # All scratch captures are private, removed before returning bytes or raising.
         with _Scratch(poison) as scratch:
             for attempt in range(4):
@@ -1832,6 +1907,8 @@ def _render_frame(composition, target, *, check, poison):
                 last_png = png
             else:
                 _refuse("frame.nonconvergent", "no consecutive matching actual frames within four")
+        if accepted is None or png is None:
+            _refuse("frame.nonconvergent", "no consecutive matching actual frames within four")
         bgbytes = np.array([round(c * 255) for c in owned.program.background_rgba], dtype=np.uint8)
         changed = np.any(accepted != bgbytes, axis=2)
         y, x = np.where(changed)
@@ -1926,18 +2003,20 @@ def _render_frame(composition, target, *, check, poison):
             _FRAME_LOCK.release()
 
 
-def _cleanup_scratch(temporary):
+def _cleanup_scratch(temporary: tempfile.TemporaryDirectory[str] | None) -> None:
+    if temporary is None:
+        raise RuntimeError("scratch directory was never created")
     temporary.cleanup()
 
 
 class _Scratch:
     """Explicit cleanup uncertainty poisons ownership; no implicit retry is relied upon."""
 
-    def __init__(self, poison):
+    def __init__(self, poison: Callable[[], object]) -> None:
         self.poison = poison
-        self.temporary = None
+        self.temporary: tempfile.TemporaryDirectory[str] | None = None
 
-    def __enter__(self):
+    def __enter__(self) -> str:
         try:
             self.temporary = tempfile.TemporaryDirectory(prefix="gsp-native-candidate-")
             return self.temporary.name
@@ -1945,7 +2024,7 @@ class _Scratch:
             self.poison()
             raise
 
-    def __exit__(self, *exc):
+    def __exit__(self, *exc: object) -> Literal[False]:
         try:
             _cleanup_scratch(self.temporary)
         except BaseException:
@@ -1958,7 +2037,7 @@ class _Scratch:
         return False
 
 
-def _font_bounds():
+def _font_bounds() -> dict[str, Any]:
     """Read the byte-pinned sfnt global glyph box without a renderer or dependency."""
     data = regular_path().read_bytes()
     count = struct.unpack_from(">H", data, 4)[0]
@@ -1979,14 +2058,15 @@ def _font_bounds():
     _refuse("text.font_bounds", "unproven regular font extent", stage="readiness")
 
 
-def _attribution_plan(composition, target):
+def _attribution_plan(composition: FigureCompositionV1, target: ResolvedCanvas) -> dict[str, Any]:
     core, items, reservation = _validate(composition, target)
     visible = [i for i in items if type(i) is core.FigureTextV1 and i.visible]
     if not visible:
         return {"visible_texts": 0}
     width, height = target.framebuffer_width, target.framebuffer_height
     area = width * height
-    pads, padded_areas = {}, []
+    pads: dict[str, int] = {}
+    padded_areas: list[int] = []
     for item in visible:
         pad = math.ceil(2 * core._points_to_physical(item.size_pt, target.output_dpi)) + 16
         pw, ph = width + 2 * pad, height + 2 * pad
@@ -2017,7 +2097,9 @@ def _attribution_plan(composition, target):
     }
 
 
-def can_render(composition, target):
+def can_render(
+    composition: FigureCompositionV1, target: ResolvedCanvas
+) -> Literal[True] | NativeDiagnostic:
     """Native-allocation/function-free readiness; observed text attribution is a later gate."""
     ready = _frame_readiness(composition, target)
     if ready is not True:
@@ -2031,7 +2113,7 @@ def can_render(composition, target):
         return NativeDiagnostic("invalid.or.unready", None, "admission", str(exc))
 
 
-def _ink_bounds(mask):
+def _ink_bounds(mask: npt.NDArray[np.bool_]) -> list[int] | None:
     rows = np.flatnonzero(mask.any(axis=1))
     columns = np.flatnonzero(mask.any(axis=0))
     if not len(rows) or not len(columns):
@@ -2039,14 +2121,14 @@ def _ink_bounds(mask):
     return [int(columns[0]), int(rows[0]), int(columns[-1] + 1), int(rows[-1] + 1)]
 
 
-def _masked_hash(pixels, mask):
+def _masked_hash(pixels: npt.NDArray[np.uint8], mask: npt.NDArray[np.bool_]) -> str:
     digest = hashlib.sha256()
     for row, selected in zip(pixels, mask):
         digest.update(np.ascontiguousarray(row[selected]).tobytes())
     return digest.hexdigest()
 
 
-def _witness_summary(evidence):
+def _witness_summary(evidence: dict[str, Any]) -> dict[str, Any]:
     return {
         "target": evidence["target"],
         "png_sha256": evidence["png_sha256"],
@@ -2058,7 +2140,13 @@ def _witness_summary(evidence):
     }
 
 
-def _complete_glyph_support(row, width, height, font, require_contained=True):
+def _complete_glyph_support(
+    row: dict[str, Any],
+    width: int,
+    height: int,
+    font: dict[str, Any],
+    require_contained: bool = True,
+) -> list[float]:
     x, y = row["physical_anchor"]
     size = row["physical_size_px"]
     advance = row["measurement"]["width_px"]
@@ -2086,7 +2174,13 @@ def _complete_glyph_support(row, width, height, font, require_contained=True):
     return bounds
 
 
-def render_candidate(composition, target, *, check, poison):
+def render_candidate(
+    composition: FigureCompositionV1,
+    target: ResolvedCanvas,
+    *,
+    check: Callable[[], object],
+    poison: Callable[[], object],
+) -> tuple[bytes, dict[str, Any]]:
     """Return only after serial item proofs, full-frame comparison and all native teardown.
 
     Each visible text requires contained, nonempty, disjoint own ink. Padded regions may
@@ -2098,7 +2192,7 @@ def render_candidate(composition, target, *, check, poison):
         _refuse("owner.busy", "concurrent/reentrant native consumer")
     poisoned = False
 
-    def poison_once():
+    def poison_once() -> None:
         nonlocal poisoned
         if not poisoned:
             poisoned = True
@@ -2116,7 +2210,7 @@ def render_candidate(composition, target, *, check, poison):
         original_digest = _digest((composition, target))
         owned_digest = _digest((owned, target))
 
-        def guard():
+        def guard() -> None:
             check()
             _validate(composition, target)
             _validate(owned, target)
@@ -2139,7 +2233,7 @@ def render_candidate(composition, target, *, check, poison):
         reconstructed = np.empty((height, width, 4), dtype=np.uint8)
         reconstructed[:] = background
         occupied = np.zeros((height, width), dtype=bool)
-        proofs = {}
+        proofs: dict[str, dict[str, Any]] = {}
         packed_total = 0
         for item in core._paint_order(owned.program):
             if not item.visible:

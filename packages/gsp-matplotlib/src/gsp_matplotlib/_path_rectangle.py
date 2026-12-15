@@ -7,13 +7,14 @@ import math
 import numpy as np
 from gsp.protocol import PathCoverage, PathVisual
 from gsp.protocol.path_paint import validate_path_paint
+from matplotlib.axes import Axes
 from matplotlib.path import Path
 from matplotlib.patches import PathPatch
 
 from .guides import _px_to_points
 
 
-def render_path_rectangles(axes, visual: PathVisual) -> tuple[PathPatch, ...]:
+def render_path_rectangles(axes: Axes, visual: PathVisual) -> tuple[PathPatch, ...]:
     """Paint one explicitly closed stock patch per independent operation."""
     if type(visual) is not PathVisual or visual.coverage is not PathCoverage.SINGLE_PAINT_RECTANGLE:
         raise ValueError("path rectangle reference requires explicit rectangle coverage")
@@ -26,7 +27,10 @@ def render_path_rectangles(axes, visual: PathVisual) -> tuple[PathPatch, ...]:
     ]
     if any(not math.isfinite(width) or width <= 0 for width in widths):
         raise ValueError("path rectangle widths require finite positive points")
-    patches = []
+    colors = visual.colors
+    if colors is None:
+        raise ValueError("path rectangle reference requires direct colors")
+    patches: list[PathPatch] = []
     try:
         for index, _operation in enumerate(visual.paint_operations):
             patch = PathPatch(
@@ -35,7 +39,7 @@ def render_path_rectangles(axes, visual: PathVisual) -> tuple[PathPatch, ...]:
                     [Path.MOVETO, Path.LINETO, Path.LINETO, Path.LINETO, Path.CLOSEPOLY],
                 ),
                 facecolor="none",
-                edgecolor=visual.colors[index].astype(np.float64) / 255.0,
+                edgecolor=colors[index].astype(np.float64) / 255.0,
                 linewidth=widths[index],
                 capstyle="butt",
                 joinstyle="miter",

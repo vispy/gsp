@@ -1,11 +1,147 @@
 """Private cross-check. The caller never delegates acceptance to a backend's own hash."""
 
+from __future__ import annotations
+
 import math
+from typing import Literal, TypedDict
+from numpy.typing import NDArray
+from gsp.protocol.canvas_size import ResolvedCanvas
 
 import numpy as np
 from gsp.protocol import figure_composition as fc
 
-from .evidence import REGULAR_SHA, array_record, require, sha
+from .evidence import ArrayRecord, REGULAR_SHA, array_record, require, sha
+
+
+class _Panel(TypedDict):
+    id: int
+    rect: list[int]
+    attachments_used: int
+
+
+class _Resources(TypedDict):
+    panels: list[_Panel]
+    atlases: list[dict[str, int]]
+    visuals_used: int
+
+
+class _Draw(TypedDict):
+    resources: _Resources
+    serial_before: int
+    serial_after: int
+    status: int
+    capture_status: int
+    png_sha256: str
+
+
+class _Attribution(TypedDict):
+    font_global_bounds: dict[str, object]
+    observed_rgba_sha256: str
+    reconstructed_rgba_sha256: str
+    packed_mask_bytes: int
+    tolerance: int
+    all_witness_apps_retired: bool
+
+
+# Fields depend on backend, item kind, visibility and whether this is an isolated draw.
+class _Ink(TypedDict, total=False):
+    nonbackground_pixels: int
+    scope: str
+
+
+class _Row(TypedDict, total=False):
+    id: str
+    index: int
+    ordinal: int
+    visible_edges: list[int]
+    visible_sha256: str
+    kind: str
+    outcome: str
+    visible: bool
+    z: float
+    panel_id: int
+    visual_id: int
+    field_id: int
+    text_id: int
+    observed_frame_sha256: str
+    atlas: dict[str, int | float]
+    physical_size_px: float
+    physical_anchor: list[float]
+    submitted_position_f32: list[float]
+    measurement: dict[str, float]
+    horizontal: str
+    vertical: str
+    font_sha256: str
+    full_shape: list[int]
+    full_rgba8_sha256: str
+    origin: str
+    offsets: list[int]
+    submitted_pointer_sha256: str
+    upload_sha256: str
+    expected_upload_sha256: str
+    upload_shape: list[int]
+    attachment_accepted: bool
+    bytes_per_row: int
+    rows_per_image: int
+    field_format: str
+    sampling: str
+    color_role: str
+    clip: str
+    alpha: str
+    original: ArrayRecord
+    offset: list[int]
+    utf8_sha256: str
+    code_points: list[int]
+    markup: str
+    rgba: list[float]
+    material_rgba8: list[int]
+    ink_observation: _Ink
+    string: str
+    codepoints: list[int]
+    font: str
+    size_pt: float
+    ha: str
+    va: str
+    ink: list[int]
+    anchor: list[float]
+    advance: float
+    item_ink_bbox: list[int]
+    item_ink_mask_b64: str
+    item_ink_mask_shape: list[int]
+    item_ink_mask_sha256: str
+    item_ink_pixels: int
+    item_ink_sha256: str
+    witness_padding_px: int
+    isolated_native: Proof
+    padded_native: Proof
+    padded_support_bounds: list[float]
+    isolated_readback_sha256: list[str]
+    padded_readback_sha256: list[str]
+
+
+class Proof(TypedDict, total=False):
+    item: _Row
+    items: list[_Row]
+    actual_resources: _Resources
+    submissions: list[_Draw] | int
+    target: dict[str, int | float]
+    provider: str
+    scratch_removed: bool
+    teardown: str
+    png_sha256: str
+    containment_mode: str
+    width: int
+    height: int
+    captures: int
+    observation: str
+    text_attribution: _Attribution
+
+
+def _draws(proof: Proof) -> list[_Draw]:
+    submissions = proof["submissions"]
+    if isinstance(submissions, int):
+        raise TypeError("native submission records required")
+    return submissions
 
 
 # The only accepted face has this exact sfnt head table. The SHA is checked
@@ -29,15 +165,15 @@ _MASK = """isolated_native isolated_readback_sha256 item_ink_bbox item_ink_mask_
     padded_support_bounds witness_padding_px""".split()
 
 
-def _positive_id(value):
+def _positive_id(value: object) -> bool:
     return type(value) is int and 0 < value < 2**64
 
 
-def verify_resources(proof, *, isolated=False):
+def verify_resources(proof: Proof, *, isolated: bool = False) -> None:
     """Match this frame's owned paints to its actual panels and allocation observations."""
     rows = [proof["item"]] if isolated else proof["items"]
     live = []
-    identities = set()
+    identities: set[int] = set()
     for row in rows:
         kind, state = row["kind"], row["outcome"]
         require(kind in ("text", "image") and type(row["visible"]) is bool, "invalid item kind")
@@ -72,7 +208,7 @@ def verify_resources(proof, *, isolated=False):
         require(set(row) == set(fields), "unexpected item evidence")
     receipts = proof["actual_resources"]
     panels = receipts["panels"]
-    submissions = proof["submissions"]
+    submissions = _draws(proof)
     require(
         len(live) > 0
         and len(panels) == 1 + len(live)
@@ -98,7 +234,7 @@ def verify_resources(proof, *, isolated=False):
             "missing or unrelated native attachment",
         )
         total += count
-        if text:
+        if text and item is not None:
             atlases.append(
                 {k: item["atlas"][k] for k in ("width", "height", "glyph_count", "generation")}
             )
@@ -107,7 +243,7 @@ def verify_resources(proof, *, isolated=False):
     )
 
 
-def _support(item, font):
+def _support(item: _Row, font: dict[str, object]) -> list[float]:
     box = [v / _EM for v in _HEAD]
     require(
         font == dict(bbox_em=box, bbox_units=list(_HEAD), units_per_em=_EM)
@@ -142,7 +278,7 @@ def _support(item, font):
     return bounds
 
 
-def _realized_image(item, row, native):
+def _realized_image(item: fc.FigureImageV1, row: _Row, native: bool) -> None:
     raw = item.rgba8
     if native:
         h, w = raw.shape[:2]
@@ -186,7 +322,7 @@ def _realized_image(item, row, native):
         )
 
 
-def _realized_text(item, row, native, target):
+def _realized_text(item: fc.FigureTextV1, row: _Row, native: bool, target: ResolvedCanvas) -> None:
     w, h = target.framebuffer_width, target.framebuffer_height
     u, v = item.anchor
     x, y = u * w, (1 - v) * h
@@ -247,7 +383,14 @@ def _realized_text(item, row, native, target):
         )
 
 
-def verify(c, target, role, png, proof, pixels):
+def verify(
+    c: fc.FigureCompositionV1,
+    target: ResolvedCanvas,
+    role: Literal["reference", "native"],
+    png: bytes,
+    proof: Proof,
+    pixels: NDArray[np.uint8],
+) -> None:
     native = role == "native"
     w, h = target.framebuffer_width, target.framebuffer_height
     if native:
@@ -264,7 +407,7 @@ def verify(c, target, role, png, proof, pixels):
             "native measured target",
         )
         verify_resources(proof)
-        draws = proof["submissions"]
+        draws = _draws(proof)
         require(2 <= len(draws) <= 4, "native submissions")
         a, b = draws[-2:]
         require(
@@ -286,11 +429,13 @@ def verify(c, target, role, png, proof, pixels):
         require(
             proof["width"] == w
             and proof["height"] == h
+            and isinstance(proof["submissions"], int)
             and 2 <= proof["submissions"] == proof["captures"] <= 4
             and proof["observation"],
             "reference measured target and captures",
         )
     for item, row in zip(fc._paint_order(c.program), proof["items"], strict=True):
+        assert isinstance(item, (fc.FigureImageV1, fc.FigureTextV1))
         if native:
             require(
                 row["visible"] is item.visible and row["z"] == item.z,
@@ -298,7 +443,7 @@ def verify(c, target, role, png, proof, pixels):
             )
         if not item.visible:
             continue
-        if type(item) is fc.FigureImageV1:
+        if isinstance(item, fc.FigureImageV1):
             _realized_image(item, row, native)
         else:
             _realized_text(item, row, native, target)
@@ -307,7 +452,13 @@ def verify(c, target, role, png, proof, pixels):
         _attributed_ink(c, target, pixels, proof, native)
 
 
-def _attributed_ink(c, target, pixels, proof, native):
+def _attributed_ink(
+    c: fc.FigureCompositionV1,
+    target: ResolvedCanvas,
+    pixels: NDArray[np.uint8],
+    proof: Proof,
+    native: bool,
+) -> None:
     import base64
 
     w, h = target.framebuffer_width, target.framebuffer_height
@@ -386,9 +537,8 @@ def _attributed_ink(c, target, pixels, proof, native):
                     row["isolated_readback_sha256"][-1] == row["padded_readback_sha256"][-1],
                     "incomplete same-target containment proof",
                 )
-            for kind, delta in [("isolated", 0), ("padded", pad)]:
-                name = kind + "_readback_sha256"
-                witness = row[kind + "_native"]
+            for isolated, delta in ((True, 0), (False, pad)):
+                witness = row["isolated_native"] if isolated else row["padded_native"]
                 require(
                     witness["teardown"]
                     and witness["scratch_removed"] is True
@@ -424,7 +574,7 @@ def _attributed_ink(c, target, pixels, proof, native):
                     ),
                     "unrelated isolated label",
                 )
-                draws = witness["submissions"]
+                draws = _draws(witness)
                 require(
                     2 <= len(draws) <= 4
                     and draws[-2]["resources"] == draws[-1]["resources"]
@@ -436,7 +586,9 @@ def _attributed_ink(c, target, pixels, proof, native):
                     ),
                     "invalid isolated submission",
                 )
-                readings = row[name]
+                readings = (
+                    row["isolated_readback_sha256"] if isolated else row["padded_readback_sha256"]
+                )
                 require(
                     type(readings) is list
                     and 2 <= len(readings) <= 4

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from importlib.util import find_spec
+from typing import TYPE_CHECKING
 
 from gsp.backends import (
     BackendDescriptor,
@@ -12,6 +13,9 @@ from gsp.backends import (
     PLUGIN_API_VERSION,
     SessionRequest,
 )
+
+if TYPE_CHECKING:
+    from .figure_composition import MatplotlibFigureCompositionSession
 
 _CAPABILITIES = frozenset(
     {
@@ -56,7 +60,7 @@ class MatplotlibProvider:
             diagnostics=() if available else ("matplotlib is not importable",),
         )
 
-    def _composition_type(self):
+    def _composition_type(self) -> type[MatplotlibFigureCompositionSession]:
         from .figure_composition import MatplotlibFigureCompositionSession
 
         return MatplotlibFigureCompositionSession

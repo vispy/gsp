@@ -188,7 +188,7 @@ def mesh_is_translucent(visual: MeshVisual) -> bool:
     colors = np.asarray(visual.color)
     alpha = colors.reshape(-1, 4)[:, 3]
     if colors.dtype == np.dtype(np.uint8):
-        return bool(np.any(alpha < 255))
+        return bool(np.any(np.asarray(alpha, dtype=np.uint8) < 255))
     return bool(np.any(np.rint(np.clip(alpha, 0.0, 1.0) * 255.0) < 255))
 
 

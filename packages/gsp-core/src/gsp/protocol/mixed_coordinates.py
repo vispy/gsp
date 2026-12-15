@@ -107,7 +107,7 @@ def validate_mixed_visual(visual: PathVisual | PrimitiveVisual) -> None:
         raise ValueError("mixed span triangles must share a diagonal, not an outer edge")
 
 
-def validate_mixed_view(visual: PathVisual | PrimitiveVisual, view: View2D) -> None:
+def validate_mixed_view(visual: PathVisual | PrimitiveVisual, view: object) -> None:
     from .panels import View2D
 
     if visual.coordinate_mapping is None:
@@ -140,7 +140,9 @@ def mixed_coordinate_capabilities(
     return result + ((MIXED_COORDINATE_QUERY_CAPABILITY,) if query else ())
 
 
-def _context(mapping: CoordinateMapping2D, positions: Any, view: View2D, plot: LogicalPixelRect):
+def _context(
+    mapping: CoordinateMapping2D, positions: Any, view: View2D, plot: LogicalPixelRect
+) -> tuple[np.ndarray[tuple[int, ...], np.dtype[np.float64]], View2D]:
     from .layout import LogicalPixelRect
     from .panels import View2D, fixed_aspect_view_limits
 

@@ -7,7 +7,7 @@ the same factor the adapter uses for stroke widths.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
 from gsp_matplotlib.guides import unscaled_dashes
 from gsp_matplotlib._text_markup import apply_markup
@@ -33,7 +33,11 @@ _LOCATIONS = {
     LegendLocation.UPPER_CENTER: "upper center",
     LegendLocation.CENTER: "center",
 }
-_CAPSTYLES = {StrokeCap.SQUARE: "projecting", StrokeCap.BUTT: "butt", StrokeCap.ROUND: "round"}
+_CAPSTYLES: dict[StrokeCap, Literal["butt", "projecting", "round"]] = {
+    StrokeCap.SQUARE: "projecting",
+    StrokeCap.BUTT: "butt",
+    StrokeCap.ROUND: "round",
+}
 _MARKERS = {MarkerShape.DISC: "o", MarkerShape.SQUARE: "s", MarkerShape.TRIANGLE: "^"}
 
 

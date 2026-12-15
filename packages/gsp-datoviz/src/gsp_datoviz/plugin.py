@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .figure_composition import DatovizFigureCompositionSession
 from gsp.backends import (
     PLUGIN_API_VERSION,
     BackendDescriptor,
@@ -100,7 +104,7 @@ class DatovizProvider:
             diagnostics=(),
         )
 
-    def _composition_type(self):
+    def _composition_type(self) -> type[DatovizFigureCompositionSession]:
         from .figure_composition import DatovizFigureCompositionSession
 
         return DatovizFigureCompositionSession

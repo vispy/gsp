@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 import math
 
@@ -232,7 +233,7 @@ def _format_tick(value: float, step: float | None) -> str:
     return f"{value:.{decimals}f}"
 
 
-def _log_b(value, base: float):
+def _log_b(value: float, base: float) -> float:
     # Matplotlib LogLocator._log_b: exact logs for bases 10 and 2.
     if base == 10:
         return math.log10(value)
@@ -245,12 +246,14 @@ def _power(base: float, exponent: int) -> float:
     # Decades just outside the float range overflow to inf (numpy's behaviour); they are
     # outside every finite view and are dropped.
     try:
-        return base ** float(exponent)
+        return float(base ** float(exponent))
     except OverflowError:
         return math.inf
 
 
-def _log_ticks_in_range(values, efmin: float, efmax: float, base: float) -> tuple[float, ...]:
+def _log_ticks_in_range(
+    values: Iterable[float], efmin: float, efmax: float, base: float
+) -> tuple[float, ...]:
     # Matplotlib draws the ticks whose scaled position is within the view, rtol 1e-10.
     tolerance = 1e-10 * max(efmax - efmin, 1e-300)
     return tuple(
@@ -387,7 +390,12 @@ def symlog_tick_label(value: float, base: float = 10.0) -> str:
     return f"{sign}{coeff:g}\u00d7{base_text}{str(exponent).translate(_SUPERSCRIPTS)}"
 
 
-def _in_view(values, start: float, end: float, scale: AxisScale) -> tuple[float, ...]:
+def _in_view(
+    values: Sequence[float] | np.ndarray[tuple[int, ...], np.dtype[np.float64]],
+    start: float,
+    end: float,
+    scale: AxisScale,
+) -> tuple[float, ...]:
     """Values whose scaled position is inside the view, rtol 1e-10 (Matplotlib draw)."""
     if not len(values):
         return ()

@@ -187,6 +187,7 @@ def _min_reserve_px(renderer: Any, grid: AlignedPanelGridV1, cell: Any) -> tuple
     Only edges on the grid's outer boundary are bounded; interior edges keep zero.
     """
     bounds = grid.min_plot_margins
+    assert bounds is not None
     canvas = renderer.resolved_canvas
     width, height = float(canvas.host_logical_width), float(canvas.host_logical_height)
     grid_margins = _grid_margins_px(renderer, grid)

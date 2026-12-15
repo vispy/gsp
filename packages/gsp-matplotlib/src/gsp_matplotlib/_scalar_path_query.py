@@ -7,7 +7,6 @@ from gsp.protocol import ScalarInvalidReason
 from collections.abc import Callable
 
 import numpy as np
-from matplotlib.backends.backend_agg import RendererAgg
 from matplotlib.transforms import Affine2D
 from gsp import Scene
 from gsp.protocol import (
@@ -20,6 +19,7 @@ from gsp.protocol import (
 )
 from gsp.protocol.color_mapping import map_scalar_value, scalar_query_kind, scalar_query_payload
 
+from . import _agg
 from .protocol_renderer import MatplotlibProtocolRenderResult
 
 
@@ -45,7 +45,7 @@ def scalar_path_query(
                 request.coordinate,
                 diagnostic="scalar path artist identity unavailable",
             )
-        renderer = RendererAgg(1, 1, axes.figure.dpi)
+        renderer = _agg.new_renderer(1, 1, axes.figure.dpi)
         shift = Affine2D().translate(-np.floor(x), -np.floor(y))
         for index in reversed(range(len(patches))):
             patch = patches[index]
@@ -58,9 +58,9 @@ def scalar_path_query(
                 from .guides import matplotlib_dashes
 
                 gc.set_dashes(*matplotlib_dashes(axes, visual.dash))
-            renderer.draw_path(gc, patch.get_path(), patch.get_transform() + shift)
+            _agg.draw_path(renderer, gc, patch.get_path(), patch.get_transform() + shift)
             gc.restore()
-            if not np.asarray(renderer.buffer_rgba())[0, 0, 3]:
+            if not _agg.renderer_rgba(renderer)[0, 0, 3]:
                 continue
             mapped = map_scalar_value(
                 encoding.values[index],

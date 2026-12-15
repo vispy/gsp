@@ -400,7 +400,10 @@ def _preflight(scene: Scene) -> None:
             SceneCallsCode.UNSUPPORTED_VIEW3D,
             f"View3D {[v.id for v in scene.views3d]!r}: stage 1 covers 2D panels only",
         )
-    for guide in (*scene.axis_guides, *scene.colorbar_guides):
+    from gsp.protocol import AxisGuide, ColorbarGuide
+
+    guides: tuple[AxisGuide | ColorbarGuide, ...] = (*scene.axis_guides, *scene.colorbar_guides)
+    for guide in guides:
         if guide.label_position is not GuideLabelPosition.CENTER:
             raise unsupported(
                 SceneCallsCode.UNSUPPORTED_SCENE_FEATURE,

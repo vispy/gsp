@@ -90,15 +90,18 @@ def _query_axis_guide(
         edge = other[1 if guide.side in (AxisSide.TOP, AxisSide.RIGHT) else 0]
         if not _close(cross, edge, tolerance) or not _within(value, limits, tolerance):
             return None
-        bounds = tuple(map(float, limits))
+        bounds = (float(limits[0]), float(limits[1]))
+        descriptor = guide.tick_spec.calendar
+        if descriptor is None:
+            raise TypeError("calendar resolution requires typed descriptor and request")
         try:
-            ticks = resolve_calendar_ticks(
-                guide.tick_spec.calendar, CalendarResolverInputV1(bounds, bounds, 1.0, 1.0, 0)
+            readings = resolve_calendar_ticks(
+                descriptor, CalendarResolverInputV1(bounds, bounds, 1.0, 1.0, 0)
             )
         except ValueError as exc:
             return unsupported_query_result(request, str(exc))
         if guide.tick_marks_visible or guide.tick_labels_visible:
-            for index, (position, label) in enumerate(zip(ticks.values, ticks.labels)):
+            for index, (position, label) in enumerate(zip(readings.values, readings.labels)):
                 if _within(position, limits, 0) and _close(value, position, tolerance):
                     return _hit(
                         request,

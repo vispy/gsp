@@ -1,5 +1,8 @@
 """Private typed evidence for the detached figure program experiment."""
 
+from collections.abc import Buffer
+from typing import TypedDict
+from numpy.typing import NDArray
 import hashlib
 import math
 import struct
@@ -12,21 +15,28 @@ import numpy as np
 REGULAR_SHA = "3fdf69cabf06049ea70a00b5919340e2ce1e6d02b0cc3c4b44fb6801bd1e0d22"
 
 
-def require(condition, reason):
+class ArrayRecord(TypedDict):
+    shape: list[int]
+    dtype: str
+    nbytes: int
+    sha256: str
+
+
+def require(condition: object, reason: str) -> None:
     if not condition:
         raise ValueError("private figure composition: " + reason)
 
 
-def sha(data):
+def sha(data: Buffer) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def array_record(data):
+def array_record(data: NDArray[np.generic]) -> ArrayRecord:
     require(
         type(data) is np.ndarray and data.dtype.kind in "biuf" and not data.dtype.metadata,
         "plain real array required",
     )
-    return dict(
+    return ArrayRecord(
         shape=list(data.shape),
         dtype=data.dtype.str,
         nbytes=data.nbytes,
@@ -34,31 +44,31 @@ def array_record(data):
     )
 
 
-def digest(data):
+def digest(data: object) -> str:
     """Hash exact typed fields, including immutable snapshots' canonical array storage."""
     h = hashlib.sha256()
 
-    def feed(kind, blob=b""):
+    def feed(kind: bytes, blob: bytes | memoryview = b"") -> None:
         h.update(kind)
         h.update(struct.pack(">Q", len(blob)))
         h.update(blob)
 
-    def item(v):
+    def item(v: object) -> None:
         t = type(v)
         if v is None:
             feed(b"n")
-        elif t is bool:
+        elif type(v) is bool:
             feed(b"b", bytes([v]))
-        elif t is str:
+        elif type(v) is str:
             feed(b"s", v.encode("utf8"))
-        elif t is bytes:
+        elif type(v) is bytes:
             feed(b"y", v)
-        elif t is int:
+        elif type(v) is int:
             feed(b"i", str(v).encode("ascii"))
-        elif t is float:
+        elif type(v) is float:
             require(math.isfinite(v), "nonfinite evidence")
             feed(b"f", struct.pack(">d", v))
-        elif t is np.ndarray:
+        elif type(v) is np.ndarray:
             feed(b"a")
             item(v.dtype.str)
             item(tuple(v.shape))
@@ -67,11 +77,11 @@ def digest(data):
                 "invalid normalized image",
             )
             feed(b"r", memoryview(v).cast("B"))
-        elif t is tuple or t is list:
+        elif type(v) is tuple or type(v) is list:
             feed(b"t" if t is tuple else b"left", struct.pack(">Q", len(v)))
             for x in v:
                 item(x)
-        elif t is dict:
+        elif type(v) is dict:
             require(all(type(k) is str for k in v), "nonstring evidence key")
             feed(b"d", struct.pack(">Q", len(v)))
             for key in sorted(v):
@@ -82,7 +92,7 @@ def digest(data):
             item(v.value)
         elif is_dataclass(t):
             feed(b"c", (t.__module__ + "." + t.__qualname__).encode("utf-8"))
-            item(tuple((f.name, getattr(v, f.name)) for f in fields(v)))
+            item(tuple((f.name, getattr(v, f.name)) for f in fields(t)))
         else:
             raise TypeError("unknown evidence input: " + t.__name__)
 

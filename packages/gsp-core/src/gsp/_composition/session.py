@@ -1,5 +1,11 @@
 """Private owner-thread, whole-program offscreen composition trials only."""
 
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from typing import ClassVar, Literal, Self
+from types import ModuleType, FunctionType, CodeType
+from gsp.protocol.canvas_size import ResolvedCanvas
 import json
 import locale
 import math
@@ -10,19 +16,25 @@ from secrets import token_hex
 from threading import current_thread
 
 import numpy as np
+from numpy.typing import NDArray
 from gsp.protocol import figure_composition as fc
 
 
 from .evidence import REGULAR_SHA, digest, require, sha
-from .observations import verify
+from .observations import verify, Proof
 from .authority import Dispatch
 
 
-def _profile(c):
+type _Role = Literal["reference", "native"]
+
+
+def _profile(c: fc.FigureCompositionV1) -> tuple[str, ...]:
     required = fc.required_figure_capabilities(c)
     p = c.program
     require(
-        c.scene is None and 1 <= len(p.items) <= 16 and any(o.visible for o in p.items),
+        c.scene is None
+        and 1 <= len(p.items) <= 16
+        and any(o.visible for o in p.items if not isinstance(o, fc.FigurePanelV1)),
         "detached visible content and node budget",
     )
     kinds = {type(o) for o in p.items}
@@ -35,6 +47,7 @@ def _profile(c):
         if type(o) is fc.FigureImageV1:
             pixels += math.prod(o.rgba8.shape[:2])
         else:
+            assert isinstance(o, fc.FigureTextV1)
             require(o.size_pt >= 1.0, "reference font minimum size")
             require(
                 o.markup is fc.Markup.PLAIN
@@ -48,7 +61,7 @@ def _profile(c):
     return required
 
 
-def _copy(c):
+def _copy(c: fc.FigureCompositionV1) -> fc.FigureCompositionV1:
     p = c.program
     items = []
     for o in p.items:
@@ -60,15 +73,17 @@ def _copy(c):
     return fc.FigureCompositionV1(replace(p, canvas=replace(p.canvas), items=tuple(items)), None)
 
 
-def _plan(c, target):
+def _plan(c: fc.FigureCompositionV1, target: ResolvedCanvas) -> list[dict[str, object]]:
     w, h = target.framebuffer_width, target.framebuffer_height
     result = []
     for index, o in enumerate(fc._paint_order(c.program)):
+        assert isinstance(o, (fc.FigureImageV1, fc.FigureTextV1))
         im = type(o) is fc.FigureImageV1
-        box = fc._image_clip(o, w, h) if im else None
+        box = fc._image_clip(o, w, h) if type(o) is fc.FigureImageV1 else None
         outcome = "hidden" if not o.visible else "empty-clip" if im and box is None else "painted"
-        row = dict(id=o.id, index=index, ordinal=o.ordinal, outcome=outcome)
+        row: dict[str, object] = dict(id=o.id, index=index, ordinal=o.ordinal, outcome=outcome)
         if box and o.visible:
+            assert isinstance(o, fc.FigureImageV1)
             (left, t, r, b), (x, y, step) = box
             crop = o.rgba8[y::step, x : x + r - left][: b - t]
             require(crop.shape == (b - t, r - left, 4), "invalid clipping")
@@ -87,7 +102,7 @@ class _Published:
     generation: int
     snapshot: fc.FigureCompositionV1
     semantic: str
-    target: object
+    target: ResolvedCanvas
     evidence: bytes
     png: bytes
     signature: str
@@ -108,17 +123,23 @@ class _Bindings:
 
     __slots__ = ("module", "dispatch", "calls")
 
-    def __init__(self, module, role):
+    def __init__(self, module: ModuleType, role: _Role) -> None:
         self.module = module
         self.dispatch = Dispatch(module)
-        names = ("ready", "can_render", "render_candidate", "decode", "regular_path")
+        names: tuple[str, ...] = (
+            "ready",
+            "can_render",
+            "render_candidate",
+            "decode",
+            "regular_path",
+        )
         if role == "reference":
             names += ("reference_bytes",)
-        self.calls = tuple(
+        self.calls: tuple[tuple[str, FunctionType, CodeType], ...] = tuple(
             (name, getattr(module, name), getattr(module, name).__code__) for name in names
         )
 
-    def verify(self):
+    def verify(self) -> None:
         self.dispatch.verify()
         require(
             all(
@@ -129,6 +150,7 @@ class _Bindings:
 
 
 class _Session:
+    backend_name: ClassVar[str]
     __slots__ = (
         "_bindings",
         "_bound",
@@ -145,7 +167,7 @@ class _Session:
         "_thread",
     )
 
-    def __init__(self, role, bindings):
+    def __init__(self, role: _Role, bindings: _Bindings) -> None:
         self._bindings = bindings
         require(
             type(role) is str and role in ("reference", "native"),
@@ -157,12 +179,12 @@ class _Session:
         self._owner = token_hex(16)
         self._identity = (self._owner, self._role, self._thread, self._pid)
         self._bound = bindings
-        self._record = None
+        self._record: _Published | None = None
         self._source_bound = False
         self._closed = self._busy = self._failed = False
         self._reads = 0
 
-    def _guard(self):
+    def _guard(self) -> None:
         require(
             (self._owner, self._role, self._thread, self._pid) == self._identity
             and self._thread is current_thread()
@@ -196,7 +218,14 @@ class _Session:
                 "changed committed evidence",
             )
 
-    def render_composition(self, composition, *, expected_revision, output_dpi, device_scale):
+    def render_composition(
+        self,
+        composition: fc.FigureCompositionV1,
+        *,
+        expected_revision: int | None,
+        output_dpi: float,
+        device_scale: float,
+    ) -> bytes:
         require(not self._source_bound, "managed canvas owns this publication")
         record = self._stage(composition, expected_revision, output_dpi, device_scale)
         self._guard()
@@ -204,18 +233,24 @@ class _Session:
         return record.png
 
     @property
-    def diagnostics(self):
+    def diagnostics(self) -> tuple[()]:
         self._guard()
         return ()
 
     @property
-    def supported_extensions(self):
+    def supported_extensions(self) -> frozenset[str]:
         self._guard()
         return _EXTENSIONS if self._bindings.module.ready() is True else frozenset()
 
     def _stage(
-        self, composition, expected_revision, output_dpi, device_scale, *, check_source=None
-    ):
+        self,
+        composition: fc.FigureCompositionV1,
+        expected_revision: int | None,
+        output_dpi: float,
+        device_scale: float,
+        *,
+        check_source: Callable[[], None] | None = None,
+    ) -> _Published:
         """Return a checked detached record. The owner performs the final atomic swap."""
         self._guard()
         require(
@@ -225,7 +260,7 @@ class _Session:
         self._busy = True
         prior = self._record
 
-        def poison():
+        def poison() -> None:
             self._failed = True
 
         try:
@@ -254,9 +289,9 @@ class _Session:
                     for coordinate in fc._fraction_to_physical(
                         node.anchor, target.framebuffer_width, target.framebuffer_height
                     ):
-                        retained = fc._retained_logical(coordinate, 1)
+                        mapped = fc._retained_logical(coordinate, 1)
                         require(
-                            coordinate == 0 or retained != 0,
+                            coordinate == 0 or mapped != 0,
                             "retained anchor collapsed",
                         )
             generation = 0 if prior is None else prior.generation + 1
@@ -308,7 +343,7 @@ class _Session:
             )
             owned = _copy(composition)
 
-            def check():
+            def check() -> None:
                 require(
                     self._pid == getpid()
                     and current_thread() is self._thread
@@ -366,10 +401,12 @@ class _Session:
                     )
 
             check()
+            png: bytes
+            observations: Proof
             png, observations = backend.render_candidate(owned, target, check=check, poison=poison)
             check()
             require(type(png) is bytes and 0 < len(png) <= 80_000_000, "invalid PNG storage")
-            pixels = backend.decode(png, target)
+            pixels: NDArray[np.uint8] = backend.decode(png, target)
             require(
                 type(pixels) is np.ndarray
                 and pixels.dtype == np.uint8
@@ -382,6 +419,7 @@ class _Session:
                 type(observations) is dict and type(observations["items"]) is list,
                 "missing observations",
             )
+            observed: Mapping[str, object]
             for claimed, observed in zip(items, observations["items"], strict=True):
                 require(
                     type(observed) is dict
@@ -390,7 +428,7 @@ class _Session:
                 )
             verify(owned, target, self._role, png, observations, pixels)
             self._bindings.verify()
-            report = dict(
+            report: dict[str, object] = dict(
                 source_memory_bound=source_budget,
                 publication_bound=publication_budget,
                 prior_retained_bytes=retained,
@@ -446,25 +484,27 @@ class _Session:
         finally:
             self._busy = False
 
-    def __enter__(self):
+    def __enter__(self) -> Self:
         self._guard()
         return self
 
-    def __exit__(self, *exc):
+    def __exit__(self, *exc: object) -> None:
         self.close()
 
-    def _observation(self):
+    def _observation(self) -> bytes:
         self._guard()
         require(self._record is not None, "no committed figure")
+        assert self._record is not None
         return self._record.evidence
 
-    def capture(self):
+    def capture(self) -> bytes:
         self._guard()
         require(self._record is not None, "no committed figure")
+        assert self._record is not None
         self._reads += 1
         return self._record.png
 
-    def close(self):
+    def close(self) -> None:
         require(
             current_thread() is self._thread and self._pid == getpid() and not self._busy,
             "wrong thread or process, or reentrant closure",

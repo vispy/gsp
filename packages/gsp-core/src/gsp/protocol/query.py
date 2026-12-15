@@ -1044,7 +1044,11 @@ def _validate_optional_finite_pair(name: str, value: tuple[float, float] | None)
         _validate_finite_pair(name, value)
 
 
-def _validate_mixed_query(mapping, visual_coordinate, data_coordinate):
+def _validate_mixed_query(
+    mapping: CoordinateMapping2D | None,
+    visual_coordinate: tuple[float, float] | None,
+    data_coordinate: tuple[float, float] | None,
+) -> tuple[float, float] | None:
     if mapping is None:
         return visual_coordinate
     if type(mapping) is not CoordinateMapping2D:
@@ -1062,7 +1066,7 @@ def _validate_mixed_query(mapping, visual_coordinate, data_coordinate):
     ):
         raise ValueError("mixed visual_coordinate requires two finite real values")
     try:
-        pair = tuple(float(value) for value in visual_coordinate)
+        pair = (float(visual_coordinate[0]), float(visual_coordinate[1]))
     except (ValueError, OverflowError):
         raise ValueError("mixed visual_coordinate exceeds float64 representation") from None
     _validate_finite_pair("mixed visual_coordinate", pair)

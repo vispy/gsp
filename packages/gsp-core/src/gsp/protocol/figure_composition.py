@@ -7,6 +7,14 @@ Private arithmetic helpers are controls, not a frame/session or native API.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
+from typing import TYPE_CHECKING, Never, TypeGuard
+from numpy.typing import NDArray
+
+if TYPE_CHECKING:
+    from .canvas_size import ResolvedCanvas
+    from .scales import AxisScale
+
 import base64
 import binascii
 from dataclasses import dataclass, fields, is_dataclass, replace
@@ -56,12 +64,11 @@ class Origin(str, Enum):
 
 class _Value:
     __slots__ = ()
-    __hash__ = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         _validate(self, normalize=True)
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         _validate(self)
         if type(self) is not type(other):
             return NotImplemented
@@ -121,7 +128,7 @@ class FigureImageV1(_Value):
     x_px: int
     y_px: int
     origin: Origin
-    rgba8: np.ndarray
+    rgba8: NDArray[np.uint8]
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -139,7 +146,21 @@ class FigureCompositionV1(_Value):
     scene: Scene | None
 
 
-_TAGS = (
+type _Item = FigurePanelV1 | FigureTextV1 | FigureLineV1 | FigureImageV1
+type _Record = _Item | FigureCompositionV1 | FigureProgramV1 | FigureCanvasV1
+type _Header = tuple[str, str, float, int]
+type _WireImage = tuple[int, int, str]
+
+
+def _exact[T](value: object, cls: type[T]) -> TypeGuard[T]:
+    return type(value) is cls
+
+
+def _is_record(value: object) -> TypeGuard[_Record]:
+    return any(type(value) is candidate for candidate in _RECORDS)
+
+
+_TAGS: tuple[tuple[str, type[_Item]], ...] = (
     ("panel", FigurePanelV1),
     ("text", FigureTextV1),
     ("line", FigureLineV1),
@@ -148,17 +169,19 @@ _TAGS = (
 _RECORDS = (FigureCompositionV1, FigureProgramV1, FigureCanvasV1, *(cls for _, cls in _TAGS))
 
 
-def _initialized(value, cls, stage):
-    if type(value) is not cls:
+def _initialized[T](value: object, cls: type[T], stage: str) -> T:
+    if not _exact(value, cls):
         raise TypeError(f"{stage}: exact {cls.__name__} required")
     try:
+        assert is_dataclass(cls)
         for f in fields(cls):
             object.__getattribute__(value, f.name)
     except AttributeError:
         raise TypeError(f"{stage}: uninitialized {cls.__name__}") from None
+    return value
 
 
-def _real(value, stage):
+def _real(value: object, stage: str) -> float:
     if type(value) is not int and type(value) is not float:
         raise TypeError(f"{stage}: plain binary64 real required")
     if type(value) is int and not -(2**53) <= value <= 2**53:
@@ -172,7 +195,7 @@ def _real(value, stage):
     return 0.0 if result == 0 else result
 
 
-def _int(value, stage, low, high):
+def _int(value: object, stage: str, low: int, high: int) -> int:
     if type(value) is not int:
         raise TypeError(f"{stage}: plain integer required")
     if not low <= value <= high:
@@ -180,14 +203,15 @@ def _int(value, stage, low, high):
     return value
 
 
-def _id(value, stage):
+def _id(value: object, stage: str) -> str:
     if type(value) is not str:
         raise TypeError(f"{stage}: plain ID string required")
     if re.fullmatch(r"[A-Za-z][A-Za-z0-9_.:-]{0,127}", value) is None:
         raise ValueError(f"{stage}: invalid ID {value!r}")
+    return value
 
 
-def _tuple(value, stage, low, high):
+def _tuple[T](value: tuple[T, ...], stage: str, low: int, high: int) -> tuple[T, ...]:
     if type(value) is not tuple:
         raise TypeError(f"{stage}: exact tuple required")
     if not low <= len(value) <= high:
@@ -195,12 +219,12 @@ def _tuple(value, stage, low, high):
     return value
 
 
-def _enum(value, cls, stage):
+def _enum(value: object, cls: type[Enum], stage: str) -> None:
     if type(value) is not cls or not any(value is member for member in cls):
         raise TypeError(f"{stage}: exact {cls.__name__} member required")
 
 
-def _text(value, stage):
+def _text(value: object, stage: str) -> int:
     if type(value) is not str:
         raise TypeError(f"{stage}: plain UTF-8 string required")
     if not 1 <= len(value) <= 1024:
@@ -216,7 +240,9 @@ def _text(value, stage):
     return len(encoded)
 
 
-def _numbers(value, stage, count, low, high, normalize):
+def _numbers(
+    value: tuple[object, ...], stage: str, count: int, low: float, high: float, normalize: bool
+) -> tuple[float, ...]:
     original = _tuple(value, stage, count, count)
     result = tuple(_real(v, stage) for v in original)
     if any(not low <= v <= high for v in result):
@@ -228,14 +254,14 @@ def _numbers(value, stage, count, low, high, normalize):
     return result
 
 
-def _owned(value):
-    owner = value
+def _owned(value: NDArray[np.generic]) -> bool:
+    owner: object = value
     while type(owner) is np.ndarray and owner.base is not None:
         owner = owner.base
     return type(owner) is bytes and not value.flags.writeable
 
 
-def _image(value, stage, owned):
+def _image(value: object, stage: str, owned: bool) -> int:
     if type(value) is not np.ndarray:
         raise TypeError(f"{stage}: exact ndarray required")
     if (
@@ -253,15 +279,15 @@ def _image(value, stage, owned):
         raise ValueError(f"{stage}: aligned C-order input required")
     if owned and not _owned(value):
         raise ValueError(f"{stage}: immutable byte-owned storage required")
-    return h * w
+    return int(h * w)
 
 
-def _header(kind, value):
-    ident = value.panel_id if kind == "panel" else value.id
+def _header(kind: str, value: _Item) -> _Header:
+    ident = value.panel_id if isinstance(value, FigurePanelV1) else value.id
     return kind, ident, value.z, value.ordinal
 
 
-def _headers(program_id, headers):
+def _headers(program_id: str, headers: list[_Header]) -> None:
     ids, ordinals = {program_id}, []
     for kind, ident, z, ordinal in headers:
         if ident in ids:
@@ -280,14 +306,16 @@ def _headers(program_id, headers):
         )
 
 
-def _validate(value, *, normalize=False):
+def _validate(value: object, *, normalize: bool = False) -> None:
     cls = type(value)
-    if not any(cls is candidate for candidate in _RECORDS):
+    if not _is_record(value):
         raise TypeError("figure record: exact approved record required")
     _initialized(value, cls, cls.__name__)
     stage = cls.__name__
 
-    def number(name, low=None, high=None, positive=False):
+    def number(
+        name: str, low: float | None = None, high: float | None = None, positive: bool = False
+    ) -> None:
         original = getattr(value, name)
         real = _real(original, f"{stage}.{name}")
         if (
@@ -301,19 +329,19 @@ def _validate(value, *, normalize=False):
         elif type(original) is not float or (original == 0 and math.copysign(1, original) < 0):
             raise TypeError(f"{stage}.{name}: canonical stored float required")
 
-    def tuple_numbers(name, count, low, high):
+    def tuple_numbers(name: str, count: int, low: float, high: float) -> None:
         result = _numbers(getattr(value, name), f"{stage}.{name}", count, low, high, normalize)
         if normalize:
             object.__setattr__(value, name, result)
 
-    if cls is FigureCanvasV1:
+    if isinstance(value, FigureCanvasV1):
         number("width_ref_px", high=16384, positive=True)
         number("height_ref_px", high=16384, positive=True)
         number("reference_dpi", low=1, high=2400)
-    elif cls is FigureCompositionV1:
+    elif isinstance(value, FigureCompositionV1):
         _expect(value.program, FigureProgramV1, "composition.program")
         _composition_scene(value.program, value.scene)
-    elif cls is FigureProgramV1:
+    elif isinstance(value, FigureProgramV1):
         _id(value.id, "program.id")
         _int(value.revision, "program.revision", 0, _U63)
         _expect(value.canvas, FigureCanvasV1, "program.canvas")
@@ -328,23 +356,23 @@ def _validate(value, *, normalize=False):
                 raise TypeError(f"program {value.id}: unknown exact item type")
             _validate(item)
             headers.append(_header(kind, item))
-            if kind == "image":
+            if isinstance(item, FigureImageV1):
                 pixels += item.rgba8.shape[0] * item.rgba8.shape[1]
-            elif kind == "text":
+            elif isinstance(item, FigureTextV1):
                 text_bytes += _text(item.text, f"text {item.id}")
         if pixels > _MAX_PIXELS or text_bytes > 8192:
             raise ValueError(f"program {value.id}: aggregate hidden image/text budget exceeded")
         _headers(value.id, headers)
     else:
-        ident = "panel_id" if cls is FigurePanelV1 else "id"
+        ident = "panel_id" if isinstance(value, FigurePanelV1) else "id"
         _id(getattr(value, ident), f"{stage}.{ident}")
         number("z")
         _int(value.ordinal, f"{stage}.ordinal", 0, 65535)
-        if cls is FigurePanelV1:
+        if isinstance(value, FigurePanelV1):
             return
         if type(value.visible) is not bool:
             raise TypeError(f"{stage}.visible: exact bool required")
-        if cls is FigureTextV1:
+        if isinstance(value, FigureTextV1):
             tuple_numbers("anchor", 2, -16, 16)
             _text(value.text, f"text {value.id}")
             for name, enum in (
@@ -356,7 +384,7 @@ def _validate(value, *, normalize=False):
                 _enum(getattr(value, name), enum, f"text {value.id}.{name}")
             number("size_pt", high=512, positive=True)
             tuple_numbers("rgba", 4, 0, 1)
-        elif cls is FigureLineV1:
+        elif isinstance(value, FigureLineV1):
             tuple_numbers("start", 2, -16, 16)
             tuple_numbers("end", 2, -16, 16)
             if value.start == value.end:
@@ -376,25 +404,25 @@ def _validate(value, *, normalize=False):
                 object.__setattr__(value, "rgba8", snapshot)
 
 
-def _expect(value, cls, stage):
-    _initialized(value, cls, stage)
-    _validate(value)
-    return value
+def _expect[T](value: object, cls: type[T], stage: str) -> T:
+    record = _initialized(value, cls, stage)
+    _validate(record)
+    return record
 
 
-def _equal(a, b):
+def _equal(a: object, b: object) -> bool:
     if type(a) is not type(b):
         return False
-    if type(a) is np.ndarray:
+    if type(a) is np.ndarray and type(b) is np.ndarray:
         return a.dtype == b.dtype and a.shape == b.shape and a.tobytes() == b.tobytes()
-    if is_dataclass(type(a)):
-        return all(_equal(getattr(a, f.name), getattr(b, f.name)) for f in fields(a))
-    if type(a) is tuple:
+    if is_dataclass(cls := type(a)):
+        return all(_equal(getattr(a, f.name), getattr(b, f.name)) for f in fields(cls))
+    if type(a) is tuple and type(b) is tuple:
         return len(a) == len(b) and all(_equal(x, y) for x, y in zip(a, b))
     return a == b
 
 
-def _matches(value, expected):
+def _matches(value: object, expected: object) -> bool:
     """Closed expected-value traversal before any legacy validation method runs."""
     if type(expected) is float:
         try:
@@ -407,15 +435,15 @@ def _matches(value, expected):
         return True
     if isinstance(expected, Enum):
         return value is expected
-    if is_dataclass(type(expected)):
+    if is_dataclass(cls := type(expected)):
         try:
             return all(
                 _matches(object.__getattribute__(value, f.name), getattr(expected, f.name))
-                for f in fields(expected)
+                for f in fields(cls)
             )
         except AttributeError:
             return False
-    if type(expected) is tuple:
+    if type(expected) is tuple and type(value) is tuple:
         return len(value) == len(expected) and all(_matches(a, b) for a, b in zip(value, expected))
     if (
         type(expected) is str
@@ -427,7 +455,9 @@ def _matches(value, expected):
     return False
 
 
-def _base_array(value, shape, dtype_kinds, stage):
+def _base_array(
+    value: object, shape: tuple[int, ...], dtype_kinds: tuple[str, ...], stage: str
+) -> None:
     if type(value) is not np.ndarray:
         raise TypeError(f"{stage}: exact ndarray required")
     if (
@@ -447,10 +477,11 @@ def _base_array(value, shape, dtype_kinds, stage):
         raise ValueError(f"{stage}: nonfinite array")
 
 
-def _path(value):
-    from .visuals import PathVisual, CoordinateSpace, PathCoverage, StrokeCap, StrokeJoin
+def _path(visual: object) -> None:
+    from .visuals import PathVisual, CoordinateSpace, StrokeCap, StrokeJoin
+    from .path_paint import PathCoverage
 
-    _initialized(value, PathVisual, "base visual")
+    value = _initialized(visual, PathVisual, "base visual")
     _id(value.id, "base path.id")
     if (
         value.coordinate_space is not CoordinateSpace.DATA
@@ -480,6 +511,7 @@ def _path(value):
     colors = value.colors
     allowed = (*native_float, np.dtype(np.uint8).str)
     _base_array(colors, (paths, 4), allowed, "base colors")
+    assert colors is not None
     if colors.dtype != np.dtype(np.uint8) and np.any((colors < 0) | (colors > 1)):
         raise ValueError("base colors: floating RGBA outside [0,1]")
     if type(value.widths) is np.ndarray:
@@ -490,7 +522,7 @@ def _path(value):
         raise ValueError("base widths: negative")
 
 
-def _canonical_scale(value, stage):
+def _canonical_scale(value: object, stage: str) -> AxisScale:
     """Use independent authority, never the incoming graph's shared defaults."""
     from .scales import AxisScale
 
@@ -509,7 +541,7 @@ def _canonical_scale(value, stage):
     return expected
 
 
-def _composition_scene(program, scene):
+def _composition_scene(program: FigureProgramV1, scene: Scene | None) -> None:
     from .canvas_size import CanvasSize, CanvasSizePolicy
     from .layout import (
         ExplicitPanelLayoutV1,
@@ -556,8 +588,7 @@ def _composition_scene(program, scene):
     bg = _numbers(scene.background_rgba, "base background", 4, 0, 1, False)
     if bg != program.background_rgba:
         raise ValueError("composition: base/program background mismatch")
-    _initialized(scene.canvas_size, CanvasSize, "base canvas")
-    size = scene.canvas_size
+    size = _initialized(scene.canvas_size, CanvasSize, "base canvas")
     if (
         size.policy is not CanvasSizePolicy.REFERENCE_PX
         or size.requested_device_scale is not None
@@ -584,8 +615,7 @@ def _composition_scene(program, scene):
         entities.add(panel.id)
     if ordered_panels != tuple(p.id for p in panels):
         raise ValueError("composition: panel paint references/order must match base panels exactly")
-    _initialized(scene.panel_layout, ExplicitPanelLayoutV1, "base layout")
-    layout = scene.panel_layout
+    layout = _initialized(scene.panel_layout, ExplicitPanelLayoutV1, "base layout")
     if (
         type(layout.kind) is not str
         or layout.kind != EXPLICIT_PANEL_LAYOUT_V1_KIND
@@ -624,10 +654,15 @@ def _composition_scene(program, scene):
         yr = _numbers(view.y_range, "base y_range", 2, -float("inf"), float("inf"), True)
         if any(not math.isfinite(pair[1] - pair[0]) or pair[0] == pair[1] for pair in (xr, yr)):
             raise ValueError(f"base view {view.id}: nonfinite or collapsed range difference")
-        expected = View2D(
-            view.id, view.panel_id, x_range=xr, y_range=yr, x_scale=trusted_x, y_scale=trusted_y
+        expected_view = View2D(
+            view.id,
+            view.panel_id,
+            x_range=(xr[0], xr[1]),
+            y_range=(yr[0], yr[1]),
+            x_scale=trusted_x,
+            y_scale=trusted_y,
         )
-        if not _matches(view, expected):
+        if not _matches(view, expected_view):
             raise ValueError(
                 f"base view {view.id}: default primary linear Cartesian profile required"
             )
@@ -647,26 +682,26 @@ def _composition_scene(program, scene):
             _id(getattr(attachment, name), f"base attachment.{name}")
         if type(attachment.z_order) is not int or type(attachment.visible) is not bool:
             raise TypeError("base attachment: plain z_order/visible required")
-        expected = VisualAttachment(
+        expected_attachment = VisualAttachment(
             attachment.visual_id,
             attachment.panel_id,
             attachment.view_id,
             attachment.z_order,
             attachment.visible,
         )
-        if not _matches(attachment, expected):
+        if not _matches(attachment, expected_attachment):
             raise ValueError("base attachment: default clip/interpolation with no domains required")
     for guide in _tuple(scene.axis_guides, "base axis guides", 0, 2 * len(views)):
         _initialized(guide, AxisGuide, "base axis guide")
         _id(guide.id, "base guide.id")
         _id(guide.view_id, "base guide.view_id")
         if guide.dimension is AxisDimension.X and guide.side is AxisSide.BOTTOM:
-            expected = AxisGuide(guide.id, guide.view_id, AxisDimension.X, AxisSide.BOTTOM)
+            expected_guide = AxisGuide(guide.id, guide.view_id, AxisDimension.X, AxisSide.BOTTOM)
         elif guide.dimension is AxisDimension.Y and guide.side is AxisSide.LEFT:
-            expected = AxisGuide(guide.id, guide.view_id, AxisDimension.Y, AxisSide.LEFT)
+            expected_guide = AxisGuide(guide.id, guide.view_id, AxisDimension.Y, AxisSide.LEFT)
         else:
             raise ValueError("base guide: only default primary bottom/left guides required")
-        if not _matches(guide, expected):
+        if not _matches(guide, expected_guide):
             raise ValueError(
                 f"base guide {guide.id}: nondefault/secondary/alternate tick profile unsupported"
             )
@@ -674,12 +709,12 @@ def _composition_scene(program, scene):
             raise ValueError("base guide: duplicate/root ID")
         entities.add(guide.id)
     for item in program.items:
-        if type(item) is not FigurePanelV1 and item.id in entities:
+        if not isinstance(item, FigurePanelV1) and item.id in entities:
             raise ValueError(f"figure item {item.id}: base entity ID collision")
     replace(scene)  # Existing complete graph validation after all operands are inert.
 
 
-def required_figure_capabilities(composition):
+def required_figure_capabilities(composition: FigureCompositionV1) -> tuple[str, ...]:
     _expect(composition, FigureCompositionV1, "capabilities.composition")
     program = composition.program
     result = [
@@ -705,7 +740,7 @@ def required_figure_capabilities(composition):
     return tuple(result)
 
 
-def _record(data, keys, stage):
+def _record(data: object, keys: Iterable[str], stage: str) -> dict[str, object]:
     if type(data) is not dict:
         raise TypeError(f"{stage}: exact dictionary required")
     expected = set(keys)
@@ -718,7 +753,7 @@ def _record(data, keys, stage):
     return dict(data)
 
 
-def _list(value, stage, low, high):
+def _list(value: object, stage: str, low: int, high: int) -> list[object]:
     if type(value) is not list:
         raise TypeError(f"{stage}: exact JSON list required")
     if not low <= len(value) <= high:
@@ -726,11 +761,13 @@ def _list(value, stage, low, high):
     return value
 
 
-def _wire_tuple(value, stage, count, low, high):
+def _wire_tuple(
+    value: object, stage: str, count: int, low: float, high: float
+) -> tuple[float, ...]:
     return _numbers(tuple(_list(value, stage, count, count)), stage, count, low, high, True)
 
 
-def _wire_enum(value, cls, stage):
+def _wire_enum(value: object, cls: type[Enum], stage: str) -> Enum:
     if type(value) is not str:
         raise TypeError(f"{stage}: plain enum wire string required")
     try:
@@ -739,7 +776,7 @@ def _wire_enum(value, cls, stage):
         raise ValueError(f"{stage}: unknown enum value") from None
 
 
-def _wire_size(value):
+def _wire_size(value: object) -> int:
     """Size of compact UTF-8 JSON, without copying large base64 strings again."""
     if type(value) is str:
         if value.isascii() and '"' not in value and "\\" not in value:
@@ -756,12 +793,12 @@ def _wire_size(value):
     return len(json.dumps(value, allow_nan=False))
 
 
-def figure_program_to_dict(program):
+def figure_program_to_dict(program: FigureProgramV1) -> dict[str, object]:
     _expect(program, FigureProgramV1, "figure_program_to_dict")
     items = []
     for value in program.items:
         kind = next(tag for tag, cls in _TAGS if type(value) is cls)
-        item = {"kind": kind}
+        item: dict[str, object] = {"kind": kind}
         for f in fields(value):
             v = getattr(value, f.name)
             if f.name == "rgba8":
@@ -777,7 +814,7 @@ def figure_program_to_dict(program):
                 v = v.value
             item[f.name] = v
         items.append(item)
-    result = {
+    result: dict[str, object] = {
         "schema": _SCHEMA,
         "id": program.id,
         "revision": str(program.revision),
@@ -790,8 +827,8 @@ def figure_program_to_dict(program):
     return result
 
 
-def _wire_image(data, stage):
-    data = _record(data, ("height", "width", "data"), stage)
+def _wire_image(raw: object, stage: str) -> _WireImage:
+    data = _record(raw, ("height", "width", "data"), stage)
     h = _int(data["height"], f"{stage}.height", 1, 8192)
     w = _int(data["width"], f"{stage}.width", 1, 8192)
     if h * w > _MAX_PIXELS:
@@ -812,7 +849,12 @@ def _wire_image(data, stage):
     return h, w, text
 
 
-def figure_program_from_dict(mapping):
+def _from_fields[T: _Value](constructor: Callable[..., T], values: dict[str, object]) -> T:
+    # _record checks exact field names. Each constructor validates its values in __post_init__.
+    return constructor(**values)
+
+
+def figure_program_from_dict(mapping: object) -> FigureProgramV1:
     data = _record(
         mapping,
         ("schema", "id", "revision", "canvas", "background_rgba", "items"),
@@ -822,21 +864,26 @@ def figure_program_from_dict(mapping):
         raise TypeError("figure program.schema: plain string required")
     if data["schema"] != _SCHEMA:
         raise ValueError("figure program.schema: unknown tag")
-    _id(data["id"], "program.id")
+    program_id = _id(data["id"], "program.id")
     revision = data["revision"]
     if type(revision) is not str:
         raise TypeError("program.revision: canonical decimal string required")
     if re.fullmatch(r"0|[1-9][0-9]{0,18}", revision) is None:
         raise ValueError("program.revision: canonical ASCII u63 decimal required")
     revision = _int(int(revision), "program.revision", 0, _U63)
-    canvas = FigureCanvasV1(
-        **_record(data["canvas"], (f.name for f in fields(FigureCanvasV1)), "program.canvas")
+    canvas = _from_fields(
+        FigureCanvasV1,
+        _record(data["canvas"], (f.name for f in fields(FigureCanvasV1)), "program.canvas"),
     )
     background = _wire_tuple(data["background_rgba"], "background_rgba", 4, 0, 1)
     if background[3] != 1:
         raise ValueError("program.background_rgba: opaque background required")
     raw_items = _list(data["items"], "program.items", 1, 64)
-    prepared, headers, total_pixels, total_text = [], [], 0, 0
+    prepared: list[
+        FigurePanelV1 | FigureTextV1 | FigureLineV1 | tuple[dict[str, object], _WireImage]
+    ] = []
+    headers: list[_Header] = []
+    total_pixels = total_text = 0
     # Complete bounded primitive/header validation precedes any image decode/copy.
     for raw in raw_items:
         if type(raw) is not dict:
@@ -853,6 +900,7 @@ def figure_program_from_dict(mapping):
             raise ValueError("program.item.kind: unknown tag")
         item = _record(raw, ("kind", *(f.name for f in fields(cls))), f"item {kind}")
         del item["kind"]
+        value: FigureTextV1 | FigureLineV1 | FigurePanelV1
         if cls is FigureTextV1:
             item["anchor"] = _wire_tuple(item["anchor"], "text.anchor", 2, -16, 16)
             item["rgba"] = _wire_tuple(item["rgba"], "text.rgba", 4, 0, 1)
@@ -863,20 +911,20 @@ def figure_program_from_dict(mapping):
                 ("vertical", Vertical),
             ):
                 item[name] = _wire_enum(item[name], enum, f"text.{name}")
-            value = cls(**item)
+            value = _from_fields(FigureTextV1, item)
             total_text += _text(value.text, f"text {value.id}")
         elif cls is FigureLineV1:
             for name in ("start", "end"):
                 item[name] = _wire_tuple(item[name], f"line.{name}", 2, -16, 16)
             item["rgba"] = _wire_tuple(item["rgba"], "line.rgba", 4, 0, 1)
             item["cap"] = _wire_enum(item["cap"], Cap, "line.cap")
-            value = cls(**item)
+            value = _from_fields(FigureLineV1, item)
         elif cls is FigurePanelV1:
-            value = cls(**item)
+            value = _from_fields(FigurePanelV1, item)
         else:
-            _id(item["id"], "image.id")
-            item["z"] = _real(item["z"], "image.z")
-            _int(item["ordinal"], "image.ordinal", 0, 65535)
+            image_id = _id(item["id"], "image.id")
+            item["z"] = z = _real(item["z"], "image.z")
+            ordinal = _int(item["ordinal"], "image.ordinal", 0, 65535)
             if type(item["visible"]) is not bool:
                 raise TypeError("image.visible: exact bool required")
             _int(item["x_px"], "image.x_px", -_MAX_PIXELS, _MAX_PIXELS)
@@ -885,33 +933,34 @@ def figure_program_from_dict(mapping):
             image = _wire_image(item.pop("rgba8"), f"image {item['id']}.rgba8")
             total_pixels += image[0] * image[1]
             prepared.append((item, image))
-            headers.append((kind, item["id"], item["z"], item["ordinal"]))
+            headers.append((kind, image_id, z, ordinal))
             continue
         prepared.append(value)
         headers.append(_header(kind, value))
     if total_pixels > _MAX_PIXELS or total_text > 8192:
         raise ValueError("program: aggregate hidden image/text budget exceeded before decode")
-    _headers(data["id"], headers)
+    _headers(program_id, headers)
     if _wire_size(data) > _MAX_WIRE:
         raise ValueError("figure program: canonical wire byte budget exceeded")
-    items = []
-    for value in prepared:
-        if type(value) is tuple:
-            item, (h, w, text) = value
+    items: list[_Item] = []
+    for entry in prepared:
+        if isinstance(entry, tuple):
+            item, (h, w, text) = entry
             try:
                 decoded = base64.b64decode(text.encode("ascii"), validate=True)
             except (UnicodeEncodeError, binascii.Error):
                 raise ValueError(f"image {item['id']}: invalid standard padded base64") from None
             if len(decoded) != 4 * h * w or base64.b64encode(decoded).decode("ascii") != text:
                 raise ValueError(f"image {item['id']}: noncanonical base64 or decoded length")
-            value = FigureImageV1(
-                **item, rgba8=np.frombuffer(decoded, dtype=np.uint8).reshape((h, w, 4))
-            )
-        items.append(value)
-    return FigureProgramV1(data["id"], revision, canvas, background, tuple(items))
+            item["rgba8"] = np.frombuffer(decoded, dtype=np.uint8).reshape((h, w, 4))
+            items.append(_from_fields(FigureImageV1, item))
+        else:
+            items.append(entry)
+    r, g, b, a = background
+    return FigureProgramV1(program_id, revision, canvas, (r, g, b, a), tuple(items))
 
 
-def _figure_program_from_json(text):
+def _figure_program_from_json(text: str) -> FigureProgramV1:
     """Private text boundary: duplicate names are detectable only before dicts exist."""
     if type(text) is not str:
         raise TypeError("figure JSON: exact string required")
@@ -924,7 +973,7 @@ def _figure_program_from_json(text):
     if len(encoded) > _MAX_WIRE:
         raise ValueError("figure JSON: input byte budget exceeded")
 
-    def pairs(values):
+    def pairs(values: list[tuple[str, object]]) -> dict[str, object]:
         result = {}
         for key, value in values:
             if key in result:
@@ -932,7 +981,7 @@ def _figure_program_from_json(text):
             result[key] = value
         return result
 
-    def constant(value):
+    def constant(value: str) -> Never:
         raise ValueError(f"figure JSON: nonfinite constant {value}")
 
     try:
@@ -942,12 +991,14 @@ def _figure_program_from_json(text):
     return figure_program_from_dict(mapping)
 
 
-def _paint_order(program):
+def _paint_order(program: FigureProgramV1) -> tuple[_Item, ...]:
     _expect(program, FigureProgramV1, "paint order")
     return tuple(sorted(program.items, key=lambda item: (item.z, item.ordinal)))
 
 
-def _resolve_target(canvas, output_dpi, device_scale):
+def _resolve_target(
+    canvas: FigureCanvasV1, output_dpi: float, device_scale: float
+) -> ResolvedCanvas:
     """Existing REFERENCE_PX arithmetic; never apply DPR to raster DPI twice."""
     from .canvas_size import CanvasSize
 
@@ -976,14 +1027,14 @@ def _resolve_target(canvas, output_dpi, device_scale):
     return resolved
 
 
-def _fraction_to_physical(point, width, height):
+def _fraction_to_physical(point: tuple[float, ...], width: int, height: int) -> tuple[float, float]:
     point = _numbers(point, "fraction point", 2, -16, 16, True)
     _int(width, "physical width", 1, 16384)
     _int(height, "physical height", 1, 16384)
     return point[0] * width, (1 - point[1]) * height
 
 
-def _points_to_physical(value, output_dpi):
+def _points_to_physical(value: float, output_dpi: float) -> float:
     p, dpi = _real(value, "points"), _real(output_dpi, "output_dpi")
     if not 0 < p <= 512 or not 1 <= dpi <= 2400:
         raise ValueError("points: invalid point length or DPI")
@@ -993,7 +1044,7 @@ def _points_to_physical(value, output_dpi):
     return result
 
 
-def _retained_logical(physical, physical_per_logical):
+def _retained_logical(physical: float, physical_per_logical: float) -> float:
     """Control retained binary32 mapping against the 1/64 physical-pixel budget."""
     physical = _real(physical, "physical coordinate")
     factor = _real(physical_per_logical, "physical/native logical factor")
@@ -1010,7 +1061,9 @@ def _retained_logical(physical, physical_per_logical):
     return retained
 
 
-def _image_clip(image, width, height):
+def _image_clip(
+    image: FigureImageV1, width: int, height: int
+) -> tuple[tuple[int, int, int, int], tuple[int, int, int]] | None:
     """Return destination edges and (source column, source row at top, row step)."""
     _expect(image, FigureImageV1, "image arithmetic")
     _int(width, "physical width", 1, 16384)
