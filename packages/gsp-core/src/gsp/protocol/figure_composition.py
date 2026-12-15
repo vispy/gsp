@@ -146,10 +146,12 @@ class FigureCompositionV1(_Value):
     scene: Scene | None
 
 
-type _Item = FigurePanelV1 | FigureTextV1 | FigureLineV1 | FigureImageV1
-type _Record = _Item | FigureCompositionV1 | FigureProgramV1 | FigureCanvasV1
-type _Header = tuple[str, str, float, int]
-type _WireImage = tuple[int, int, str]
+# Keep these aliases eager. Lazy type statements emit module-level code objects
+# that the installed composition verifier expects to match live functions.
+_Item = FigurePanelV1 | FigureTextV1 | FigureLineV1 | FigureImageV1
+_Record = _Item | FigureCompositionV1 | FigureProgramV1 | FigureCanvasV1
+_Header = tuple[str, str, float, int]
+_WireImage = tuple[int, int, str]
 
 
 def _exact[T](value: object, cls: type[T]) -> TypeGuard[T]:
