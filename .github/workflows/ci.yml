@@ -66,6 +66,8 @@ jobs:
           mkdir -p "$wheel_tests"
           cp -R "$GITHUB_WORKSPACE/packages" "$wheel_tests/packages"
           cp -R "$GITHUB_WORKSPACE/conformance" "$wheel_tests/conformance"
+          mkdir -p "$wheel_tests/specs"
+          cp -R "$GITHUB_WORKSPACE/specs/schemas" "$wheel_tests/specs/schemas"
           cd "$wheel_tests"
           env -u PYTHONPATH PYTHONNOUSERSITE=1 "$RUNNER_TEMP/gsp-wheel-venv/bin/python" - <<PY
           import pathlib
