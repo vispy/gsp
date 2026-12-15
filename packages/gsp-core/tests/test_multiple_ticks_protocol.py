@@ -54,8 +54,12 @@ def test_multiple_spec_validation():
     with pytest.raises(ValueError, match="label_format applies"):
         TickSpec(label_format=TickLabelFormat.fixed(1), minor=MinorTickSpec.auto_linear())
     with pytest.raises(ValueError, match="label_format applies"):
-        TickSpec(kind=TickSpecKind.EXPLICIT, explicit_values=(1.0,), target_count=None,
-                 label_format=TickLabelFormat.fixed(1))
+        TickSpec(
+            kind=TickSpecKind.EXPLICIT,
+            explicit_values=(1.0,),
+            target_count=None,
+            label_format=TickLabelFormat.fixed(1),
+        )
     # Formatted automatic linear ticks are a valid spec.
     TickSpec(label_format=TickLabelFormat.percent(1.0))
 
@@ -81,7 +85,12 @@ def test_reference_labels_follow_matplotlib_rules():
     # Values generated from Matplotlib 3.11.2 (3a evidence golden.json).
     fixed = TickLabelFormat.fixed(0)
     assert [fixed.format(x, 0, 1) for x in (-0.0, -0.4, 0.4, -12.5, 13.5)] == [
-        f"{MINUS}0", f"{MINUS}0", "0", f"{MINUS}12", "14"]
+        f"{MINUS}0",
+        f"{MINUS}0",
+        "0",
+        f"{MINUS}12",
+        "14",
+    ]
     assert TickLabelFormat.fixed(0, ascii_minus=True).format(-0.4, 0, 1) == "-0"
     pct = TickLabelFormat.percent(1.0)
     assert pct.format(-1e-5, 0.0, 1.0) == f"{MINUS}0%"  # span 100%: 0 decimals, sign kept
@@ -106,7 +115,15 @@ def test_reference_multiple_locator_matches_matplotlib():
         0.20000000000000004
     )
     assert drawn_in_view(multiple_tick_values(2.5, -1.25, -10.0, 10.0), -10.0, 10.0) == (
-        -8.75, -6.25, -3.75, -1.25, 1.25, 3.75, 6.25, 8.75)
+        -8.75,
+        -6.25,
+        -3.75,
+        -1.25,
+        1.25,
+        3.75,
+        6.25,
+        8.75,
+    )
     assert drawn_in_view(multiple_tick_values(0.3, 0.1, -1.0, 1.0), -1.0, 1.0)[0] == (
         -0.7999999999999999
     )
@@ -123,5 +140,11 @@ def test_guides_restrict_label_formats_to_primary_linear():
     from gsp.protocol import AxisDomain  # noqa: F401 - availability only
 
     with pytest.raises(ValueError, match="primary guides only"):
-        AxisGuide("g", "v", AxisDimension.X, AxisSide.BOTTOM,
-                  tick_spec=TickSpec(label_format=TickLabelFormat.fixed(1)), domain_id="d")
+        AxisGuide(
+            "g",
+            "v",
+            AxisDimension.X,
+            AxisSide.BOTTOM,
+            tick_spec=TickSpec(label_format=TickLabelFormat.fixed(1)),
+            domain_id="d",
+        )

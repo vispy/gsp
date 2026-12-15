@@ -1,6 +1,6 @@
 [project]
 name = "gsp-core"
-version = "0.2.0a1"
+version = "1.0.0a1"
 description = "Backend-independent graphics session protocol for scientific visualization."
 readme = "README.md"
 license = "BSD-3-Clause"

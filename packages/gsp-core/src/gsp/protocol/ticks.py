@@ -491,4 +491,3 @@ def drawn_in_view(values: tuple[float, ...], vmin: float, vmax: float) -> tuple[
     lo, hi = sorted((vmin, vmax))
     rtol = (hi - lo) * 1e-10
     return tuple(v for v in values if lo - rtol <= v <= hi + rtol)
-

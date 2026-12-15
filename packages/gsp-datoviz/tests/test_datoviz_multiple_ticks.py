@@ -213,9 +213,7 @@ def test_formatted_automatic_labels_follow_the_reference_rule():
     good = tuple(fmt.format(v, 0.0, 0.35) for v in values)
     assert good[1] == "5.0%" and good[6] == "30.0%"  # span 35%: one decimal
     spec = TickSpec(label_format=fmt)
-    verify_committed_major_ticks(
-        _dvz(values=values, labels=good), [_check(spec, "y")]
-    )
+    verify_committed_major_ticks(_dvz(values=values, labels=good), [_check(spec, "y")])
     bad = ("0%",) + good[1:]  # wrong decimals for the view
     with pytest.raises(DatovizV04Unsupported, match=COMMITTED_TICKS_MISMATCH):
         verify_committed_major_ticks(_dvz(values=values, labels=bad), [_check(spec, "y")])
@@ -227,7 +225,10 @@ def test_minor_within_twice_the_tolerance_of_a_major_is_refused():
     labels = tuple(str(int(v)) for v in majors)
     minors = (0.99985, 1.9997000000000003)
     spec = _spec(
-        base=1.0, source_values=majors, source_labels=labels, minor_base=0.99985,
+        base=1.0,
+        source_values=majors,
+        source_labels=labels,
+        minor_base=0.99985,
         source_minor_values=minors,
     )
     dvz = _dvz(values=majors, labels=labels, minors=minors)

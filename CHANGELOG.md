@@ -1,7 +1,6 @@
 # Changelog
 
-This file records user-visible GSP changes. The project is not yet published; `0.2.0a1` describes
-the current experimental candidate rather than a package-index release.
+The first GSP developer preview is planned as `1.0.0a1`. The packages are unpublished.
 
 ## Unreleased
 

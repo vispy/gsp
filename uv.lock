@@ -250,7 +250,7 @@ wheels = [
 
 [[package]]
 name = "gsp-core"
-version = "0.2.0a1"
+version = "1.0.0a1"
 source = { editable = "packages/gsp-core" }
 dependencies = [
     { name = "numpy" },
@@ -261,7 +261,7 @@ requires-dist = [{ name = "numpy", specifier = ">=2.3,<3" }]
 
 [[package]]
 name = "gsp-datoviz"
-version = "0.2.0a1"
+version = "1.0.0a1"
 source = { editable = "packages/gsp-datoviz" }
 dependencies = [
     { name = "datoviz" },
@@ -276,7 +276,7 @@ requires-dist = [
 
 [[package]]
 name = "gsp-matplotlib"
-version = "0.2.0a1"
+version = "1.0.0a1"
 source = { editable = "packages/gsp-matplotlib" }
 dependencies = [
     { name = "gsp-core" },

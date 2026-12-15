@@ -1,13 +1,13 @@
 [project]
 name = "gsp-datoviz"
-version = "0.2.0a1"
+version = "1.0.0a1"
 description = "Datoviz v0.4 GPU backend for GSP."
 readme = "README.md"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 authors = [{ name = "VisPy developers" }]
 requires-python = ">=3.13,<4"
-dependencies = ["gsp-core==0.2.0a1", "datoviz>=0.4.0rc3,<0.5"]
+dependencies = ["gsp-core==1.0.0a1", "datoviz>=0.4.0rc3,<0.5"]
 classifiers = [
     "Development Status :: 2 - Pre-Alpha",
     "Intended Audience :: Science/Research",

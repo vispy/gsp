@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 from copy import copy
 from dataclasses import replace
@@ -63,8 +64,79 @@ if TYPE_CHECKING:
     from .protocol_renderer import DatovizV04ProtocolRenderer
 
 
-def _native_live_panel_rect(renderer: Any, panel_id: str) -> LogicalPixelRect | None:
-    """Use native panel geometry when no caller-supplied layout is consumed."""
+_LOG = logging.getLogger(__name__)
+
+_GESTURE_START = (NavigationPointerEventKind.BUTTON_PRESS, NavigationPointerEventKind.WHEEL)
+
+# A resized target may differ from the event's logical size by rounding (for example a
+# framebuffer divided by a fractional content scale): compare within one logical pixel.
+_RESIZE_TARGET_TOLERANCE_PX = 1.0
+
+
+def _render_serial(renderer: Any, live_view: Any) -> int | None:
+    """Return the native per-view submission serial, or None on an older native library."""
+    serial = getattr(renderer.dvz, "dvz_view_render_serial", None)
+    if not callable(serial) or live_view is None:
+        return None
+    return int(serial(live_view))
+
+
+class _PendingResize:
+    """The latest unresolved live resize: native serial at the event and its logical size."""
+
+    __slots__ = ("serial", "size")
+
+    def __init__(self, serial: int | None, size: tuple[float, float]) -> None:
+        self.serial = serial
+        self.size = size
+
+
+def _resolve_pending_panel_rect(
+    navigation: Any, panel_id: str, pending: _PendingResize
+) -> LogicalPixelRect | None:
+    """Return the panel rect once a native frame has solved the latest resize, else None.
+
+    Gate on a frame solved after the resize event (render serial), never on size equality, so a
+    window manager that refuses the size, rounding, or a lost newer event cannot hold input
+    forever. Without the serial (older native), require the target to match the event size.
+    """
+    renderer = navigation.renderer
+    current = _render_serial(renderer, navigation.live_view)
+    if pending.serial is not None and current is not None and current <= pending.serial:
+        return None  # No frame solved since the latest resize event.
+    snapshot = _native_live_snapshot(renderer)
+    if snapshot is None:
+        if current is not None:
+            # A frame ran but its snapshot is not for the resolved size yet: wait for one more.
+            pending.serial = current
+            _request_native_frame(renderer, navigation.live_view)
+        return None
+    target = snapshot.render_target
+    matches = (
+        abs(target.logical_width_px - pending.size[0]) <= _RESIZE_TARGET_TOLERANCE_PX
+        and abs(target.logical_height_px - pending.size[1]) <= _RESIZE_TARGET_TOLERANCE_PX
+    )
+    if not matches:
+        if pending.serial is None or current is None:
+            return None  # Fallback path: wait for the requested size.
+        _LOG.debug(
+            "live navigation adopts solved target %sx%s for requested %sx%s",
+            target.logical_width_px,
+            target.logical_height_px,
+            pending.size[0],
+            pending.size[1],
+        )
+    return _snapshot_plot_rect(snapshot, panel_id)
+
+
+def _request_native_frame(renderer: Any, live_view: Any) -> None:
+    request_frame = getattr(renderer.dvz, "dvz_view_request_frame", None)
+    if request_frame is not None and live_view is not None:
+        request_frame(live_view)
+
+
+def _native_live_snapshot(renderer: Any) -> ResolvedLayoutSnapshot | None:
+    """Return the native partial snapshot when it was solved for the view's resolved size."""
     if not getattr(renderer, "_panel_states", {}) or not callable(
         getattr(renderer.dvz, "dvz_panel_resolve_frame", None)
     ):
@@ -81,6 +153,16 @@ def _native_live_panel_rect(renderer: Any, panel_id: str) -> LogicalPixelRect | 
             observed.host_logical_height,
         ):
             return None
+    return snapshot
+
+
+def _native_live_panel_rect(renderer: Any, panel_id: str) -> LogicalPixelRect | None:
+    """Use native panel geometry when no caller-supplied layout is consumed."""
+    snapshot = _native_live_snapshot(renderer)
+    return None if snapshot is None else _snapshot_plot_rect(snapshot, panel_id)
+
+
+def _snapshot_plot_rect(snapshot: ResolvedLayoutSnapshot, panel_id: str) -> LogicalPixelRect:
     rect = snapshot.panel(panel_id).plot_rect_px
     # Legacy non-consumed navigation uses bottom-left logical coordinates.
     if snapshot.render_target.pixel_origin is PixelOrigin.TOP_LEFT:
@@ -168,16 +250,23 @@ class _DatovizLiveView2DNavigation:
         self.subscription_id: Any = None
         self._closed = False
         self._refresh_panel_rect = False
+        self._pending_resize: _PendingResize | None = None
+        self._rect_serial: int | None = None
         self.layout_stale = False
 
     @property
     def panel_rect(self) -> LogicalPixelRect:
         """Return the live Datoviz panel rectangle in host logical pixels."""
         if getattr(self, "_refresh_panel_rect", False):
-            native = _native_live_panel_rect(self.renderer, self.view.panel_id)
+            pending = getattr(self, "_pending_resize", None)
+            if pending is not None:
+                native = _resolve_pending_panel_rect(self, self.view.panel_id, pending)
+            else:
+                native = _native_live_panel_rect(self.renderer, self.view.panel_id)
             if native is not None:
                 self._panel_rect = native
                 self._refresh_panel_rect = False
+                self._pending_resize = None
         return self._panel_rect
 
     def _initial_panel_rect(self) -> LogicalPixelRect:
@@ -279,6 +368,8 @@ class _DatovizLiveView2DNavigation:
         )
         if pointer_event is None:
             return
+        if consumed_layout is None:
+            self._refresh_rect_at_gesture_start(pointer_event)
         if pointer_event.kind is NavigationPointerEventKind.BUTTON_RELEASE:
             # A short drag can deliver its final position only on DRAG_STOP or
             # RELEASE. Consume that displacement before clearing the gesture.
@@ -286,6 +377,29 @@ class _DatovizLiveView2DNavigation:
             # already cleared its drag state, so it cannot apply it twice.
             self._apply_event(replace(pointer_event, kind=NavigationPointerEventKind.MOUSE_MOVE))
         self._apply_event(pointer_event)
+
+    def _refresh_rect_at_gesture_start(self, event: NavigationPointerEvent) -> None:
+        """Re-read the solved native rect when a gesture starts.
+
+        A window manager can size a new window without a resize callback reaching this
+        navigation (tiling at map time), so the rect cached at creation may be stale. The
+        frame-coordinated path owns its rect (installed on accept) and is left alone; the
+        snapshot is resolved at most once per native render serial.
+        """
+        if event.kind not in _GESTURE_START or self._pending_resize is not None:
+            return
+        if (
+            getattr(self.renderer, "frame_navigation", None) is not None
+            or getattr(self.renderer, "frame_resize", None) is not None
+        ):
+            return
+        serial = _render_serial(self.renderer, self.live_view)
+        if serial is not None and serial == self._rect_serial:
+            return
+        native = _native_live_panel_rect(self.renderer, self.view.panel_id)
+        if native is not None:
+            self._panel_rect = native
+            self._rect_serial = serial
 
     def handle_resize_event(self, event: Any) -> None:
         """Update the live logical panel size from one Datoviz resize event."""
@@ -304,13 +418,21 @@ class _DatovizLiveView2DNavigation:
         width, height = _datoviz_resize_logical_size(event)
         if width <= 0.0 or height <= 0.0:
             return
-        self._refresh_panel_rect = True
-        native = _native_live_panel_rect(self.renderer, self.view.panel_id)
-        if native is not None:
-            self._panel_rect = native
-        elif not callable(getattr(self.renderer.dvz, "dvz_panel_resolve_frame", None)):
+        # A drag held across a resize would resume from a stale position: end it.
+        self.adapter.handle_pointer_event(
+            NavigationPointerEvent(
+                kind=NavigationPointerEventKind.BUTTON_RELEASE, x_px=0.0, y_px=0.0
+            )
+        )
+        if callable(getattr(self.renderer.dvz, "dvz_panel_resolve_frame", None)):
+            # The native frame solves the new target after this callback: wait for it.
+            self._pending_resize = _PendingResize(
+                _render_serial(self.renderer, self.live_view), (width, height)
+            )
+            self._refresh_panel_rect = True
+        else:
             self._panel_rect = LogicalPixelRect(x=0.0, y=0.0, width=width, height=height)
-        self.adapter.set_panel_rect(self._panel_rect)
+            self.adapter.set_panel_rect(self._panel_rect)
         self._refresh_view_after_viewport_change()
 
     def _apply_event(self, event: NavigationPointerEvent) -> None:
@@ -427,16 +549,23 @@ class _DatovizLiveView3DNavigation:
         self.subscription_id: Any = None
         self._closed = False
         self._refresh_panel_rect = False
+        self._pending_resize: _PendingResize | None = None
+        self._rect_serial: int | None = None
         self.layout_stale = False
 
     @property
     def panel_rect(self) -> LogicalPixelRect:
         """Return the live Datoviz panel rectangle in host logical pixels."""
         if getattr(self, "_refresh_panel_rect", False):
-            native = _native_live_panel_rect(self.renderer, self.view3d.panel_id)
+            pending = getattr(self, "_pending_resize", None)
+            if pending is not None:
+                native = _resolve_pending_panel_rect(self, self.view3d.panel_id, pending)
+            else:
+                native = _native_live_panel_rect(self.renderer, self.view3d.panel_id)
             if native is not None:
                 self._panel_rect = native
                 self._refresh_panel_rect = False
+                self._pending_resize = None
         return self._panel_rect
 
     def _initial_panel_rect(self) -> LogicalPixelRect:
@@ -529,7 +658,32 @@ class _DatovizLiveView3DNavigation:
         )
         if pointer_event is None:
             return
+        if consumed_layout is None:
+            self._refresh_rect_at_gesture_start(pointer_event)
         self._apply_event(pointer_event)
+
+    def _refresh_rect_at_gesture_start(self, event: NavigationPointerEvent) -> None:
+        """Re-read the solved native rect when a gesture starts.
+
+        A window manager can size a new window without a resize callback reaching this
+        navigation (tiling at map time), so the rect cached at creation may be stale. The
+        frame-coordinated path owns its rect (installed on accept) and is left alone; the
+        snapshot is resolved at most once per native render serial.
+        """
+        if event.kind not in _GESTURE_START or self._pending_resize is not None:
+            return
+        if (
+            getattr(self.renderer, "frame_navigation", None) is not None
+            or getattr(self.renderer, "frame_resize", None) is not None
+        ):
+            return
+        serial = _render_serial(self.renderer, self.live_view)
+        if serial is not None and serial == self._rect_serial:
+            return
+        native = _native_live_panel_rect(self.renderer, self.view3d.panel_id)
+        if native is not None:
+            self._panel_rect = native
+            self._rect_serial = serial
 
     def handle_resize_event(self, event: Any) -> None:
         """Update the live logical panel size from one Datoviz resize event."""
@@ -542,11 +696,16 @@ class _DatovizLiveView3DNavigation:
         width, height = _datoviz_resize_logical_size(event)
         if width <= 0.0 or height <= 0.0:
             return
-        self._refresh_panel_rect = True
-        native = _native_live_panel_rect(self.renderer, self.view3d.panel_id)
-        if native is not None:
-            self._panel_rect = native
-        elif not callable(getattr(self.renderer.dvz, "dvz_panel_resolve_frame", None)):
+        # A drag held across a resize would resume from a stale position: end it.
+        self._drag_last_px = None
+        self._drag_mode = None
+        if callable(getattr(self.renderer.dvz, "dvz_panel_resolve_frame", None)):
+            # The native frame solves the new target after this callback: wait for it.
+            self._pending_resize = _PendingResize(
+                _render_serial(self.renderer, self.live_view), (width, height)
+            )
+            self._refresh_panel_rect = True
+        else:
             self._panel_rect = LogicalPixelRect(x=0.0, y=0.0, width=width, height=height)
         self._request_frame()
 

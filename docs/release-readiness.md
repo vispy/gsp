@@ -49,7 +49,7 @@ The December 6 published-wheel gate passed 906 GSP and 316 VisPy2 installed-whee
    requirements; earlier development-wheel checks cannot qualify a newer engine.
 2. Freeze the intended versions and dependency range, synchronize GSP sibling pins and VisPy2
    extras, and rebuild wheels and source archives from clean recorded revisions. The current
-   candidate remains `0.2.0a1`; this checklist does not change it.
+   preview targets GSP `1.0.0a1` and VisPy2 `2.0.0a1`.
 3. Qualify those exact artifacts in fresh producer-only, Matplotlib and combined environments.
    Include metadata/license checks, source-archive rebuilds, installed import provenance,
    native input/update/query cases, export formats and supported-platform checks. Record

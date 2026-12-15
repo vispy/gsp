@@ -726,7 +726,9 @@ class AxisGuide:
             self.tick_spec.kind is TickSpecKind.AUTO_MULTIPLE_V1
             or self.tick_spec.label_format is not None
         ) and (self.domain_id is not None or self.converter is not None):
-            raise ValueError("auto-multiple-v1 ticks and label formats apply to primary guides only")
+            raise ValueError(
+                "auto-multiple-v1 ticks and label formats apply to primary guides only"
+            )
         if self.mirror_tick_marks and not (self.visible and self.tick_marks_visible):
             raise ValueError("AxisGuide mirror_tick_marks needs visible tick marks")
         if (self.mirror_tick_marks or self.mirror_spine_visible) and (

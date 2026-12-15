@@ -339,10 +339,7 @@ def verify_committed_major_ticks(dvz: Any, checks: Any) -> None:
                 dvz.dvz_axis_major_tick_state(check.axis, ctypes.byref(state)),
                 "Datoviz major tick state query failed",
             )
-            if (
-                int(state.status) != int(dvz.DVZ_AXIS_MAJOR_STATUS_OK)
-                or int(state.generation) == 0
-            ):
+            if int(state.status) != int(dvz.DVZ_AXIS_MAJOR_STATUS_OK) or int(state.generation) == 0:
                 raise DatovizV04Unsupported(
                     f"{COMMITTED_TICKS_REFUSED}: axis guide {name!r} committed no ticks "
                     f"(status {int(state.status)}, reason {int(state.reason)})"
@@ -449,12 +446,16 @@ def auto_log_spec(spec: TickSpec) -> TickSpec | None:
 
     That is auto-log-v1 and auto-symlog-v1 ticks and any GSP-SCENE-034 minor ticks.
     """
-    if spec.kind in (
-        TickSpecKind.AUTO_LOG_V1,
-        TickSpecKind.AUTO_SYMLOG_V1,
-        TickSpecKind.AUTO_MAXN_INTEGER_V1,
-        TickSpecKind.AUTO_MULTIPLE_V1,
-    ) or spec.label_format is not None:
+    if (
+        spec.kind
+        in (
+            TickSpecKind.AUTO_LOG_V1,
+            TickSpecKind.AUTO_SYMLOG_V1,
+            TickSpecKind.AUTO_MAXN_INTEGER_V1,
+            TickSpecKind.AUTO_MULTIPLE_V1,
+        )
+        or spec.label_format is not None
+    ):
         return spec
     return spec if spec.minor is not None else None
 
