@@ -631,7 +631,7 @@ def _add_marker(
         dvz, visual, "diameter_px", np.array([marker.size_px * scale], dtype=np.float32)
     )
     _set_visual_data(dvz, visual, "angle", np.zeros(1, dtype=np.float32))
-    _set_visual_data(dvz, visual, "shape", _marker_shapes(dvz, (marker.shape,)))
+    _set_visual_data(dvz, visual, "shape", _marker_shapes(dvz, marker.shape, 1))
     _set_marker_style(dvz, visual, _rgba8(marker.edge_rgba, 1)[0], marker.edge_width_px * scale)
     _attach(renderer, visual, _Z_HANDLE)
     return visual

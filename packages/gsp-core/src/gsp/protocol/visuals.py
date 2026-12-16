@@ -20,6 +20,7 @@ from .color import (
 )
 from .ids import validate_id
 from .infinite_lines import InfiniteLineSpec
+from .marker_symbol import MarkerSymbol
 from .mixed_coordinates import CoordinateMapping2D, validate_mixed_visual
 from .ownership import freeze_array_fields
 from .path_paint import PathCoverage, PathPaintOperation, validate_path_paint
@@ -579,7 +580,7 @@ class MarkerVisual:
 
     id: str
     positions: FloatArray
-    shape: MarkerShape | MarkerShapeTuple
+    shape: MarkerShape | MarkerShapeTuple | MarkerSymbol
     fill_colors: ColorArray | None = None
     sizes: FloatArray | float = 1.0
     angle: FloatArray | float = 0.0
@@ -595,7 +596,16 @@ class MarkerVisual:
         validate_id(self.id)
         _validate_visual_transform(self.transform)
         point_count = _validate_positions(self.positions)
-        _validate_shapes(self.shape, point_count)
+        if isinstance(self.shape, MarkerSymbol):
+            if (
+                self.coordinate_space is not CoordinateSpace.DATA
+                or self.positions.shape[1] != 2
+                or self.transform is not None
+                or self.fill_color_encoding is not None
+            ):
+                raise ValueError("symbol markers require 2D DATA anchors and direct colors")
+        else:
+            _validate_shapes(self.shape, point_count)
         _validate_sizes(self.sizes, point_count)
         _validate_angles(self.angle, point_count)
         _validate_color_or_scalar_encoding(
@@ -614,8 +624,15 @@ class MarkerVisual:
             raise ValueError("stroke_width must be non-negative")
         freeze_array_fields(self)
 
+    @property
+    def symbol(self) -> MarkerSymbol | None:
+        """The shared vector shape, if present."""
+        return self.shape if isinstance(self.shape, MarkerSymbol) else None
+
     def shape_values(self) -> MarkerShapeTuple:
         """Return one shape per marker."""
+        if isinstance(self.shape, MarkerSymbol):
+            raise ValueError("symbol markers have no built-in shape values")
         if isinstance(self.shape, MarkerShape):
             return (self.shape,) * int(self.positions.shape[0])
         return self.shape

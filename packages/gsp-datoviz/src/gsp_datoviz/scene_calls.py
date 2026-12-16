@@ -434,6 +434,11 @@ def _preflight(scene: Scene) -> None:
         )
     families = (PointVisual, MarkerVisual, SegmentVisual, PathVisual, PrimitiveVisual, TextVisual)
     for visual in scene.visuals:
+        if isinstance(visual, MarkerVisual) and visual.symbol is not None:
+            raise unsupported(
+                SceneCallsCode.UNSUPPORTED_VISUAL_FAMILY,
+                "vector marker symbols require a live or offscreen renderer",
+            )
         if isinstance(visual, TextVisual) and (visual.box is not None or visual.arrow is not None):
             raise unsupported(
                 SceneCallsCode.UNSUPPORTED_VISUAL_FAMILY,

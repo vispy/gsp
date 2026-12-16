@@ -13,6 +13,7 @@ from gsp.protocol import (
     LAYOUT_ALIGNED_GRID_UNSUPPORTED,
     DepthMode,
     ImageVisual,
+    MarkerSymbol,
     MarkerVisual,
     MeshShading,
     MeshVisual,
@@ -582,6 +583,15 @@ def update_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -
 
 def add_marker_visual(self: DatovizV04ProtocolRenderer, visual: MarkerVisual) -> Any:
     """Create and attach a Datoviz marker visual."""
+    if isinstance(visual.shape, MarkerSymbol):
+        if visual.shape.kind == "path":
+            from ._distance_marker import add_distance_marker
+
+            return add_distance_marker(self, visual)
+        from ._analytic_marker import add_analytic_marker
+
+        return add_analytic_marker(self, visual)
+
     marker_diagnostics = _datoviz_marker_diagnostics(self.dvz)
     if marker_diagnostics:
         raise DatovizV04Unsupported(
@@ -605,9 +615,9 @@ def add_marker_visual(self: DatovizV04ProtocolRenderer, visual: MarkerVisual) ->
     diameters = self._scale_canvas_px_array(
         _diameters_from_pixel_diameters(visual.sizes, positions.shape[0])
     )
-    shape_values = visual.shape_values()
+
     angles = np.ascontiguousarray(visual.angle_values())
-    shapes = _marker_shapes(self.dvz, shape_values)
+    shapes = _marker_shapes(self.dvz, visual.shape, positions.shape[0])
 
     dvz_visual = self.dvz.dvz_marker(self.scene, 0)
     if _is_null_handle(dvz_visual):

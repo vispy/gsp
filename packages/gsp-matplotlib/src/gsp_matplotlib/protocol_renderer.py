@@ -1885,6 +1885,21 @@ def render_marker_visual(
     offsets, transform, _ = _render_line_point_positions(
         axes, visual, visual.positions, view, view3d, transform_resources
     )
+    if visual.symbol is not None:
+        from ._marker_symbol import draw_symbols
+
+        return draw_symbols(
+            axes,
+            visual.id,
+            visual.symbol,
+            offsets,
+            transform,
+            _marker_area_values(axes, visual.sizes, offsets.shape[0]),
+            visual.angle_values(),
+            _marker_fill_colors(visual, color_scales=color_scales),
+            _rgba_for_matplotlib(visual.stroke_color),
+            _linewidth_from_pixel_width(axes, visual.stroke_width),
+        )
     shapes = visual.shape_values()
     diameters, saturated = _marker_path_sizes(visual, shapes)
     areas = _marker_area_values(axes, diameters, offsets.shape[0])

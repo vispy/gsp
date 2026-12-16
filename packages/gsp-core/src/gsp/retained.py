@@ -169,6 +169,8 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
     for marker in markers.values():
         prior_marker = previous[marker.id]
         assert isinstance(prior_marker, MarkerVisual)
+        if marker.symbol is not None or prior_marker.symbol is not None:
+            raise RetainedStructureError("a marker symbol batch requires scene replacement")
         if prior_marker.positions.shape != marker.positions.shape:
             raise RetainedStructureError(
                 "retained marker update cannot change marker count or dimension"

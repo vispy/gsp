@@ -1225,9 +1225,16 @@ def _set_path_dash(
 
 
 def _set_marker_style(
-    dvz: Any, visual: Any, stroke_color: npt.NDArray[Any], stroke_width: float
+    dvz: Any,
+    visual: Any,
+    stroke_color: npt.NDArray[Any],
+    stroke_width: float,
+    *,
+    edge_from_face: bool = False,
 ) -> None:
     style = dvz.dvz_marker_style()
+    if edge_from_face:
+        style.flags = int(dvz.DVZ_MARKER_STYLE_FLAGS_EDGE_FROM_FACE)
     _assign_rgba_field(style, "edge_color", _rgba8_scalar(stroke_color))
     if hasattr(style, "stroke_width_px"):
         style.stroke_width_px = float(stroke_width)
@@ -1269,10 +1276,16 @@ def _assign_rgba_field(target: Any, field_name: str, rgba: npt.NDArray[np.uint8]
     setattr(target, field_name, values)
 
 
-def _marker_shapes(dvz: Any, shapes: tuple[MarkerShape, ...]) -> npt.NDArray[np.uint32]:
-    return np.ascontiguousarray(
-        np.array([_marker_shape_value(dvz, shape) for shape in shapes], dtype=np.uint32)
-    )
+def _marker_shapes(
+    dvz: Any, shapes: MarkerShape | tuple[MarkerShape, ...], count: int
+) -> npt.NDArray[np.uint32]:
+    """Resolve each used native shape once, including any runtime capability check."""
+    if isinstance(shapes, MarkerShape):
+        if not count:
+            return np.empty(0, dtype=np.uint32)
+        return np.full(count, _marker_shape_value(dvz, shapes), dtype=np.uint32)
+    values = {shape: _marker_shape_value(dvz, shape) for shape in dict.fromkeys(shapes)}
+    return np.fromiter((values[shape] for shape in shapes), dtype=np.uint32, count=count)
 
 
 def _marker_shape_value(dvz: Any, shape: MarkerShape) -> int:

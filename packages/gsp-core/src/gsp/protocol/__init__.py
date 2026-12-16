@@ -408,6 +408,7 @@ from .infinite_lines import (
     infinite_line_segment,
 )
 from .text_box import TextBox, TextArrow, TEXT_VISUAL_BOX_CAPABILITY, TEXT_VISUAL_ARROW_CAPABILITY
+from .marker_symbol import MarkerSymbol
 from .visuals import (
     PRIMITIVE_VISUAL_PIXEL_OFFSET_CAPABILITY,
     CoordinateSpace,
@@ -750,6 +751,7 @@ __all__ = [
     "LogicalPixelRect",
     "NormalizedRenderTargetRect",
     "MarkerShape",
+    "MarkerSymbol",
     "MarkerVisual",
     "DepthMode",
     "DepthMode3D",
