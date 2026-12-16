@@ -197,3 +197,12 @@ def test_invalid_compact_row_is_not_reported_as_an_artist_row(factory):
     )
     result = source_item_ids(_scene(v), raw)
     assert not result.hit and result.status is gp.QueryStatus.FAILED
+
+
+def test_marker_query_reports_missing_runtime_capability(monkeypatch):
+    scene = _scene(_marks())
+    with DatovizSession(request=SessionRequest()) as session:
+        monkeypatch.setattr(session, "_query_target", lambda scene_id: (scene, object()))
+        result = session.query(gp.QueryRequest(id="q", panel_id="main", coordinate=(1.0, 1.0)))
+        assert result.status is gp.QueryStatus.UNSUPPORTED
+        assert "dvz_marker_set_pick_radius" in result.diagnostic

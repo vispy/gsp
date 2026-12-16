@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -51,6 +52,7 @@ import gsp_datoviz.session as session_module
 class _FakeRenderer:
     def __init__(self, view: View2D | View3D) -> None:
         self.view = view
+        self.dvz = SimpleNamespace(dvz_marker_set_pick_radius=lambda *args: 0)
         self.enable_calls: list[View2D | None] = []
         self.enable_view3d_calls: list[View3D | None] = []
         self.show_calls: list[int] = []

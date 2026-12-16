@@ -193,6 +193,8 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
             continue
         if prior_marker.fill_color_encoding is not None or marker.fill_color_encoding is not None:
             raise ValueError("retained marker update requires direct fill colors")
+        if not same_value(prior_marker.source_indices, marker.source_indices):
+            raise RetainedStructureError("retained marker update cannot change source_indices")
         for field in fields(marker):
             if field.name not in ("positions", "fill_colors", "sizes", "angle") and not same_value(
                 getattr(prior_marker, field.name), getattr(marker, field.name)

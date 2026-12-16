@@ -98,7 +98,7 @@ from ._point_update import update_point_collection
 from . import _figure_layers
 from ._figure_title import render_figure_title_guides
 from gsp.updates import prepare_figure_layer_update
-from ._native_point_query import native_point_query
+from ._native_point_query import native_marker_query, native_point_query
 from ._panel_state import (
     _combine_panel_results,
     _matplotlib_panel_bounds,
@@ -1101,9 +1101,10 @@ class MatplotlibSession:
                 )
 
         point_only = all(
-            isinstance(visual, PointVisual) for visual in scene.visuals_for_panel(request.panel_id)
+            isinstance(visual, (PointVisual, MarkerVisual))
+            for visual in scene.visuals_for_panel(request.panel_id)
         )
-        # Native point footprints cover both coordinate spaces. Keep the global
+        # Native point and marker footprints cover both coordinate spaces. Keep the global
         # capability conservative for mixed scenes using standalone evaluators.
         decision_request = (
             replace(effective_request, requested_extension_payload_kinds=())
@@ -1147,6 +1148,13 @@ class MatplotlibSession:
                         active_view if isinstance(active_view, View2D) else None,
                     )
                     if isinstance(visual, PointVisual)
+                    else native_marker_query(
+                        scene,
+                        result,
+                        lower_query_visual(query_axes, visual),
+                        active_view if isinstance(active_view, View2D) else None,
+                    )
+                    if isinstance(visual, MarkerVisual)
                     else mixed_query(scene, result, visual)
                     if isinstance(visual, (PathVisual, PrimitiveVisual)) and mixed_eligible(visual)
                     else scalar_path_query(scene, result, visual)

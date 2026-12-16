@@ -913,18 +913,16 @@ class DatovizSession:
                 f"panel {request.panel_id!r} is not present in scene {scene.id!r}",
             )
 
-        if (
-            request.scope is not QueryScope.GUIDES
-            and not callable(
-                getattr(getattr(renderer, "dvz", None), "dvz_marker_set_pick_radius", None)
-            )
-            and any(
-                isinstance(v, StockMarkerBatchV1) for v in scene.visuals_for_panel(request.panel_id)
-            )
+        if request.scope is not QueryScope.GUIDES and not callable(
+            getattr(getattr(renderer, "dvz", None), "dvz_marker_set_pick_radius", None)
         ):
-            return _unsupported_query_result(
-                request, "stock_marker_query_unsupported: no qualified picking"
-            )
+            for visual in scene.visuals_for_panel(request.panel_id):
+                if isinstance(visual, (MarkerVisual, StockMarkerBatchV1)):
+                    kind = "stock_marker" if isinstance(visual, StockMarkerBatchV1) else "marker"
+                    return _unsupported_query_result(
+                        request,
+                        f"{kind}_query_unsupported: runtime lacks dvz_marker_set_pick_radius",
+                    )
         if request.scope is not QueryScope.GUIDES and any(
             isinstance(v, SurfaceQuadVisual) for v in scene.visuals_for_panel(request.panel_id)
         ):

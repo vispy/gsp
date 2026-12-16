@@ -294,6 +294,51 @@ def test_marker_structure_rejected_before_publication(marker_scene, change):
         )
 
 
+def _masked_disc_scene(marker_scene, indices):
+    from gsp.protocol import MarkerShape
+
+    markers = marker_scene.visuals[-1]
+    disc = replace(
+        markers,
+        shape=MarkerShape.DISC,
+        positions=markers.positions[:2],
+        fill_colors=markers.fill_colors[:2],
+        sizes=markers.sizes[:2],
+        source_indices=None if indices is None else np.array(indices, np.int64),
+    )
+    return replace(marker_scene, visuals=(*marker_scene.visuals[:-1], disc))
+
+
+@pytest.mark.parametrize(
+    ("before", "after"), [([2, 7], [3, 8]), ([2, 7], [7, 2]), (None, [2, 7]), ([2, 7], None)]
+)
+def test_marker_source_rows_change_requests_scene_rebuild(marker_scene, before, after):
+    old = _masked_disc_scene(marker_scene, before)
+    proposed = _masked_disc_scene(marker_scene, after)
+    with pytest.raises(RetainedStructureError, match="marker update cannot change source_indices"):
+        prepare_retained_2d_update(old, proposed)
+
+
+def test_equal_marker_source_rows_are_retained(marker_scene):
+    old = _masked_disc_scene(marker_scene, [2, 7])
+    proposed = _masked_disc_scene(marker_scene, [2, 7])
+    disc = proposed.visuals[-1]
+    moved = replace(disc, positions=disc.positions + 1)
+    result = prepare_retained_2d_update(
+        old, replace(proposed, visuals=(*proposed.visuals[:-1], moved))
+    )
+    assert result.visuals[-1].source_indices is old.visuals[-1].source_indices
+    np.testing.assert_array_equal(result.visuals[-1].positions, moved.positions)
+
+
+def test_unsupported_marker_style_change_is_not_a_rebuild_request(marker_scene):
+    old = _masked_disc_scene(marker_scene, [2, 7])
+    styled = replace(old.visuals[-1], stroke_width=1.0)
+    with pytest.raises(ValueError, match="cannot change stroke_width") as error:
+        prepare_retained_2d_update(old, replace(old, visuals=(*old.visuals[:-1], styled)))
+    assert not isinstance(error.value, RetainedStructureError)
+
+
 def test_text_visuals_are_retained_unchanged_only(scene):
     from gsp.protocol import TextVisual
 

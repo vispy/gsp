@@ -649,29 +649,43 @@ def _query_marker_visual(
     view: View2D | None,
     transform_resources: Mapping[str, AffineTransform2DResource] | None,
 ) -> QueryResult | None:
-    source_positions = visual.positions[:, :2]
+    """Answer without rendered geometry: only the front marker's own anchor is decidable.
+
+    Sizes are screen pixels, so any other footprint test needs the drawn viewport.
+    """
     positions = transformed_positions(visual.positions, visual.transform, transform_resources)
-    sizes = (
-        visual.sizes
-        if isinstance(visual.sizes, np.ndarray)
-        else np.full(positions.shape[0], visual.sizes)
-    )
-    query = np.array(request.coordinate, dtype=np.float64)
-
-    best_index: int | None = None
-    best_distance = float("inf")
-    for index, (position, size) in enumerate(zip(positions, sizes, strict=True)):
-        radius = sqrt(float(size) / np.pi)
-        distance = float(np.linalg.norm(query - position.astype(np.float64)))
-        if distance <= radius and distance < best_distance:
-            best_index = index
-            best_distance = distance
-
-    if best_index is None:
+    sizes = np.broadcast_to(np.asarray(visual.sizes).reshape(-1), len(positions))
+    drawn = np.flatnonzero(sizes > 0)
+    if not len(drawn):
         return None
+    front = int(drawn[-1])
+    if not np.array_equal(positions[front], np.asarray(request.coordinate, positions.dtype)):
+        return unsupported_query_result(
+            request, "marker query requires rendered geometry: sizes are screen pixels"
+        )
+    return _marker_hit(
+        request,
+        visual,
+        front,
+        color_scales=color_scales,
+        view=view,
+        transform_resources=transform_resources,
+    )
 
+
+def _marker_hit(
+    request: QueryRequest,
+    visual: MarkerVisual,
+    best_index: int,
+    *,
+    color_scales: Mapping[str, ColorScale] | None,
+    view: View2D | None,
+    transform_resources: Mapping[str, AffineTransform2DResource] | None,
+) -> QueryResult:
+    """Report one submitted marker row in the visual's declared coordinates."""
+    positions = transformed_positions(visual.positions, visual.transform, transform_resources)
     marker = positions[best_index]
-    source = source_positions[best_index]
+    source = visual.positions[best_index, :2]
     rgba, payload = _marker_color_query_payload(visual, best_index, color_scales=color_scales)
     extension_kind, extension_payload = _transform_or_existing_payload(
         visual,
