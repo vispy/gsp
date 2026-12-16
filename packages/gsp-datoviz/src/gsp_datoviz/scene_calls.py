@@ -97,7 +97,8 @@ _UNROUTED_GRID_PAINT = frozenset(
     {"dvz_axis_set_grid_paint", "dvz_grid_paint_desc", "dvz_axis_grid_paint_state"}
 )
 _UNROUTED_MINOR_TICKS = frozenset({"dvz_axis_set_minor_ticks", "dvz_axis_minor_tick_state"})
-_UNROUTED = _UNROUTED_GRID_PAINT | _UNROUTED_MINOR_TICKS
+# Stage 1 transports the rendered scene only. Keep native picking policy local.
+_UNROUTED = _UNROUTED_GRID_PAINT | _UNROUTED_MINOR_TICKS | {"dvz_marker_set_pick_radius"}
 _MAX_F32 = 3.4028234663852886e38
 
 
