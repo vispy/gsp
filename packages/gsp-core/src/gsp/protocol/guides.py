@@ -711,6 +711,9 @@ class AxisGuide:
     # capability guide.mirror-tick-marks-v1.
     mirror_tick_marks: bool = False
     mirror_spine_visible: bool = False
+    # GSP-SCENE-025: center each rotated label's bounding box on its tick at any angle
+    # (Matplotlib rotation_mode "default", ha="center") instead of the xtick edge rule.
+    tick_label_rotation_centered: bool = False
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -771,6 +774,10 @@ class AxisGuide:
         object.__setattr__(self, "tick_label_rotation_rad", float(rotation))
         if rotation and self.dimension != AxisDimension.X:
             raise ValueError("rotated tick labels are supported on x guides only")
+        if not isinstance(self.tick_label_rotation_centered, bool):
+            raise TypeError("AxisGuide tick_label_rotation_centered must be a bool")
+        if self.tick_label_rotation_centered and not rotation:
+            raise ValueError("AxisGuide tick_label_rotation_centered needs rotated tick labels")
         if not isinstance(self.style, AxisGuideStyle):
             raise TypeError("AxisGuide style must be an AxisGuideStyle")
         for name in ("tick_marks_visible", "tick_labels_visible"):

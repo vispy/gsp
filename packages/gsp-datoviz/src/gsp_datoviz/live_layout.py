@@ -154,6 +154,12 @@ def install_live_layout_provider(
             )
             renderer.width = renderer.resolved_canvas.framebuffer_width
             renderer.height = renderer.resolved_canvas.framebuffer_height
+            from ._screen_geometry import refresh_screen_geometry
+
+            for panel in fresh.panels:
+                for visual in scene.visuals_for_panel(panel.panel_id):
+                    renderer.activate_panel(panel.panel_id)
+                    refresh_screen_geometry(renderer, visual)
             for nav in navigations:
                 nav._panel_rect = fresh.panel(
                     nav.view.panel_id if hasattr(nav, "view") else nav.view3d.panel_id

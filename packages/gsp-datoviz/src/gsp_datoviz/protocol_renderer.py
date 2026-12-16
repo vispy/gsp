@@ -12,6 +12,7 @@ from typing import Any, TYPE_CHECKING
 if TYPE_CHECKING:
     from ._rectangle_query import NativeRectangleState
     from ._calendar import CalendarPlans
+    from ._stock_live import StockLive
 
 import numpy as np
 import numpy.typing as npt
@@ -933,6 +934,8 @@ class DatovizV04ProtocolRenderer:
     track_proof: Any = field(default=None, init=False)
     stock_scene: bool = field(default=False, init=False)
     stock_reservations: tuple[int, dict[str, int]] | None = field(default=None, init=False)
+    # Set while a qualified stock marker scene may have a window and navigation.
+    stock_live: StockLive | None = field(default=None, init=False)
 
     if TYPE_CHECKING:
         rectangle_state: NativeRectangleState | None = field(init=False, repr=False, compare=False)
@@ -941,10 +944,19 @@ class DatovizV04ProtocolRenderer:
         rectangle_queue: list[PathVisual] = field(init=False, repr=False, compare=False)
         _rectangle_read: bool = field(init=False, repr=False, compare=False)
 
-    def _require_mutable_stock_view(self) -> None:
+    def _require_mutable_stock_view(
+        self, view: View2D | None = None, *, live: bool = False
+    ) -> None:
+        """Refuse changes to a stock scene, except ``live`` ones once it is admitted."""
         if self.track_proof is not None:
             raise DatovizV04Unsupported("plot tracks require full offscreen replacement")
-        if self.stock_scene:
+        if not self.stock_scene:
+            return
+        admitted = getattr(self, "stock_live", None) if live else None
+        if admitted is not None:
+            if view is not None:
+                admitted.require_view(view)
+        else:
             raise DatovizV04Unsupported(
                 "stock marker navigation and layout changes require a fresh offscreen scene"
             )
@@ -1256,6 +1268,8 @@ class DatovizV04ProtocolRenderer:
         """Return the consumed GSP layout retained independently of the native panel."""
         return _panels.authoritative_layout_snapshot(self)
 
+    _coverage_field: Any = None
+
     def _canvas_px_scale(self) -> float:
         """Convert GSP canvas pixels to Datoviz logical screen pixels.
 
@@ -1303,6 +1317,7 @@ class DatovizV04ProtocolRenderer:
         self.axes2_panels.clear()
         self.live_navigation = None
         self.live_view3d_navigation = None
+        self.stock_live = None
         self.live_layout_refresh = None
         self.live_layout_flush = None
         destroy_app = getattr(self.dvz, "dvz_app_destroy", None)
@@ -1513,7 +1528,7 @@ class DatovizV04ProtocolRenderer:
         A ``frame_count`` of 0 follows Datoviz convention and runs until the user
         closes the window. Tests may set ``GSP_TEST=True`` to avoid blocking.
         """
-        self._require_mutable_stock_view()
+        self._require_mutable_stock_view(live=True)
         if getattr(self, "rectangle_handles", None):
             raise DatovizV04Unsupported(
                 "rectangle operations require a fresh offscreen scene for changed view or layout"
@@ -1535,6 +1550,8 @@ class DatovizV04ProtocolRenderer:
             )
         if frame_count:
             app_run(self.app, frame_count)
+            if self.stock_live is not None and not self.dvz.dvz_app_should_exit(self.app):
+                self.stock_live.after_frame(frame_count)
             if self.live_layout_flush is not None and self.live_layout_flush():
                 app_run(self.app, 1)
             return
@@ -1551,6 +1568,8 @@ class DatovizV04ProtocolRenderer:
             if self.live_layout_flush is not None:
                 self.live_layout_flush()
             if not should_exit(self.app):
+                if self.stock_live is not None:
+                    self.stock_live.after_frame()
                 time.sleep(max(0.0, 1.0 / 60.0 - (time.monotonic() - started)))
 
     def enable_native_panzoom(self) -> Any:
@@ -1612,7 +1631,7 @@ class DatovizV04ProtocolRenderer:
         layout_snapshot_id: str | None = None,
     ) -> "_DatovizLiveView2DNavigation":
         """Enable Datoviz pointer input as canonical S035 View2D navigation."""
-        self._require_mutable_stock_view()
+        self._require_mutable_stock_view(live=True)
         if getattr(self, "rectangle_handles", None):
             raise DatovizV04Unsupported(
                 "rectangle operations require a fresh offscreen scene for changed view or layout"
@@ -1641,7 +1660,12 @@ class DatovizV04ProtocolRenderer:
             if self.consumed_layout_snapshot is not None
             else layout_snapshot_id or "layout:datoviz-live"
         )
-        self.live_navigation = _DatovizLiveView2DNavigation(
+        navigation_type: type[_DatovizLiveView2DNavigation] = _DatovizLiveView2DNavigation
+        if self.stock_live is not None:
+            from ._stock_live import StockNavigation
+
+            navigation_type = StockNavigation
+        self.live_navigation = navigation_type(
             renderer=self,
             router=router,
             live_view=live_view,
@@ -1723,7 +1747,7 @@ class DatovizV04ProtocolRenderer:
 
     def _ensure_live_view(self) -> Any:
         """Create the lazy interactive app/view pair used by show()."""
-        self._require_mutable_stock_view()
+        self._require_mutable_stock_view(live=True)
         return _capture_execution._ensure_live_view(self)
 
     def _ensure_app(self, purpose: str) -> Any:
@@ -1816,6 +1840,7 @@ class DatovizV04ProtocolRenderer:
         x_tick_labels_visible: bool = True,
         y_tick_labels_visible: bool = True,
         x_tick_label_rotation_rad: float = 0.0,
+        x_tick_label_rotation_centered: bool = False,
         x_tick_labels_on_top: bool = False,
         x_style: AxisGuideStyle | None = None,
         y_style: AxisGuideStyle | None = None,
@@ -1867,6 +1892,7 @@ class DatovizV04ProtocolRenderer:
             show_tick_marks=x_tick_marks,
             show_tick_labels=x_tick_labels_visible,
             tick_label_rotation_rad=x_tick_label_rotation_rad,
+            tick_label_rotation_centered=x_tick_label_rotation_centered,
             tick_labels_on_top=x_tick_labels_on_top,
             guide_style=x_style,
             theme_scale=self._native_theme_scale(),
@@ -1931,7 +1957,7 @@ class DatovizV04ProtocolRenderer:
 
     def apply_datoviz_data_view2d(self, view: View2D) -> Any:
         """Apply GSP ordered data ranges and Datoviz View2D policy."""
-        self._require_mutable_stock_view()
+        self._require_mutable_stock_view(view, live=True)
         if getattr(self, "rectangle_handles", None):
             raise DatovizV04Unsupported(
                 "rectangle operations require a fresh offscreen scene for changed view or layout"
@@ -1992,7 +2018,7 @@ class DatovizV04ProtocolRenderer:
 
     def propagate_view2d_links(self, source: View2D) -> tuple[View2D, ...]:
         """Apply a navigated view's linked ranges to its linked live views (GSP-SCENE-021)."""
-        self._require_mutable_stock_view()
+        self._require_mutable_stock_view(live=True)
         if not self.view2d_links:
             return ()
         navigations = {nav.view.id: nav for nav in self.live_navigations.values()}
@@ -2014,7 +2040,7 @@ class DatovizV04ProtocolRenderer:
 
     def apply_retained_view2d_navigation(self, view: View2D) -> Any:
         """Apply an accepted S035 navigation View2D as a retained panel update."""
-        self._require_mutable_stock_view()
+        self._require_mutable_stock_view(view, live=True)
         if getattr(self, "rectangle_handles", None):
             raise DatovizV04Unsupported(
                 "rectangle operations require a fresh offscreen scene for changed view or layout"
@@ -2168,7 +2194,7 @@ class DatovizV04ProtocolRenderer:
 
     def update_view2d_axes(self, view: View2D) -> None:
         """Refresh native Datoviz axes from the committed canonical View2D."""
-        self._require_mutable_stock_view()
+        self._require_mutable_stock_view(live=True)
         del view
         state = self.view2d_axis_state
         if state is None:

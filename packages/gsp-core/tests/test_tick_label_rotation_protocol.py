@@ -1,6 +1,8 @@
 """GSP-SCENE-025 rotated x tick labels: validation and the xtick anchor rule."""
 
+from dataclasses import replace
 import math
+from typing import Any
 
 import pytest
 from gsp.protocol import AxisDimension, AxisGuide, AxisSide, rotated_tick_label_anchor
@@ -20,6 +22,17 @@ def test_rotation_must_be_finite(value: float) -> None:
 def test_y_guides_refuse_rotation() -> None:
     with pytest.raises(ValueError, match="x guides only"):
         AxisGuide("g", "v", AxisDimension.Y, AxisSide.LEFT, tick_label_rotation_rad=0.5)
+
+
+def test_centering_is_optional_and_needs_rotation() -> None:
+    guide = AxisGuide("g", "v", AxisDimension.X, AxisSide.BOTTOM, tick_label_rotation_rad=0.5)
+    assert not guide.tick_label_rotation_centered
+    assert replace(guide, tick_label_rotation_centered=True).tick_label_rotation_centered
+    with pytest.raises(ValueError, match="needs rotated"):
+        replace(guide, tick_label_rotation_rad=0.0, tick_label_rotation_centered=True)
+    invalid: Any = 1
+    with pytest.raises(TypeError, match="must be a bool"):
+        replace(guide, tick_label_rotation_centered=invalid)
 
 
 @pytest.mark.parametrize(

@@ -21,8 +21,14 @@ from .color import (
     GuideEndLength,
     ColorScale,
     ContourBands,
+    TransformedNormalize,
 )
-from .color_mapping import map_scalar_values, palette_lut
+from .color_mapping import (
+    inverse_normalize,
+    map_scalar_values,
+    palette_lut,
+    transformed_coordinates,
+)
 from .ownership import freeze_array_fields
 from .query import COLORBAR_QUERY_V2_KIND, COLORBAR_QUERY_V2_CAPABILITY, QueryRequest, QueryResult
 
@@ -158,9 +164,14 @@ def _body_edges(
         return np.asarray(scale.normalize.edges, dtype=np.float64)
     if isinstance(scale.normalize, BoundaryNormalize):
         raise ValueError("boundary normalization requires an explicit bin or band guide body")
-    from .color_mapping import inverse_normalize
-
     return inverse_normalize(scale, np.linspace(0, 1, len(palette_lut(scale)) + 1))
+
+
+def _axis_norm(scale: ColorScale) -> TransformedNormalize:
+    """Linear and log scales already have dedicated, equivalent axis transforms."""
+    if not isinstance(scale.normalize, TransformedNormalize):
+        raise ValueError("a normalization axis requires a power, symlog or two-slope scale")
+    return scale.normalize
 
 
 def guide_fraction(
@@ -180,6 +191,10 @@ def guide_fraction(
         if edges[0] <= 0:
             raise ValueError("log guide requires positive body bounds")
         transformed, points = np.log10(edges), np.log10(values)
+    elif guide.axis_transform is ColorbarAxisTransform.NORM:
+        norm = _axis_norm(scale)
+        transformed = transformed_coordinates(norm, edges)
+        points = transformed_coordinates(norm, values)
     else:
         transformed, points = edges, values
     if not np.isfinite(transformed).all() or np.any(np.diff(transformed) <= 0):
@@ -216,6 +231,8 @@ def guide_plan(
             if body_edges[0] <= 0:
                 raise ValueError("log guide requires positive body bounds")
             ticks = np.geomspace(body_edges[0], body_edges[-1], 5)
+        elif guide.axis_transform is ColorbarAxisTransform.NORM:
+            ticks = inverse_normalize(scale, np.linspace(0, 1, 5))
         else:
             ticks = np.linspace(body_edges[0], body_edges[-1], 5)
     else:
@@ -322,6 +339,8 @@ def guide_value(
         t = 1 - t
     # Validate exactly the same transformed boundaries as the forward path.
     guide_fraction(scale, guide, edges, bands=bands, apply_inversion=False)
+    if guide.axis_transform is ColorbarAxisTransform.NORM:
+        return inverse_normalize(scale, t)
     transformed = np.log10(edges) if guide.axis_transform is ColorbarAxisTransform.LOG else edges
     if (
         guide.body.kind is not ColorbarBodyKind.CONTINUOUS

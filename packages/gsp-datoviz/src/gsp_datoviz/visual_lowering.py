@@ -25,6 +25,7 @@ from gsp.protocol import (
     SegmentVisual,
     SphereVisual,
     SphereShading,
+    StrokeCap,
     TextureFilter,
     TextVisual,
     VectorVisual,
@@ -48,6 +49,7 @@ from gsp_datoviz.latest_api_contract import (
 from ._xform import projected_image_items
 from ._paint_order import set_unlit_for_source_paint
 from ._text_batches import add_text_visual_items, native_text_batches_enabled
+from ._text_box import add_text_decoration
 from ._text_markup import native_formula_box_extent, set_style_markup
 from ._aligned_grid import aligned_panel_ids
 from . import path_lines
@@ -431,6 +433,10 @@ def add_primitive_visual(self: DatovizV04ProtocolRenderer, visual: PrimitiveVisu
         raise DatovizV04Unsupported(
             "primitivevisual_view2d_required: Datoviz DATA positions2d require View2D"
         )
+    if visual.offsets_px is not None:
+        from ._marker_mesh import add_marker_mesh
+
+        return add_marker_mesh(self, visual)
     diagnostics = datoviz_primitive_api_diagnostics(self.dvz, indexed=visual.indices is not None)
     if diagnostics:
         raise DatovizV04Unsupported(
@@ -655,8 +661,136 @@ def add_marker_visual(self: DatovizV04ProtocolRenderer, visual: MarkerVisual) ->
     return dvz_visual
 
 
+def anchored_stroke_diagnostics(dvz: Any) -> tuple[str, ...]:
+    """Why this runtime cannot draw ``segmentvisual.pixel_offset.v1`` (empty when it can).
+
+    The glyph shader gained its analytic pixel rectangle with the native formula engine, so
+    the formula entry points tell such a runtime from an older one.
+    """
+    required = (
+        "dvz_glyph",
+        "dvz_text_markup_check",
+        "dvz_visual_set_alpha_mode",
+        "dvz_visual_set_field",
+        "dvz_sampled_field_desc",
+        "dvz_sampled_field",
+        "dvz_sampled_field_set_data",
+        "dvz_field_data_view",
+    )
+    missing = [name for name in required if not callable(getattr(dvz, name, None))]
+    if getattr(dvz, "DVZ_TEXT_MARKUP_MATHTEXT", None) is None:
+        missing.append("DVZ_TEXT_MARKUP_MATHTEXT")
+    return tuple(f"missing {name}" for name in missing)
+
+
+_STROKE_PAD_PX = 1.0  # Margin for the antialiased edge, as for native formula rules.
+
+
+def _anchored_stroke_quads(
+    offsets: npt.NDArray[np.float64], widths: npt.NDArray[np.float64], cap: StrokeCap
+) -> tuple[npt.NDArray[np.float32], npt.NDArray[np.float32]]:
+    """Return the glyph-frame bounds (+y down, unrotated, padded) and angles of strokes."""
+    delta = offsets[:, 1] - offsets[:, 0]
+    angles = np.arctan2(delta[:, 1], delta[:, 0])
+    half = 0.5 * np.hypot(delta[:, 0], delta[:, 1])
+    if cap is StrokeCap.SQUARE:
+        half = half + 0.5 * widths
+    # The glyph shader rotates local bounds about the anchor: undo it for the centre.
+    center = offsets.mean(axis=1)
+    c, s = np.cos(angles), np.sin(angles)
+    x = c * center[:, 0] + s * center[:, 1]
+    y = s * center[:, 0] - c * center[:, 1]
+    dx, dy = half + _STROKE_PAD_PX, 0.5 * widths + _STROKE_PAD_PX
+    bounds = np.stack([x - dx, y - dy, x + dx, y + dy], axis=1)
+    return bounds.astype(np.float32), angles.astype(np.float32)
+
+
+def _upload_anchored_stroke_bounds(
+    self: DatovizV04ProtocolRenderer, visual: SegmentVisual, dvz_visual: Any
+) -> None:
+    """Write stroke rectangles; unlike stroke widths, glyph bounds are framebuffer pixels."""
+    offsets = visual.offset_values()
+    assert offsets is not None
+    canvas = self.resolved_canvas
+    scale = self._canvas_px_scale() * 0.5 * (canvas.device_scale_x + canvas.device_scale_y)
+    widths = visual.width_values().astype(np.float64)
+    bounds, angles = _anchored_stroke_quads(offsets * scale, widths * scale, visual.cap)
+    _set_visual_data(self.dvz, dvz_visual, "bounds", np.repeat(bounds, 6, axis=0))
+    _set_visual_data(self.dvz, dvz_visual, "angle", np.repeat(angles, 6))
+
+
+def refresh_anchored_strokes(self: DatovizV04ProtocolRenderer, visual: SegmentVisual) -> None:
+    """Rewrite the rectangles of a realized visual after the canvas display scale changed."""
+    if visual.start_offsets_px is not None:
+        _upload_anchored_stroke_bounds(self, visual, self.visuals[visual.id])
+
+
+def _add_anchored_strokes(self: DatovizV04ProtocolRenderer, visual: SegmentVisual) -> Any:
+    """Draw data-anchored screen-space strokes as analytic rectangles of one glyph visual."""
+    diagnostics = anchored_stroke_diagnostics(self.dvz)
+    if diagnostics:
+        raise DatovizV04Unsupported(
+            "segmentvisual.pixel_offset.v1 is unavailable: " + ", ".join(diagnostics)
+        )
+    anchors = np.asarray(
+        np.repeat(visual.start_positions, 6, axis=0), dtype=np.float64
+    )  # Two triangles per stroke.
+    positions = _positions_3d(
+        _adapt_visual_positions(
+            visual.id,
+            anchors,
+            visual.transform,
+            visual.coordinate_space,
+            self.view,
+            self.transform_resources,
+            cpu_map_data_to_view=self._cpu_map_data_visuals_to_view,
+            data_offset=active_data_offset(self),
+        )
+    )
+    _record_transform_adaptation(self.transform_adaptations, visual.id, visual.transform)
+
+    dvz_visual = self.dvz.dvz_glyph(self.scene, 0)
+    if _is_null_handle(dvz_visual):
+        raise DatovizV04Unsupported(
+            "Datoviz glyph visual allocation failed (scene visual capacity reached?)"
+        )
+    _require_datoviz_success(
+        self.dvz.dvz_visual_set_alpha_mode(
+            dvz_visual, _alpha_mode_value(self.dvz, "DVZ_ALPHA_BLENDED", DVZ_ALPHA_BLENDED)
+        ),
+        "Datoviz alpha blending configuration failed",
+    )
+    # A negative first UV bound selects the analytic rectangle; the second is its padding.
+    texcoords = np.tile(np.array([-1.0, _STROKE_PAD_PX, 0.0, 0.0], np.float32), (len(anchors), 1))
+    _set_visual_data(self.dvz, dvz_visual, "position", positions)
+    _upload_anchored_stroke_bounds(self, visual, dvz_visual)
+    _set_visual_data(self.dvz, dvz_visual, "texcoords", texcoords)
+    _set_visual_data(self.dvz, dvz_visual, "color", np.repeat(_rgba8(visual.colors), 6, axis=0))
+    # The glyph pipeline needs a bound atlas, although rectangles never use its texel.
+    from ._screen_geometry import bind_coverage
+
+    bind_coverage(self, dvz_visual)
+    _add_visual_to_panel(
+        self.dvz,
+        self.panel,
+        dvz_visual,
+        _visual_attach_desc(
+            self.dvz,
+            coord_space=self._visual_coord_space(visual.coordinate_space),
+            z_layer=self.grid_band,
+        ),
+    )
+    self.visuals[visual.id] = dvz_visual
+    self._retain_view2d_position_upload(
+        visual.id, dvz_visual, "position", anchors, visual.transform, visual.coordinate_space
+    )
+    return dvz_visual
+
+
 def add_segment_visual(self: DatovizV04ProtocolRenderer, visual: SegmentVisual) -> Any:
     """Create and attach a Datoviz segment visual."""
+    if visual.start_offsets_px is not None:
+        return _add_anchored_strokes(self, visual)
     segment_diagnostics = _datoviz_segment_diagnostics(self.dvz)
     if segment_diagnostics:
         raise DatovizV04Unsupported(
@@ -1346,6 +1480,8 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
         raise DatovizV04Unsupported(
             f"{LAYOUT_ALIGNED_GRID_UNSUPPORTED}: NDC text on an aligned grid panel"
         )
+    if visual.box is not None or visual.arrow is not None:
+        add_text_decoration(self, visual)
     if (
         not is_billboard3d
         and native_text_batches_enabled(self.dvz)

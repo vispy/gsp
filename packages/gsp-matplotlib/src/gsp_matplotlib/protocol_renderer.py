@@ -471,6 +471,19 @@ def _render_protocol_scene_with_layout(
             )
         else:
             _place_native_axes_inside_resolved_panel(axes, resolved_panel_rect, target)
+            if isinstance(panel_layout, ExplicitPanelLayoutV1):
+                for grid in panel_layout.aligned_grids:
+                    margins = grid.min_plot_margins
+                    if margins is None or not any(cell.panel_id == panel_id for cell in grid.cells):
+                        continue
+                    plot_box = axes.get_position(original=True)
+                    left = max(plot_box.x0, margins.left)
+                    bottom = max(plot_box.y0, margins.bottom)
+                    width = min(plot_box.x1, 1 - margins.right) - left
+                    height = min(plot_box.y1, 1 - margins.top) - bottom
+                    if min(width, height) <= 0:
+                        raise ValueError("script-set margins leave no room for the plot")
+                    axes.set_position((left, bottom, width, height))
 
     color_scale_map = color_scales if color_scales is not None else {}
     visuals = tuple(visuals)
@@ -1415,6 +1428,10 @@ def render_primitive_visual(
             view,
             transform_resources,
         )
+        if visual.offsets_px is not None:
+            from ._marker_mesh import render_marker_mesh
+
+            return (render_marker_mesh(axes, visual, offsets, transform),)
         depths = np.zeros((offsets.shape[0],), dtype=np.float64)
 
     encoding = visual.color_encoding
@@ -1912,6 +1929,12 @@ def render_segment_visual(
     start_positions, transform, _ = _render_line_point_positions(
         axes, visual, visual.start_positions, view, view3d, transform_resources
     )
+    if visual.start_offsets_px is not None:
+        from ._anchored_strokes import render_anchored_strokes
+
+        return render_anchored_strokes(
+            axes, visual, np.asarray(start_positions, dtype=np.float64), transform
+        )
     end_positions, _, _ = _render_line_point_positions(
         axes, visual, visual.end_positions, view, view3d, transform_resources
     )
@@ -2118,7 +2141,7 @@ def render_text_visual(
     view: View2D | None = None,
     view3d: View3D | None = None,
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
-) -> tuple[matplotlib.text.Text, ...]:
+) -> tuple[matplotlib.artist.Artist, ...]:
     """Render 2D labels or projected screen-facing 3D billboard labels."""
     if visual.positions.shape[1] == 3:
         if visual.transform is not None:
@@ -2151,7 +2174,11 @@ def render_text_visual(
     font_family = _FONT_FAMILIES_MPL.get(visual.font_role)
     offsets = visual.offset_values() * np.float32(_pixel_to_point(axes))
 
-    artists: list[matplotlib.text.Text] = []
+    artists: list[matplotlib.artist.Artist] = []
+    if visual.box is not None or visual.arrow is not None:
+        from ._text_box import render_text_decoration
+
+        artists.append(render_text_decoration(axes, visual, positions, transform))
     for index, text in enumerate(visual.texts):
         item_transform = transform
         if visual.offset_px is not None and np.any(offsets[index]):
@@ -2237,11 +2264,11 @@ def render_colorbar_guide(
     scale = resolve_color_scale(color_scales, guide.color_scale_id)
     plan = None
     options: _ColorbarOptions = {}
-    from gsp.protocol import LogNormalize, TextMarkup
+    from gsp.protocol import LinearNormalize, TextMarkup
     from gsp.protocol.color_mapping import guide_requires_color_plan
     from ._text_markup import apply_markup
 
-    if not guide_requires_color_plan(guide) and not isinstance(scale.normalize, LogNormalize):
+    if not guide_requires_color_plan(guide) and isinstance(scale.normalize, LinearNormalize):
         norm = matplotlib.colors.Normalize(
             vmin=scale.normalize.vmin, vmax=scale.normalize.vmax, clip=scale.normalize.clip
         )

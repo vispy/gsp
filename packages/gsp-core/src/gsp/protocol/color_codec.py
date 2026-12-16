@@ -25,8 +25,19 @@ from .color import (
     LinearNormalize,
     ListedPalette,
     LogNormalize,
+    Normalization,
+    PowerNormalize,
+    SymLogNormalize,
+    TransformedNormalize,
+    TwoSlopeNormalize,
 )
 from .color_mapping import requires_color_plan, guide_requires_color_plan
+
+_TRANSFORMED: dict[str, tuple[type[TransformedNormalize], tuple[str, ...]]] = {
+    "power": (PowerNormalize, ("vmin", "vmax", "gamma")),
+    "symlog": (SymLogNormalize, ("vmin", "vmax", "linthresh", "linscale", "base")),
+    "two_slope": (TwoSlopeNormalize, ("vmin", "vcenter", "vmax")),
+}
 
 
 def _record(
@@ -128,12 +139,13 @@ def _normalize_to_dict(scale: ColorScale) -> dict[str, object]:
             clip=norm.clip,
             extend=norm.extend.value,
         )
+    if isinstance(norm, TransformedNormalize):
+        numbers = {name: getattr(norm, name) for name in _TRANSFORMED[norm.kind.value][1]}
+        return dict(kind=norm.kind.value, clip=norm.clip, **numbers)
     return dict(kind=norm.kind.value, vmin=norm.vmin, vmax=norm.vmax, clip=norm.clip)
 
 
-def _normalize_from_dict(
-    payload: object, schema: str
-) -> LinearNormalize | BoundaryNormalize | LogNormalize:
+def _normalize_from_dict(payload: object, schema: str) -> Normalization:
     if isinstance(payload, dict) and payload.get("kind") == "boundary":
         if schema != COLOR_SCALE_SCHEMA_V2:
             raise ValueError("boundary normalization requires v2")
@@ -160,6 +172,14 @@ def _normalize_from_dict(
             norm["clip"],
             ColorbarExtend(norm["extend"]),
         )
+    if isinstance(payload, dict) and payload.get("kind") in _TRANSFORMED:
+        if schema != COLOR_SCALE_SCHEMA_V2:
+            raise ValueError("transformed normalization requires v2")
+        record, names = _TRANSFORMED[payload["kind"]]
+        norm = _record(payload, {"kind", "clip", *names})
+        if any(type(norm[name]) not in (int, float) for name in names):
+            raise TypeError("normalization parameters must be numbers")
+        return record(**{name: norm[name] for name in (*names, "clip")})
     norm = _record(payload, {"vmin", "vmax"}, {"kind", "clip"})
     kind = norm.get("kind", "linear")
     if kind not in ("linear", "log") or (kind == "log" and schema != COLOR_SCALE_SCHEMA_V2):

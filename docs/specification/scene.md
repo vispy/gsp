@@ -50,7 +50,7 @@ The record is closed. Unknown fields are invalid. In particular, producer figure
 
 `GSP-SCENE-019`: a `View2D` with `aspect_policy=EQUAL` fixes its data aspect: one y data unit spans `data_aspect` (finite, positive; default 1) times the screen length of one x data unit. The adapter first resolves the available plot rectangle (panel allocation minus guide reserves). With `aspect_adjustable=BOX` the plot rectangle shrinks in exactly one dimension to the height/width ratio `data_aspect * |dy| / |dx|` and is placed in the available rectangle by `aspect_anchor`, the fractions of the slack taken from the left and from the top (`(0.5, 0.5)` centres it); guides follow the shrunk plot. With `aspect_adjustable=DATALIM` the plot rectangle is kept and exactly one axis range is expanded about its centre, never shrinking either requested range and keeping its orientation; the shown (effective) limits are what navigation, snapshots and queries start from. `fixed_aspect_plot_rect` and `fixed_aspect_view_limits` in `gsp.protocol` are the normative resolvers. Zooming a fixed-aspect view uses one uniform factor, so navigation keeps the aspect and the box shape. `AUTO` views must keep the default aspect fields. Adapters advertise `LayoutCapability.view2d_fixed_aspect`: `native` keeps the constraint live through resize; `adapted` resolves it once at render and reports a diagnostic; adapters refuse fixed-aspect views they cannot realize, including with consumed layout snapshots and figure layers. Linear scales only; box aspect independent of the data limits is not part of this contract.
 
-`GSP-SCENE-021`: `Scene.view2d_links` holds `View2DLink` values (unique `id`, at least two distinct `view_ids` naming `View2D`s, one `dimension` x or y). Linked views show the same range in that dimension: the scene must start with equal `x_range` (or `y_range`) across each link, a view belongs to at most one link per dimension, and fixed-aspect views and figure layers cannot be linked. When navigation changes the linked range of one view, adapters apply the same range to every other view of the link and leave their other dimension unchanged; `linked_view2d_updates` in `gsp.protocol` is the normative resolver. Links never change ticks, tick labels or guides of the linked views. Adapters advertise `LayoutCapability.view2d_links` (`native` or `unsupported`) and refuse links they cannot keep, including with consumed layout snapshots.
+`GSP-SCENE-021`: `Scene.view2d_links` holds `View2DLink` values (unique `id`, at least two distinct `view_ids` naming `View2D`s, one `dimension` x or y). Linked views show the same range in that dimension: the scene must start with equal `x_range` (or `y_range`) across each link, a view belongs to at most one link per dimension, and figure layers cannot be linked. Fixed data aspect requires two links (X and Y) with identical membership, all members unprojected with BOX adjustment and no separate box aspect. Uniform zoom and pan preserve each member’s scaled data ratio as both ranges propagate together. When navigation changes the linked range of one view, adapters apply the same range to every other view of the link and leave their other dimension unchanged; `linked_view2d_updates` in `gsp.protocol` is the normative resolver. Links never change ticks, tick labels or guides of the linked views. Adapters advertise `LayoutCapability.view2d_links` (`native` or `unsupported`) and refuse links they cannot keep, including with consumed layout snapshots.
 
 ## Visuals
 
@@ -129,7 +129,7 @@ Readers must reject unsupported versions and incompatible capability lists.
 
 `GSP-SCENE-024`: `View2D.box_aspect` (finite, positive, or `None`) fixes the plot rectangle's height/width ratio independently of the view ranges (Matplotlib `set_box_aspect`). The rectangle is the largest one with that ratio inside the guide-fitted plot rectangle, placed by `aspect_anchor` (`plot_box_ratio`, `fixed_aspect_plot_rect`). It combines with a `DATALIM` fixed data aspect (limits expand against the shrunk box) and is refused with a `BOX` fixed data aspect. Navigation and view links do not change the box. Adapters advertise `LayoutCapability.view2d_box_aspect` (`native` when it stays live on resize, `adapted` when resolved at render) and refuse it with consumed layouts or figure layers.
 
-`GSP-SCENE-025`: `AxisGuide.tick_label_rotation_rad` (finite, default 0, x guides only) rotates the bottom x tick labels counter-clockwise. Each rotated label's axis-aligned bounding box hangs below the tick (its top edge on the tick-label line) with the edge given by `rotated_tick_label_anchor` on the tick: centred within 10° of 0° or 180° and within 5° of ±90°, otherwise the right edge for labels rising to the right (0° to 85°, 190° to 265°) and the left edge for the others. This is Matplotlib's `rotation_mode="xtick"`. The bottom guide reserve grows to the tallest rotated box and the axis label moves below it. Adapters advertise `AxisProviderCapability.supports_tick_label_rotation` and refuse rotations they cannot realize, including with consumed layouts. Primary top x labels require the additional `supports_top_tick_label_rotation` capability (default false). They retain the same angle, with their bottom edge on the reading line above the plot. The horizontal anchor mirrors left and right and preserves center. The top reserve grows to include the rotated height before the axis label and title.
+`GSP-SCENE-025`: `AxisGuide.tick_label_rotation_rad` (finite, default 0, x guides only) rotates the bottom x tick labels counter-clockwise. Each rotated label's axis-aligned bounding box hangs below the tick (its top edge on the tick-label line) with the edge given by `rotated_tick_label_anchor` on the tick: centred within 10° of 0° or 180° and within 5° of ±90°, otherwise the right edge for labels rising to the right (0° to 85°, 190° to 265°) and the left edge for the others. This is Matplotlib's `rotation_mode="xtick"`. With `tick_label_rotation_centered=True`, the rotated box stays horizontally centered on the tick at every angle, as with Matplotlib's default rotation mode and centered alignment. The bottom guide reserve grows to the tallest rotated box and the axis label moves below it. Adapters advertise `AxisProviderCapability.supports_tick_label_rotation` and refuse rotations they cannot realize, including with consumed layouts. Primary top x labels require the additional `supports_top_tick_label_rotation` capability (default false). They retain the same angle, with their bottom edge on the reading line above the plot. The horizontal anchor mirrors left and right and preserves center. The top reserve grows to include the rotated height before the axis label and title.
 
 `GSP-SCENE-026`: A `VisualAttachment` with `clip_scope=panel` clips glyphs to the panel rectangle, including its guide reserves. This requires a 2D `TextVisual` on a `View2D` and adapter-resolved layout. DATA anchors follow navigation and require `LayoutCapability.panel_clip_text`. AXES anchors stay at the same plot fractions through navigation, track the plot rectangle through layout changes and require both `axes_text` and `panel_clip_axes_text`. The latter defaults to false when absent. Clipping does not change the anchor or the default `plot` scope. `gsp.scene.is_panel_clippable_text` defines structural eligibility. Adapters refuse other attachments, missing capabilities and unsupported layouts.
 
@@ -177,8 +177,16 @@ links record which plotted visuals the entry describes and never change how thos
 | `patch` | The box filled with `rgba` and stroked with `edge_rgba`/`edge_width_px`. |
 | `marker` | Only the centred `LegendMarker`; marker strokes follow `GSP-VIS-008`. |
 
-The legend box is placed inside the panel's plot rectangle at one of ten
+By default the legend box is placed inside the panel's plot rectangle at one of ten
 `LegendLocation` values, inset by `border_axes_pad_px` from the plot edges the location names.
+An optional `anchor=(x, y)` replaces the plot rectangle with a point for placement.
+Fractions run from the left and top of the plot. A legend may extend into a reserved
+margin if the complete frame and shadow fit in its panel.
+A line sample can carry up to eight ordered solid strokes behind its line and marker.
+Each stroke uses reference canvas pixel offsets from the handle centre (+Y up), a positive
+width, RGBA and cap. The strokes scale with the canvas and may extend beyond the sample box.
+This supports samples such as uncertainty intervals with horizontal and vertical caps.
+
 Inside the box: `border_pad_px` padding, an optional centred single-line title, then one row per
 entry separated by `label_spacing_px`; each row holds a `handle_length_px` x `handle_height_px`
 handle box, a `handle_text_pad_px` gap and the left-aligned label. `LegendFrame` gives the
@@ -188,7 +196,7 @@ uses the same radius and border width. Both its fill and stroke use 30% of the f
 with alpha 0.5. Zero (the default) disables the shadow. Sizes are canvas pixels at the reference canvas size and
 scale with the canvas like stroke widths. Text measurement uses the backend font, so box widths
 may differ between backends; layout-strict equality is not claimed. Legends are non-queryable in
-v1. Anchors outside the plot rectangle, rich text and hatched handles are outside v1 and must be
+v1. Rich text and hatched handles are outside v1 and must be
 refused by producers. Backends report legend support through
 `GuideLayoutCapability.legend`; an adapter that cannot realize a legend fails explicitly rather
 than omitting it. Consumed layout snapshots do not carry legend geometry, so adapters refuse
@@ -293,3 +301,23 @@ presentation. Observer failures hold presentation; an existing failure is
 preserved with the observer error noted (fatal observer cancellation propagates).
 Hosted `display(frame_outcome=...)` requires a preparer and exposes the owned
 `frame_subscription` for detaching both callbacks. See ADR-0041.
+
+
+## Geometry in canvas pixels
+
+An optional set of canvas-pixel offsets keeps the shape of an object independent
+of pan and zoom. All offsets are measured from a DATA anchor with positive Y up.
+Adapters scale the geometry to the framebuffer. A consumer must reject an
+unsupported extension before attempting to draw its unshifted counterpart.
+
+- `segmentvisual.pixel_offset.v1` uses paired start and end offsets on a
+  `SegmentVisual`. For example, two endpoints at the upper limit of an error bar
+  with offsets (-4, 0) and (4, 0) draw an eight-pixel cap.
+- `primitivevisual.pixel_offset.v1` uses `PrimitiveVisual.offsets_px` on unindexed
+  2D triangle lists. Each triangle has one common anchor, flat direct color and
+  three offsets. This represents filled and outlined marker geometry.
+- `textvisual.box.v1` and `textvisual.arrow.v1` add `TextBox` and `TextArrow`
+  to a single text run. Decoration is painted behind the label. The adapter
+  measures text and keeps offsets in canvas pixels relative to the anchor.
+  A host may advertise `textvisual.font.monospace.v1` or `textvisual.font.serif.v1`
+  for additional generic font roles. Datoviz currently provides default and sans.

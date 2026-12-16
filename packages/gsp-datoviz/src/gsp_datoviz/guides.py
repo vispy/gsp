@@ -171,6 +171,7 @@ def _configure_axis_review_style(
     show_tick_marks: bool = True,
     show_tick_labels: bool = True,
     tick_label_rotation_rad: float = 0.0,
+    tick_label_rotation_centered: bool = False,
     tick_labels_on_top: bool = False,
     guide_style: AxisGuideStyle | None = None,
     theme_scale: float = NATIVE_THEME_LEGACY_DPI / 72.0,
@@ -231,7 +232,11 @@ def _configure_axis_review_style(
             )
         from gsp.protocol import rotated_tick_label_anchor
 
-        anchor = rotated_tick_label_anchor(tick_label_rotation_rad, top=tick_labels_on_top).upper()
+        anchor = (
+            "CENTER"
+            if tick_label_rotation_centered
+            else rotated_tick_label_anchor(tick_label_rotation_rad, top=tick_labels_on_top).upper()
+        )
         style.tick_label_angle = float(tick_label_rotation_rad)
         style.tick_label_anchor = int(getattr(dvz, f"DVZ_AXIS_TICK_LABEL_ANCHOR_{anchor}"))
     _assign_style_color(style, "spine_color", (32, 32, 32, 255))

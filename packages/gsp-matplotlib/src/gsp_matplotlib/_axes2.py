@@ -255,7 +255,7 @@ def _create_secondary_axes(
         sec.tick_params(
             axis="x",
             labelrotation=math.degrees(guide.tick_label_rotation_rad),
-            rotation_mode="xtick",
+            rotation_mode="default" if guide.tick_label_rotation_centered else "xtick",
         )
     sec.spines[location].set_visible(guide.spine_visible)
     _dash_spine(sec, location, guide.style.spine_dash)

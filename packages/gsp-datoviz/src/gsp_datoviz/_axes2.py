@@ -559,6 +559,7 @@ def _configure_extra_style(renderer: DatovizV04ProtocolRenderer, extra: _ExtraAx
         tick_label_rotation_rad=(
             guide.tick_label_rotation_rad if guide.dimension is AxisDimension.X else 0.0
         ),
+        tick_label_rotation_centered=guide.tick_label_rotation_centered,
         guide_style=guide.style,
         theme_scale=renderer._native_theme_scale(),
         px_scale=renderer._canvas_px_scale(),

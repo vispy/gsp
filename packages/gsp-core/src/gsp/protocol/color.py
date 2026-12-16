@@ -50,6 +50,9 @@ class NormalizeKind(str, Enum):
     LINEAR = "linear"
     BOUNDARY = "boundary"
     LOG = "log"
+    POWER = "power"
+    SYMLOG = "symlog"
+    TWO_SLOPE = "two_slope"
 
 
 class ColorbarExtend(str, Enum):
@@ -73,8 +76,11 @@ class ColorbarSpacing(str, Enum):
 
 
 class ColorbarAxisTransform(str, Enum):
+    """Guide position of a data value; NORM follows the linked scale's normalization."""
+
     LINEAR = "linear"
     LOG = "log"
+    NORM = "norm"
 
 
 class ScalarInvalidReason(IntEnum):
@@ -294,6 +300,74 @@ class LogNormalize:
             raise ValueError("log normalization domain collapses in binary64")
 
 
+def _validate_positive_parameter(name: str, value: object) -> None:
+    if not isinstance(value, Real) or isinstance(value, (bool, np.bool_)):
+        raise TypeError(f"{name} must be a real number")
+    if not np.isfinite(float(value)) or float(value) <= 0:
+        raise ValueError(f"{name} must be positive and finite")
+
+
+@dataclass(frozen=True, slots=True)
+class PowerNormalize:
+    """Power law over the linear coordinate, continued linearly below vmin."""
+
+    vmin: float
+    vmax: float
+    gamma: float
+    clip: bool = False
+    kind: NormalizeKind = NormalizeKind.POWER
+
+    def __post_init__(self) -> None:
+        LinearNormalize(self.vmin, self.vmax, self.clip)
+        if self.kind is not NormalizeKind.POWER:
+            raise TypeError("kind must be NormalizeKind.POWER")
+        _validate_positive_parameter("gamma", self.gamma)
+
+
+@dataclass(frozen=True, slots=True)
+class SymLogNormalize:
+    """Signed logarithmic mapping, linear on ``[-linthresh, linthresh]``.
+
+    ``linscale`` is the number of decades (in ``base``) given to each linear half.
+    """
+
+    vmin: float
+    vmax: float
+    linthresh: float
+    linscale: float = 1.0
+    base: float = 10.0
+    clip: bool = False
+    kind: NormalizeKind = NormalizeKind.SYMLOG
+
+    def __post_init__(self) -> None:
+        LinearNormalize(self.vmin, self.vmax, self.clip)
+        if self.kind is not NormalizeKind.SYMLOG:
+            raise TypeError("kind must be NormalizeKind.SYMLOG")
+        for name in ("linthresh", "linscale", "base"):
+            _validate_positive_parameter(name, getattr(self, name))
+        if self.base <= 1:
+            raise ValueError("base must be greater than 1")
+
+
+@dataclass(frozen=True, slots=True)
+class TwoSlopeNormalize:
+    """Two linear halves meeting at ``vcenter``, which maps to 0.5."""
+
+    vmin: float
+    vcenter: float
+    vmax: float
+    clip: bool = False
+    kind: NormalizeKind = NormalizeKind.TWO_SLOPE
+
+    def __post_init__(self) -> None:
+        LinearNormalize(self.vmin, self.vmax, self.clip)
+        if self.kind is not NormalizeKind.TWO_SLOPE:
+            raise TypeError("kind must be NormalizeKind.TWO_SLOPE")
+        # Each half must itself be a valid linear domain.
+        LinearNormalize(self.vmin, self.vcenter)
+        LinearNormalize(self.vcenter, self.vmax)
+
+
 def _validate_edges(edges: ScalarArray) -> None:
     _validate_scalar_values(edges, field_name="edges")
     if edges.ndim != 1 or not 2 <= len(edges) <= MAX_LISTED_PALETTE_ROWS + 1:
@@ -446,13 +520,17 @@ class ColorbarBody:
             raise ValueError("only a contour body references bands")
 
 
+TransformedNormalize = PowerNormalize | SymLogNormalize | TwoSlopeNormalize
+Normalization = LinearNormalize | BoundaryNormalize | LogNormalize | TransformedNormalize
+
+
 @dataclass(frozen=True, slots=True)
 class ColorScale:
     """Shared scalar-to-color mapping resource."""
 
     id: str
     colormap: ColorMapRef | ListedPalette
-    normalize: LinearNormalize | BoundaryNormalize | LogNormalize
+    normalize: Normalization
     description: str | None = None
     extremes: ExtremeColors = field(default_factory=ExtremeColors)
 
@@ -460,8 +538,8 @@ class ColorScale:
         validate_id(self.id)
         if not isinstance(self.colormap, (ColorMapRef, ListedPalette)):
             raise TypeError("colormap must be a ColorMapRef or ListedPalette")
-        if not isinstance(self.normalize, (LinearNormalize, BoundaryNormalize, LogNormalize)):
-            raise TypeError("normalize must be LinearNormalize, LogNormalize or BoundaryNormalize")
+        if not isinstance(self.normalize, Normalization):
+            raise TypeError("normalize must be a supported normalization record")
         if isinstance(self.normalize, BoundaryNormalize):
             count = len(self.colormap.rgba8) if isinstance(self.colormap, ListedPalette) else 256
             reserved = int(
@@ -656,6 +734,11 @@ class ColorbarGuide:
             raise TypeError("spacing must be ColorbarSpacing")
         if not isinstance(self.axis_transform, ColorbarAxisTransform):
             raise TypeError("axis_transform must be ColorbarAxisTransform")
+        if (
+            self.axis_transform is ColorbarAxisTransform.NORM
+            and self.body.kind is not ColorbarBodyKind.CONTINUOUS
+        ):
+            raise ValueError("a normalization axis requires a continuous body")
         if type(self.inverted) is not bool:
             raise TypeError("inverted must be a bool")
         if type(self.auto_ticks) is not bool:

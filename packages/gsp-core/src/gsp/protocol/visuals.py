@@ -23,6 +23,7 @@ from .infinite_lines import InfiniteLineSpec
 from .mixed_coordinates import CoordinateMapping2D, validate_mixed_visual
 from .ownership import freeze_array_fields
 from .path_paint import PathCoverage, PathPaintOperation, validate_path_paint
+from .text_box import TextArrow, TextBox, validate_text_decoration
 from .text_markup import TextMarkup, markup_field
 from .transforms import VisualTransformBinding
 
@@ -245,6 +246,7 @@ VECTOR_VISUAL_TRIANGLE_HEAD_CAPABILITY = "vectorvisual.triangle_head.v1"
 PRIMITIVE_VISUAL_CAPABILITY = "primitivevisual.v1"
 PRIMITIVE_VISUAL_INDEXED_CAPABILITY = "primitivevisual.indexed.v1"
 PRIMITIVE_VISUAL_SCALAR_COLOR_CAPABILITY = "primitivevisual.scalar_color.v1"
+PRIMITIVE_VISUAL_PIXEL_OFFSET_CAPABILITY = "primitivevisual.pixel_offset.v1"
 PRIMITIVE_VISUAL_POINT_LIST_CAPABILITY = "primitivevisual.point_list"
 PRIMITIVE_VISUAL_LINE_LIST_CAPABILITY = "primitivevisual.line_list"
 PRIMITIVE_VISUAL_LINE_STRIP_CAPABILITY = "primitivevisual.line_strip"
@@ -253,6 +255,7 @@ PRIMITIVE_VISUAL_TRIANGLE_STRIP_CAPABILITY = "primitivevisual.triangle_strip"
 TEXT_VISUAL_BILLBOARD3D_CAPABILITY = "textvisual.billboard3d.v1"
 TEXT_VISUAL_BILLBOARD3D_DEPTH_OCCLUSION_CAPABILITY = "textvisual.billboard3d.depth_occlusion.v1"
 TEXT_VISUAL_PIXEL_OFFSET_CAPABILITY = "textvisual.pixel_offset.v1"
+SEGMENT_VISUAL_PIXEL_OFFSET_CAPABILITY = "segmentvisual.pixel_offset.v1"
 IMAGE_VISUAL_HANNING_CAPABILITY = "imagevisual.interpolation.hanning.v1"
 PRIMITIVE_VISUAL_TOPOLOGY_CAPABILITIES: Mapping[PrimitiveTopology, str] = {
     PrimitiveTopology.POINT_LIST: PRIMITIVE_VISUAL_POINT_LIST_CAPABILITY,
@@ -461,6 +464,11 @@ class PrimitiveVisual:
 
     A 2D triangle list or strip may replace direct colors with a scalar
     encoding. Each public vertex has a value before optional indexing.
+
+    ``offsets_px`` places each vertex at its resolved DATA anchor plus a display-plane
+    logical-pixel offset (+x right, +y up) that does not scale with navigation
+    (``primitivevisual.pixel_offset.v1``). Version 1 takes an unindexed 2D triangle list
+    with one anchor and one direct color per triangle; triangles paint in source order.
     """
 
     id: str
@@ -472,6 +480,7 @@ class PrimitiveVisual:
     transform: VisualTransformBinding | None = None
     color_encoding: ScalarColorEncoding | None = None
     coordinate_mapping: CoordinateMapping2D | None = None
+    offsets_px: FloatArray | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -530,6 +539,8 @@ class PrimitiveVisual:
             ):
                 raise ValueError("one source cell ID is required per triangle-list triangle")
         validate_mixed_visual(self)
+        if self.offsets_px is not None:
+            _validate_primitive_offsets(self, self.offsets_px)
         freeze_array_fields(self)
 
     def _validate_cardinality(self, count: int) -> None:
@@ -621,6 +632,12 @@ class SegmentVisual:
     """Semantic independent line segment visual model.
 
     ``widths`` are rendered screen-pixel stroke widths. ``cap`` applies to both ends.
+
+    ``start_offsets_px`` and ``end_offsets_px`` (both or neither) make every segment a
+    data-anchored screen-space stroke: its ends are the resolved anchor plus a display-plane
+    logical-pixel offset (+x right, +y up) that does not scale with navigation
+    (``segmentvisual.pixel_offset.v1``). Version 1 takes one 2D anchor per stroke, so start
+    and end positions must be equal, and butt or square caps.
     """
 
     id: str
@@ -631,6 +648,8 @@ class SegmentVisual:
     cap: StrokeCap = StrokeCap.BUTT
     coordinate_space: CoordinateSpace = CoordinateSpace.NDC
     transform: VisualTransformBinding | None = None
+    start_offsets_px: FloatArray | None = field(default=None, kw_only=True)
+    end_offsets_px: FloatArray | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -642,7 +661,15 @@ class SegmentVisual:
             raise ValueError("end_positions dimensionality must match start_positions")
         _validate_rgba_array(self.colors, shape=(segment_count, 4), field_name="colors")
         _validate_sizes(self.widths, segment_count, field_name="widths")
+        if self.start_offsets_px is not None or self.end_offsets_px is not None:
+            _validate_segment_offsets(self)
         freeze_array_fields(self)
+
+    def offset_values(self) -> npt.NDArray[np.float64] | None:
+        """Return ``(N, 2, 2)`` start/end pixel offsets, or ``None`` for an ordinary segment."""
+        if self.start_offsets_px is None or self.end_offsets_px is None:
+            return None
+        return np.stack([self.start_offsets_px, self.end_offsets_px], axis=1).astype(np.float64)
 
     def width_values(self) -> npt.NDArray[np.float32]:
         """Return one pixel stroke width per segment."""
@@ -960,6 +987,8 @@ class TextVisual:
     ``offset_px`` optionally shifts each resolved 2D anchor by a display-plane
     logical-pixel offset (+x right, +y up) that is not rotated with the text and
     does not scale with navigation (``textvisual.pixel_offset.v1``).
+    ``box`` surrounds all items together and ``arrow`` points from them to their shared
+    anchor; both are painted below the glyphs (see :mod:`gsp.protocol.text_box`).
     """
 
     id: str
@@ -977,6 +1006,8 @@ class TextVisual:
     offset_px: FloatArray | None = None
     # PLAN-MATH-1 M4 (GSP-SCENE-056): how every item string is read; PLAIN draws it literally.
     markup: TextMarkup = TextMarkup.PLAIN
+    box: TextBox | None = field(default=None, kw_only=True)
+    arrow: TextArrow | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         validate_id(self.id)
@@ -998,6 +1029,7 @@ class TextVisual:
         _validate_enum_values(self.anchor_x, TextAnchorX, text_count, field_name="anchor_x")
         _validate_enum_values(self.anchor_y, TextAnchorY, text_count, field_name="anchor_y")
         _validate_angles(self.rotation_rad, text_count, field_name="rotation_rad")
+        validate_text_decoration(self)
         if isinstance(self.z_order, bool) or not isinstance(self.z_order, int):
             raise TypeError("z_order must be an integer")
         freeze_array_fields(self)
@@ -1053,6 +1085,58 @@ def _validate_text_offsets(offsets: object, text_count: int, positions: object) 
         raise ValueError("offset_px must be finite")
     if isinstance(positions, np.ndarray) and positions.ndim == 2 and positions.shape[1] == 3:
         raise ValueError("offset_px is only defined for 2D text positions")
+
+
+def _validate_segment_offsets(visual: SegmentVisual) -> None:
+    """Check the data-anchored screen-space stroke profile of ``SegmentVisual``."""
+    start, end = visual.start_offsets_px, visual.end_offsets_px
+    if start is None or end is None:
+        raise ValueError("start_offsets_px and end_offsets_px must be given together")
+    count = visual.start_positions.shape[0]
+    for name, offsets in (("start_offsets_px", start), ("end_offsets_px", end)):
+        if not isinstance(offsets, np.ndarray):
+            raise TypeError(f"{name} must be a numpy array")
+        if offsets.shape != (count, 2):
+            raise ValueError(f"{name} must have shape (N, 2) matching start_positions")
+        if offsets.dtype not in (np.dtype(np.float32), np.dtype(np.float64)):
+            raise TypeError(f"{name} must be float32 or float64")
+        if not np.all(np.isfinite(offsets)):
+            raise ValueError(f"{name} must be finite")
+    if visual.start_positions.shape[1] != 2:
+        raise ValueError("segment pixel offsets are only defined for 2D positions")
+    if not np.array_equal(visual.start_positions, visual.end_positions):
+        raise ValueError("segment pixel offsets require equal start and end positions")
+    if np.any(np.all(start == end, axis=1)):
+        raise ValueError("segment pixel offsets must give every stroke a nonzero length")
+    if visual.cap not in (StrokeCap.BUTT, StrokeCap.SQUARE):
+        raise ValueError("segment pixel offsets require butt or square caps")
+
+
+def _validate_primitive_offsets(visual: PrimitiveVisual, offsets: object) -> None:
+    """Check the data-anchored screen-space triangle profile of ``PrimitiveVisual``."""
+    if not isinstance(offsets, np.ndarray):
+        raise TypeError("offsets_px must be a numpy array")
+    if offsets.shape != (visual.positions.shape[0], 2):
+        raise ValueError("offsets_px must have shape (N, 2) matching positions")
+    if offsets.dtype not in (np.dtype(np.float32), np.dtype(np.float64)):
+        raise TypeError("offsets_px must be float32 or float64")
+    if not np.all(np.isfinite(offsets)):
+        raise ValueError("offsets_px must be finite")
+    if visual.topology is not PrimitiveTopology.TRIANGLE_LIST or visual.indices is not None:
+        raise ValueError("primitive pixel offsets require an unindexed triangle list")
+    if visual.positions.shape[1] != 2 or visual.coordinate_space is not CoordinateSpace.DATA:
+        raise ValueError("primitive pixel offsets require 2D DATA positions")
+    if visual.transform is not None or visual.coordinate_mapping is not None:
+        raise ValueError("primitive pixel offsets do not support transforms or mixed coordinates")
+    if visual.colors is None:
+        raise ValueError("primitive pixel offsets require direct colors")
+    anchors = visual.positions.reshape(-1, 3, 2)
+    if np.any(anchors != anchors[:, :1]):
+        raise ValueError("primitive pixel offsets require one anchor per triangle")
+    if visual.colors.ndim == 2:
+        colors = visual.colors.reshape(-1, 3, 4)
+        if np.any(colors != colors[:, :1]):
+            raise ValueError("primitive pixel offsets require one color per triangle")
 
 
 def _validate_positions(positions: FloatArray) -> int:

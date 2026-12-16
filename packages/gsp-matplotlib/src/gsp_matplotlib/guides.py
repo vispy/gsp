@@ -136,11 +136,12 @@ def _render_x_guide(axes: matplotlib.axes.Axes, view: View2D, guide: AxisGuide |
         axis="x", **{side: guide.tick_marks_visible, f"label{side}": guide.tick_labels_visible}
     )
     if guide.tick_label_rotation_rad:
-        # GSP-SCENE-025: Matplotlib's own "xtick" rotation mode is the GSP contract.
+        # GSP-SCENE-025: Matplotlib's own "xtick" rotation mode is the GSP contract;
+        # its "default" mode centers the rotated box of a center-aligned tick label.
         axes.tick_params(
             axis="x",
             labelrotation=math.degrees(guide.tick_label_rotation_rad),
-            rotation_mode="xtick",
+            rotation_mode="default" if guide.tick_label_rotation_centered else "xtick",
         )
     if guide.visible and guide.tick_spec.kind is TickSpecKind.CALENDAR_V1:
         from ._calendar import apply_calendar

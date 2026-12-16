@@ -3,7 +3,8 @@
 A legend is a panel guide listing labelled entries. Each entry carries a
 backend-neutral handle description (a line, a filled patch or a marker) and the
 ids of the plotted visuals it describes. The legend box sits inside the panel's
-plot rectangle at one of ten named locations. Sizes are canvas pixels at the
+plot rectangle at one of ten named locations, or against an anchor point in plot
+fractions, which may lie in the panel's margin. Sizes are canvas pixels at the
 scene's reference canvas size, like ``ColorbarGuideStyle``; adapters scale them
 with the canvas exactly as they scale visual stroke widths.
 """
@@ -87,6 +88,32 @@ class LegendMarker:
 
 
 @dataclass(frozen=True, slots=True)
+class LegendStroke:
+    """One solid segment behind a line sample in handle-centred canvas px (+Y up)."""
+
+    start: tuple[float, float]
+    end: tuple[float, float]
+    width_px: float
+    rgba: RGBA
+    cap: StrokeCap = StrokeCap.BUTT
+
+    def __post_init__(self) -> None:
+        for point in (self.start, self.end):
+            if (
+                not isinstance(point, tuple)
+                or len(point) != 2
+                or not all(isinstance(c, (int, float)) and math.isfinite(c) for c in point)
+            ):
+                raise ValueError("legend stroke endpoints must be finite pairs")
+        if self.start == self.end:
+            raise ValueError("legend stroke needs distinct endpoints")
+        _positive("width_px", self.width_px)
+        object.__setattr__(self, "rgba", _rgba("rgba", self.rgba))
+        if not isinstance(self.cap, StrokeCap):
+            raise TypeError("LegendStroke cap must be a StrokeCap")
+
+
+@dataclass(frozen=True, slots=True)
 class LegendHandle:
     """Backend-neutral description of an entry handle.
 
@@ -106,10 +133,17 @@ class LegendHandle:
     marker: LegendMarker | None = None
     cap: StrokeCap = StrokeCap.SQUARE
     dash: StrokeDash | None = None
+    strokes: tuple[LegendStroke, ...] = field(default=(), kw_only=True)
 
     def __post_init__(self) -> None:
         if not isinstance(self.cap, StrokeCap):
             raise TypeError("LegendHandle cap must be a StrokeCap")
+        if not isinstance(self.strokes, tuple) or not all(
+            isinstance(s, LegendStroke) for s in self.strokes
+        ):
+            raise TypeError("legend strokes must be a tuple of LegendStroke")
+        if self.strokes and (self.kind is not LegendHandleKind.LINE or len(self.strokes) > 8):
+            raise ValueError("only line handles support up to eight additional strokes")
         validate_optional_stroke_dash("LegendHandle dash", self.dash)
         if self.dash is not None and not (
             self.kind is LegendHandleKind.LINE and self.width_px > 0.0
@@ -123,8 +157,13 @@ class LegendHandle:
         _nonnegative("edge_width_px", self.edge_width_px)
         if self.marker is not None and not isinstance(self.marker, LegendMarker):
             raise TypeError("LegendHandle marker must be a LegendMarker")
-        if self.kind is LegendHandleKind.LINE and not self.width_px > 0.0 and self.marker is None:
-            raise ValueError("a line handle needs a positive width or a marker")
+        if (
+            self.kind is LegendHandleKind.LINE
+            and not self.width_px > 0.0
+            and self.marker is None
+            and not self.strokes
+        ):
+            raise ValueError("a line handle needs a positive width or a marker or strokes")
         if self.kind is LegendHandleKind.MARKER and self.marker is None:
             raise ValueError("a marker handle needs a marker")
         if self.kind is LegendHandleKind.PATCH and self.marker is not None:
@@ -222,7 +261,16 @@ class LegendLayout:
 
 @dataclass(frozen=True, slots=True)
 class LegendGuide:
-    """Semantic legend drawn inside one panel's plot rectangle."""
+    """Semantic legend drawn in one panel.
+
+    Without ``anchor`` the box sits inside the plot rectangle at ``location``.
+    ``anchor`` is a point in plot fractions, x from the left and y from the top, and
+    may lie outside [0, 1]. The box corner, edge midpoint or centre named by
+    ``location`` then sits at that point, offset by ``border_axes_pad_px`` so that each
+    named edge keeps that distance from it. The whole box must stay in the panel:
+    adapters refuse an anchored box that does not fit and never clip it, move it or
+    resize the plot.
+    """
 
     id: str
     panel_id: str
@@ -235,8 +283,11 @@ class LegendGuide:
     query_policy: GuideQueryPolicy = GuideQueryPolicy.NON_QUERYABLE
     # PLAN-MATH-1 M4 (GSP-SCENE-056): markup of ``title``; each entry carries its own.
     title_markup: TextMarkup = TextMarkup.PLAIN
+    anchor: tuple[float, float] | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
+        if self.anchor is not None:
+            object.__setattr__(self, "anchor", _anchor(self.anchor))
         validate_id(self.id)
         validate_id(self.panel_id)
         object.__setattr__(self, "entries", tuple(self.entries))
@@ -265,6 +316,17 @@ class LegendGuide:
     def linked_visual_ids(self) -> tuple[str, ...]:
         """Return every linked visual id, in entry order, without duplicates."""
         return tuple(dict.fromkeys(v for entry in self.entries for v in entry.linked_visual_ids))
+
+
+def _anchor(value: object) -> tuple[float, float]:
+    if not isinstance(value, tuple) or len(value) != 2:
+        raise TypeError("LegendGuide anchor must be an (x, y) tuple")
+    if any(isinstance(c, bool) or not isinstance(c, (int, float)) for c in value):
+        raise TypeError("LegendGuide anchor must hold two numbers")
+    x, y = float(value[0]), float(value[1])
+    if not (math.isfinite(x) and math.isfinite(y)):
+        raise ValueError("LegendGuide anchor must be finite")
+    return x, y
 
 
 def _rgba(name: str, value: RGBA) -> RGBA:

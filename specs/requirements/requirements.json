@@ -930,12 +930,14 @@
       "id": "GSP-SCENE-025",
       "notes": "Matplotlib realizes it with tick_params(labelrotation, rotation_mode='xtick'). Datoviz realizes it with DvzAxisStyle.tick_label_angle/tick_label_anchor (local feature wheel v5).",
       "source": "docs/specification/scene.md",
-      "statement": "AxisGuide.tick_label_rotation_rad rotates bottom and capability-gated primary top x tick labels with Matplotlib's xtick placement; adapters realize it or fail explicitly.",
+      "statement": "AxisGuide.tick_label_rotation_rad rotates bottom and capability-gated primary top x tick labels with Matplotlib's xtick placement or an explicit centered anchor; adapters realize it or fail explicitly.",
       "status": "accepted",
       "tests": [
         "packages/gsp-core/tests/test_tick_label_rotation_protocol.py",
         "packages/gsp-matplotlib/tests/test_matplotlib_tick_label_rotation.py",
-        "packages/gsp-datoviz/tests/test_datoviz_tick_label_rotation.py"
+        "packages/gsp-datoviz/tests/test_datoviz_tick_label_rotation.py",
+        "packages/gsp-datoviz/tests/test_datoviz_centered_tick_label_rotation.py",
+        "packages/gsp-matplotlib/tests/test_matplotlib_centered_tick_label_rotation.py"
       ]
     },
     {

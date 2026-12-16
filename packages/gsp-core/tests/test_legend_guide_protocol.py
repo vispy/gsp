@@ -106,3 +106,18 @@ def test_frame_shadow_is_optional_and_bounded_to_visible_frames():
             LegendFrame(shadow_offset_px=value)
     with pytest.raises(ValueError):
         LegendFrame(visible=False, shadow_offset_px=2)
+
+
+def test_legend_strokes_are_bounded_and_validated():
+    from gsp.protocol import LegendStroke
+
+    interval = LegendStroke((0, -5), (0, 5), 1, BLUE)
+    assert LegendHandle(LegendHandleKind.LINE, strokes=(interval,)).strokes == (interval,)
+    with pytest.raises(ValueError):
+        replace(interval, start=(0, float("nan")))
+    with pytest.raises(ValueError):
+        replace(interval, end=interval.start)
+    with pytest.raises(ValueError):
+        replace(_line(), strokes=(interval,) * 9)
+    with pytest.raises(ValueError):
+        LegendHandle(LegendHandleKind.PATCH, strokes=(interval,))

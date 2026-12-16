@@ -122,3 +122,25 @@ def test_linked_updates_change_only_the_linked_dimension_of_other_views() -> Non
     updated = {view.id: view for view in linked_view2d_updates(links, views, moved_b)}
     assert updated["view:a"].x_range == (7.0, 8.0) and updated["view:a"].y_range == (0.0, 1.0)
     assert updated["view:c"].y_range == (1.0, 2.0) and updated["view:c"].x_range == (-1.0, 1.0)
+
+
+def test_fixed_aspect_pairs_require_matching_members_and_propagate_both_ranges():
+    from dataclasses import replace
+    from gsp.protocol import AspectAdjustable
+
+    a = View2D("view:a", "panel:a", aspect_policy=AspectPolicy.EQUAL)
+    b = View2D("view:b", "panel:b", aspect_policy=AspectPolicy.EQUAL)
+    c = View2D("view:c", "panel:c", aspect_policy=AspectPolicy.EQUAL)
+    xy = tuple(
+        View2DLink("link:" + dim.value, (a.id, b.id), dim)
+        for dim in (AxisDimension.X, AxisDimension.Y)
+    )
+    scene = _scene(a, b, links=xy)
+    moved = replace(a, x_range=(4, 5), y_range=(2, 3))
+    assert linked_view2d_updates(scene.view2d_links, {a.id: a, b.id: b}, moved) == (
+        replace(b, x_range=(4, 5), y_range=(2, 3)),
+    )
+    with pytest.raises(ValueError, match="ASPECT_UNSUPPORTED"):
+        _scene(a, replace(b, aspect_adjustable=AspectAdjustable.DATALIM), links=xy)
+    with pytest.raises(ValueError, match="ASPECT_UNSUPPORTED"):
+        _scene(a, b, c, links=(xy[0], replace(xy[1], view_ids=(a.id, c.id))))

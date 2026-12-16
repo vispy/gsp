@@ -48,6 +48,7 @@ _SUPPORTED_MARKERS = (MarkerShape.DISC, MarkerShape.SQUARE, MarkerShape.TRIANGLE
 _Z_FRAME = (2**31 - 1) // 4 - 3
 _Z_HANDLE = (2**31 - 1) // 4 - 2
 _CORNER_SEGMENTS = 6
+_FIT_TOLERANCE_PX = 0.5
 
 
 class _AtlasGlyph(ctypes.Structure):
@@ -109,7 +110,7 @@ def resolve_legend_box(
     metrics: _TextMetrics,
     scale: float,
 ) -> LegendBox:
-    """Lay out the legend columns (GSP-SCENE-027) inside ``plot_rect`` (x, y, w, h)."""
+    """Lay out the legend columns (GSP-SCENE-027) against ``plot_rect`` (x, y, w, h)."""
     layout: LegendLayout = guide.layout
     fs = layout.font_size_px * scale
     tfs = layout.title_font_size_px * scale
@@ -137,6 +138,9 @@ def resolve_legend_box(
 
     fx, fy = guide.location.fractions
     px, py, pw, ph = plot_rect
+    if guide.anchor is not None:
+        # An anchor point is a zero-size container at a plot fraction.
+        px, py, pw, ph = px + guide.anchor[0] * pw, py + guide.anchor[1] * ph, 0.0, 0.0
     x = px + axes_pad + fx * (pw - 2.0 * axes_pad - width)
     y = py + axes_pad + fy * (ph - 2.0 * axes_pad - height)
 
@@ -158,6 +162,28 @@ def resolve_legend_box(
     return LegendBox(x, y, width, height, title_center, tuple(handle_boxes), tuple(label_anchors))
 
 
+def require_legend_in_panel(
+    guide: LegendGuide, box: LegendBox, panel_size: tuple[float, float], scale: float
+) -> None:
+    """Refuse an anchored legend that the panel scissor would cut."""
+    if guide.anchor is None:
+        return
+    frame = guide.frame
+    edge = 0.5 * frame.edge_width_px * scale if frame.visible else 0.0
+    shadow = frame.shadow_offset_px * scale
+    overflow = max(
+        edge - box.x,
+        edge - box.y,
+        box.x + box.width + edge + shadow - panel_size[0],
+        box.y + box.height + edge + shadow - panel_size[1],
+    )
+    if overflow > _FIT_TOLERANCE_PX:
+        raise DatovizV04Unsupported(
+            f"legend {guide.id!r} anchored at {guide.anchor} extends {overflow:.1f} px outside "
+            "its panel; reserve a larger plot margin on that side"
+        )
+
+
 def legend_columns(count: int, columns: int) -> list[list[int]]:
     """Split entry indices into columns as Matplotlib does (``np.array_split``)."""
     base, extra = divmod(count, columns)
@@ -176,7 +202,7 @@ def add_legend_guide(renderer: Any, guide: LegendGuide) -> dict[str, Any]:
     validate_legend_guide(guide)
     dvz = renderer.dvz
     scale = renderer._canvas_px_scale()
-    plot_rect = _panel_local_plot_rect(dvz, renderer.panel)
+    plot_rect, panel_size = _panel_local_rects(dvz, renderer.panel)
     layout = guide.layout
     metrics = _measure(
         dvz,
@@ -189,6 +215,7 @@ def add_legend_guide(renderer: Any, guide: LegendGuide) -> dict[str, Any]:
         title_markup=guide.title_markup,
     )
     box = resolve_legend_box(guide, plot_rect, metrics, scale)
+    require_legend_in_panel(guide, box, panel_size, scale)
     native: dict[str, Any] = {}
     frame = guide.frame
     if frame.visible:
@@ -271,6 +298,17 @@ def _add_handle(
                 renderer, [np.vstack([rect, rect[:1]])], handle.edge_rgba, edge, _Z_HANDLE, "miter"
             )
         return out
+    for part, stroke in enumerate(handle.strokes):
+        ends = np.array([stroke.start, stroke.end]) * (scale, -scale) + (cx, cy)
+        out[f"stroke:{index}:{part}"] = _add_path(
+            renderer,
+            [ends],
+            stroke.rgba,
+            stroke.width_px * scale,
+            _Z_HANDLE,
+            "miter",
+            cap=stroke.cap.value,
+        )
     if handle.kind is LegendHandleKind.LINE and handle.width_px > 0.0:
         line = np.array([[x, cy], [x + w, cy]], dtype=np.float64)
         out[f"line:{index}"] = _add_path(
@@ -288,7 +326,10 @@ def _add_handle(
     return out
 
 
-def _panel_local_plot_rect(dvz: Any, panel: Any) -> tuple[float, float, float, float]:
+def _panel_local_rects(
+    dvz: Any, panel: Any
+) -> tuple[tuple[float, float, float, float], tuple[float, float]]:
+    """Return the panel-local plot rectangle and the panel size."""
     snapshot = dvz.dvz_panel_resolve_frame(panel)
     if _is_null_handle(snapshot):
         raise DatovizV04Unsupported("legend placement needs a resolved Datoviz panel frame")
@@ -304,13 +345,14 @@ def _panel_local_plot_rect(dvz: Any, panel: Any) -> tuple[float, float, float, f
             float(plot.width),
             float(plot.height),
         )
+        panel_size = (float(panel_rect.width), float(panel_rect.height))
     finally:
         frame_unref = getattr(dvz, "dvz_panel_frame_unref", None)
         if frame_unref is not None:
             frame_unref(snapshot)
     if not all(math.isfinite(v) for v in rect) or rect[2] <= 0.0 or rect[3] <= 0.0:
         raise DatovizV04Unsupported("legend placement needs a non-empty plot rectangle")
-    return rect
+    return rect, panel_size
 
 
 def _measure(
@@ -433,11 +475,13 @@ def _set_blended(dvz: Any, visual: Any) -> None:
 
 
 def _attach(renderer: Any, visual: Any, z_layer: int) -> None:
-    from .native_api import _add_visual_to_panel, _visual_attach_desc
+    from .native_api import _add_visual_to_panel, _enum_value, _visual_attach_desc
 
     desc = _visual_attach_desc(
         renderer.dvz, coord_space="panel_pixel", z_layer=z_layer, controller_mode="fixed"
     )
+    # AUTO would scissor most families to the plot and cut a legend in the margin.
+    desc.clip_rect = _enum_value(renderer.dvz, "DvzVisualClipRect", "DVZ_VISUAL_CLIP_PANEL", 1)
     _add_visual_to_panel(renderer.dvz, renderer.panel, visual, desc)
 
 

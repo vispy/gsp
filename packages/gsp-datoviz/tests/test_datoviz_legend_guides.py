@@ -147,3 +147,21 @@ def test_native_shadow_paints_below_frame():
     rgba = np.asarray(Image.open(BytesIO(png)).convert("RGBA"))
     x, y = round(box.x + box.width / 2), round(box.y + box.height + 3)
     assert np.all((rgba[y, x, :3] > 135) & (rgba[y, x, :3] < 210))
+
+
+def test_sample_strokes_flip_vertical_offsets_and_scale(monkeypatch):
+    from gsp.protocol import LegendStroke, LegendHandle, LegendHandleKind
+    from gsp_datoviz import legends
+
+    rgba = (1.0, 0.0, 0.0, 1.0)
+    stroke = LegendStroke((0, -3), (0, 5), 1, rgba)
+    handle = LegendHandle(LegendHandleKind.LINE, strokes=(stroke,))
+    monkeypatch.setattr(
+        legends,
+        "_add_path",
+        lambda renderer, paths, color, width, *args, **kwargs: (paths[0], color, width),
+    )
+    result = legends._add_handle(None, 2, handle, (10, 20, 20, 10), 2)
+    ends, color, width = result["stroke:2:0"]
+    assert ends.tolist() == [[20, 31], [20, 15]]
+    assert color == rgba and width == 2

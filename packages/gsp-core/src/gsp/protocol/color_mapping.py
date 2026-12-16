@@ -16,10 +16,14 @@ from .color import (
     ColorMapRef,
     ColorScale,
     ExtremeColors,
+    LinearNormalize,
     ListedPalette,
     LogNormalize,
+    PowerNormalize,
     ScalarRangeClass,
     ScalarInvalidReason,
+    SymLogNormalize,
+    TransformedNormalize,
     validate_scalar_validity,
 )
 from .ownership import immutable_array
@@ -92,7 +96,7 @@ def requires_color_plan(scale: ColorScale) -> bool:
     """Whether a legacy S026 reader must reject this scale before allocation."""
     return (
         not isinstance(scale.colormap, ColorMapRef)
-        or isinstance(scale.normalize, (BoundaryNormalize, LogNormalize))
+        or not isinstance(scale.normalize, LinearNormalize)
         or not scale.normalize.clip
         or scale.extremes != ExtremeColors()
     )
@@ -157,6 +161,8 @@ def map_scalar_value(
                 / (np.log10(normalize.vmax) - np.log10(normalize.vmin))
             )
         )
+    elif isinstance(normalize, TransformedNormalize):
+        raw = float(transformed_coordinates(normalize, [source])[0])
     else:
         raw = (source - normalize.vmin) / (normalize.vmax - normalize.vmin)
     if raw is not None and not np.isfinite(raw):
@@ -220,8 +226,13 @@ def map_scalar_values(
         return _map_boundary_values(array, scale, alpha=alpha)
     if isinstance(normalize, LogNormalize):
         return _map_log_values(array, scale, alpha=alpha)
-    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
-        raw = (array - normalize.vmin) / (normalize.vmax - normalize.vmin)
+    if isinstance(normalize, TransformedNormalize):
+        raw = transformed_coordinates(normalize, array)
+        below, above = array < normalize.vmin, array > normalize.vmax
+    else:
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            raw = (array - normalize.vmin) / (normalize.vmax - normalize.vmin)
+        below, above = raw < 0, raw > 1
     if not np.isfinite(raw).all():
         raise ValueError("normalized coordinates must be finite in binary64")
     clipped = np.clip(raw, 0.0, 1.0)
@@ -231,8 +242,8 @@ def map_scalar_values(
     if not normalize.clip:
         under = scale.extremes.under if scale.extremes.under is not None else lut[0]
         over = scale.extremes.over if scale.extremes.over is not None else lut[-1]
-        rgba = np.where((raw < 0)[..., None], under, rgba)
-        rgba = np.where((raw > 1)[..., None], over, rgba)
+        rgba = np.where(below[..., None], under, rgba)
+        rgba = np.where(above[..., None], over, rgba)
     rgba /= 255.0
     rgba[..., 3] *= float(alpha)
     return rgba
@@ -638,6 +649,65 @@ def _map_log_values(
     return rgba
 
 
+def _symlog_forward(
+    norm: SymLogNormalize, values: npt.NDArray[np.float64]
+) -> npt.NDArray[np.float64]:
+    """Signed log coordinate before rescaling to the domain, in Matplotlib's order."""
+    linear = norm.linscale / (1.0 - 1.0 / norm.base)
+    log_base = np.log(norm.base)
+    magnitude = np.abs(values)
+    inside = magnitude <= norm.linthresh
+    logs = np.log(np.where(inside, norm.linthresh, magnitude)) / log_base
+    outer = np.sign(values) * norm.linthresh * (linear - np.log(norm.linthresh) / log_base + logs)
+    return np.where(inside, values * linear, outer)
+
+
+def transformed_coordinates(
+    norm: TransformedNormalize, values: npt.ArrayLike
+) -> npt.NDArray[np.float64]:
+    """Unclipped normalized coordinates; in-domain values stay within [0, 1].
+
+    Exterior values continue each formula. Overflow is left nonfinite for the caller.
+    """
+    array = np.asarray(values, dtype=np.float64)
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        if isinstance(norm, PowerNormalize):
+            raw = (array - norm.vmin) / (norm.vmax - norm.vmin)
+            raw = np.where(raw > 0, np.power(np.maximum(raw, 0.0), norm.gamma), raw)
+        elif isinstance(norm, SymLogNormalize):
+            low, high = _symlog_forward(norm, np.array([norm.vmin, norm.vmax], dtype=np.float64))
+            raw = (_symlog_forward(norm, array) - low) / (high - low)
+        else:
+            raw = np.interp(array, [norm.vmin, norm.vcenter, norm.vmax], [0.0, 0.5, 1.0])
+            below = 0.5 * (array - norm.vmin) / (norm.vcenter - norm.vmin)
+            above = 1.0 + 0.5 * (array - norm.vmax) / (norm.vmax - norm.vcenter)
+            raw = np.where(array < norm.vmin, below, np.where(array > norm.vmax, above, raw))
+    inside = (array >= norm.vmin) & (array <= norm.vmax)
+    return np.where(inside, np.clip(raw, 0.0, 1.0), raw)
+
+
+def _transformed_inverse(
+    norm: TransformedNormalize, t: npt.NDArray[np.float64]
+) -> npt.NDArray[np.float64]:
+    """Data values of coordinates already checked to lie in [0, 1]."""
+    with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+        if isinstance(norm, PowerNormalize):
+            result = np.power(t, 1.0 / norm.gamma) * (norm.vmax - norm.vmin) + norm.vmin
+        elif isinstance(norm, SymLogNormalize):
+            low, high = _symlog_forward(norm, np.array([norm.vmin, norm.vmax], dtype=np.float64))
+            rescaled = t * (high - low) + low
+            linear = norm.linscale / (1.0 - 1.0 / norm.base)
+            magnitude = np.abs(rescaled)
+            inside = magnitude <= norm.linthresh * linear
+            exponent = np.where(inside, 0.0, magnitude / norm.linthresh - linear)
+            outer = np.sign(rescaled) * norm.linthresh * np.exp(exponent * np.log(norm.base))
+            result = np.where(inside, rescaled / linear, outer)
+        else:
+            result = np.interp(t, [0.0, 0.5, 1.0], [norm.vmin, norm.vcenter, norm.vmax])
+    # Interior rounding must not place a reading outside the declared domain.
+    return np.clip(result, norm.vmin, norm.vmax)
+
+
 def inverse_normalize(scale: ColorScale, coordinates: npt.ArrayLike) -> npt.NDArray[np.float64]:
     """Invert ordinary continuous row coordinates, snapping the exact endpoints."""
     norm = scale.normalize
@@ -651,6 +721,8 @@ def inverse_normalize(scale: ColorScale, coordinates: npt.ArrayLike) -> npt.NDAr
             result = np.power(
                 10.0, np.log10(norm.vmin) + t * (np.log10(norm.vmax) - np.log10(norm.vmin))
             )
+    elif isinstance(norm, TransformedNormalize):
+        result = _transformed_inverse(norm, t)
     else:
         result = norm.vmin + t * (norm.vmax - norm.vmin)
     result = np.where(t == 0, norm.vmin, np.where(t == 1, norm.vmax, result))

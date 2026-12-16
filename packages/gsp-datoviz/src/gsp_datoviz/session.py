@@ -167,6 +167,7 @@ from ._axis_scales import (
     refuse_unscaled_visuals,
 )
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
+from ._stock_live import live_stock_scene
 
 
 def require_plot_backgrounds(dvz: Any, views: tuple[View2D, ...]) -> None:
@@ -834,8 +835,10 @@ class DatovizSession:
             raise TypeError(f"unsupported Datoviz display options: {sorted(kwargs)!r}")
         if frame_count < 1:
             raise ValueError("frame_count must be positive")
-        if any(isinstance(v, StockMarkerBatchV1) for v in scene.visuals):
-            raise DatovizV04Unsupported("stock marker scenes require offscreen rendering")
+        if any(isinstance(v, StockMarkerBatchV1) for v in scene.visuals) and (
+            layout_snapshot is not None or layout_provider is not None
+        ):
+            raise DatovizV04Unsupported("live stock markers require adapter-resolved layout")
         renderer = self.render(scene, layout_snapshot=layout_snapshot)
         try:
             if frame_preparer is not None:
@@ -853,7 +856,8 @@ class DatovizSession:
                 from .live_layout import install_live_layout_provider
 
                 install_live_layout_provider(renderer, scene, layout_provider)
-            self._enable_interactive_view2d(renderer, scene)
+            with live_stock_scene(renderer, scene):
+                self._enable_interactive_view2d(renderer, scene)
             self._enable_interactive_view3d(renderer, scene)
             if frame_preparer is not None:
                 self._frame_coordinators[scene.id].require_ready()
@@ -1137,6 +1141,11 @@ class DatovizSession:
             finally:
                 self._track_active = False
         png = renderer.capture_png_bytes()
+        if getattr(renderer, "stock_live", None) is not None:
+            from ._stock_markers import realize_stock_scene
+
+            # The export target replaced the window's layout: settle and verify it again.
+            png = realize_stock_scene(renderer, scene, png)
         self._record_projected_states(renderer, scene)
         return png
 
@@ -1161,15 +1170,16 @@ class DatovizSession:
             if coordinator is None or not coordinator.has_preparer:
                 raise ValueError("hosted figure layers require a coordinated frame preparer")
             renderer.frame_live_enabled = True
-        renderer._ensure_live_view()
-        if scene.figure_layers:
-            from .frames import install_input
+        with live_stock_scene(renderer, scene):
+            renderer._ensure_live_view()
+            if scene.figure_layers:
+                from .frames import install_input
 
-            install_input(renderer)
-            if renderer.frame_resize is not None:
-                renderer.frame_resize(None)
-            self._frame_coordinators[scene.id].require_ready()
-        self._enable_interactive_view2d(renderer, scene)
+                install_input(renderer)
+                if renderer.frame_resize is not None:
+                    renderer.frame_resize(None)
+                self._frame_coordinators[scene.id].require_ready()
+            self._enable_interactive_view2d(renderer, scene)
         self._enable_interactive_view3d(renderer, scene)
         return renderer
 
@@ -1188,7 +1198,11 @@ class DatovizSession:
             renderer.dvz.dvz_app_run(renderer.app, 1)
             if renderer.live_layout_flush is not None:
                 renderer.live_layout_flush()
-            active = not should_exit(renderer.app) or active
+            alive = not should_exit(renderer.app)
+            stock_live = getattr(renderer, "stock_live", None)
+            if alive and stock_live is not None:
+                stock_live.after_frame()
+            active = alive or active
         if any(c.state == "held" for c in self._frame_coordinators.values()):
             raise FrameHeldError("frame presentation is held")
         return active
@@ -1212,7 +1226,8 @@ class DatovizSession:
             install_input(renderer)
             if renderer.frame_resize is not None:
                 renderer.frame_resize(None)
-        self._enable_interactive_view2d(renderer, scene)
+        with live_stock_scene(renderer, scene):
+            self._enable_interactive_view2d(renderer, scene)
         self._enable_interactive_view3d(renderer, scene)
         renderer.show(frame_count=0)
 
@@ -1653,6 +1668,7 @@ class DatovizSession:
             x_tick_labels_visible=x_guide.tick_labels_visible,
             y_tick_labels_visible=y_guide.tick_labels_visible,
             x_tick_label_rotation_rad=x_guide.tick_label_rotation_rad,
+            x_tick_label_rotation_centered=x_guide.tick_label_rotation_centered,
             x_tick_labels_on_top=x_guide.side is AxisSide.TOP,
             x_auto_log=auto_log_spec(x_guide.tick_spec),
             y_auto_log=auto_log_spec(y_guide.tick_spec),

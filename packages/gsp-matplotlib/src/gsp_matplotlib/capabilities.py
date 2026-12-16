@@ -7,6 +7,10 @@ from gsp.protocol import COLOR_PLAN_CAPABILITY, COLORBAR_QUERY_V2_CAPABILITY
 from gsp.protocol import (
     AXES2_CAPABILITIES,
     TEXT_MARKUP_CAPABILITIES,
+    PRIMITIVE_VISUAL_PIXEL_OFFSET_CAPABILITY,
+    TEXT_VISUAL_BOX_CAPABILITY,
+    TEXT_VISUAL_ARROW_CAPABILITY,
+    SEGMENT_VISUAL_PIXEL_OFFSET_CAPABILITY,
     AXES3D_GUIDE_CAPABILITY,
     DATA_BOX3D_CAPABILITY,
     SCENE_PAINT_ORDER_2D_CAPABILITY,
@@ -237,6 +241,12 @@ def capability_snapshot() -> CapabilitySnapshot:
             # GSP-SCENE-031: sessions give every artist its attachment z_order and
             # Matplotlib draws equal zorders in insertion order.
             SCENE_PAINT_ORDER_2D_CAPABILITY,
+            PRIMITIVE_VISUAL_PIXEL_OFFSET_CAPABILITY,
+            "textvisual.font.monospace.v1",
+            "textvisual.font.serif.v1",
+            TEXT_VISUAL_BOX_CAPABILITY,
+            TEXT_VISUAL_ARROW_CAPABILITY,
+            SEGMENT_VISUAL_PIXEL_OFFSET_CAPABILITY,
             "marker.stock.disc.v1",
             "marker.stock.plus.v1",
             "marker.stock.triangle.round.v1",

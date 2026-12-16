@@ -215,9 +215,13 @@ def install(session: Any, scene: Scene, renderer: Any) -> FrameCoordinator:
             frame_data.apply(prepared, renderer, coordinator.traffic)
         finally:
             prepared.clear()
+        from ._screen_geometry import refresh_screen_geometry
+
         active = renderer.panel_id
         for panel in fresh.panels:
             renderer.activate_panel(panel.panel_id)
+            for visual in updated.visuals_for_panel(panel.panel_id):
+                refresh_screen_geometry(renderer, visual)
             p, target = panel.plot_rect_px, fresh.render_target
             bounds = (
                 p.x / target.logical_width_px,

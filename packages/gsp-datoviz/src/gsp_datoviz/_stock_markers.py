@@ -364,6 +364,7 @@ def stock_reservations(
             2
             + 2 * bool(guide.frame.shadow_offset_px)
             + 5 * len(guide.entries)
+            + sum(len(entry.handle.strokes) for entry in guide.entries)
             + 3 * int(guide.title is not None)
             for guide in scene.legend_guides
             if guide.panel_id == panel.id

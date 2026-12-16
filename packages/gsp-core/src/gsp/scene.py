@@ -14,6 +14,7 @@ from dataclasses import dataclass, fields, is_dataclass
 
 from .protocol import (
     AffineTransform2DResource,
+    AspectAdjustable,
     AxisGuide,
     AxisScaleKind,
     CanvasSize,
@@ -491,7 +492,7 @@ class Scene:
         )
 
     def _validate_view2d_links(self) -> None:
-        """GSP-SCENE-021: links name distinct linear auto-aspect View2Ds sharing one range."""
+        """GSP-SCENE-021: links name distinct View2Ds sharing one or both ranges."""
         object.__setattr__(self, "view2d_links", tuple(self.view2d_links))
         if any(not isinstance(link, View2DLink) for link in self.view2d_links):
             raise TypeError("Scene.view2d_links must contain only View2DLink values")
@@ -501,14 +502,27 @@ class Scene:
         if self.view2d_links and self.figure_layers:
             raise ValueError("figure layers v1 do not support view links")
         views = {view.id: view for view in self.views2d}
+        # Uniform navigation preserves a fixed BOX aspect when both limits
+        # propagate together. A one-dimensional link could distort its peer.
+        groups = {(link.dimension.value, frozenset(link.view_ids)) for link in self.view2d_links}
         seen: set[tuple[str, str]] = set()
         for link in self.view2d_links:
+            ids = frozenset(link.view_ids)
+            paired = ("x", ids) in groups and ("y", ids) in groups
+            fixed = any(views[i].fixed_aspect for i in ids if i in views)
+
             first = None
             for view_id in link.view_ids:
                 view = views.get(view_id)
                 if view is None:
                     raise ValueError(f"view link {link.id!r} references unknown View2D {view_id!r}")
-                if view.fixed_aspect:
+                if fixed and not (
+                    paired
+                    and view.fixed_aspect
+                    and view.aspect_adjustable is AspectAdjustable.BOX
+                    and view.box_aspect is None
+                    and view.projection is None
+                ):
                     raise ValueError(
                         f"GSP_VIEW2D_ASPECT_UNSUPPORTED: view link {link.id!r} cannot link "
                         f"fixed-aspect View2D {view_id!r}"

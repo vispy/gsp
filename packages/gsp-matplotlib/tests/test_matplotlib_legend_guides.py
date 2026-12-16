@@ -68,3 +68,29 @@ def test_shadow_uses_canvas_pixels():
         assert legend.shadow
         offset = 4 * 72 / result.figure.dpi
         assert legend._shadow_props == pytest.approx({"ox": offset, "oy": -offset})
+
+
+def test_legend_strokes_precede_line_and_scale_from_box_center():
+    from dataclasses import replace
+    from gsp.protocol import LegendStroke
+    from gsp_matplotlib.legends import add_legend_guide
+
+    guide = legend_scene().legend_guides[0]
+    entry = guide.entries[0]
+    stroke = LegendStroke((0, -3), (0, 5), 1, BLUE)
+    guide = replace(
+        guide, entries=(replace(entry, handle=replace(entry.handle, strokes=(stroke,))),)
+    )
+    f, a = plt.subplots()
+    try:
+        legend = add_legend_guide(a, guide, 2)
+        f.canvas.draw()
+        box = legend._legend_handle_box.get_children()[0].get_children()[0].get_children()[0]
+        bar, line = box.get_children()
+        assert bar.get_linewidth() == 2
+        assert list(bar.get_ydata()) == pytest.approx(
+            [line.get_ydata()[0] - 6, line.get_ydata()[0] + 10]
+        )
+        assert bar.get_color() == BLUE
+    finally:
+        plt.close(f)

@@ -434,6 +434,21 @@ def _preflight(scene: Scene) -> None:
         )
     families = (PointVisual, MarkerVisual, SegmentVisual, PathVisual, PrimitiveVisual, TextVisual)
     for visual in scene.visuals:
+        if isinstance(visual, TextVisual) and (visual.box is not None or visual.arrow is not None):
+            raise unsupported(
+                SceneCallsCode.UNSUPPORTED_VISUAL_FAMILY,
+                "decorated text requires a live or offscreen renderer",
+            )
+        if isinstance(visual, PrimitiveVisual) and visual.offsets_px is not None:
+            raise unsupported(
+                SceneCallsCode.UNSUPPORTED_VISUAL_FAMILY,
+                "screen-space triangles require a live or offscreen renderer",
+            )
+        if isinstance(visual, SegmentVisual) and visual.start_offsets_px is not None:
+            raise unsupported(
+                SceneCallsCode.UNSUPPORTED_VISUAL_FAMILY,
+                "screen-space strokes require a live or offscreen renderer",
+            )
         if not isinstance(visual, families):
             raise unsupported(
                 SceneCallsCode.UNSUPPORTED_VISUAL_FAMILY,

@@ -192,6 +192,7 @@ def test_primitive_visual_public_surface_has_no_raw_gpu_fields() -> None:
         "positions",
         "colors",
         "indices",
+        "offsets_px",
         "coordinate_space",
         "transform",
         "color_encoding",

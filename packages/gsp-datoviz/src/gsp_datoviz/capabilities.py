@@ -818,7 +818,7 @@ def gsp_capability_snapshot_from_datoviz(
     if text_ready:
         metadata["s065_textvisual"] = (
             "retained UTF-8 text preserving logical size, RGBA, anchors, rotation, "
-            "and overlay order; generic font roles adapt to the Datoviz default font"
+            "and overlay order; default and sans use the Datoviz font, serif and monospace are refused"
         )
     else:
         metadata["datoviz_textvisual_diagnostics"] = text_diagnostics
@@ -996,6 +996,13 @@ def gsp_capability_snapshot_from_datoviz(
     from gsp.protocol import SURFACE_QUAD_CAPABILITY
 
     from ._stock_markers import stock_marker_capabilities
+    from .visual_lowering import anchored_stroke_diagnostics
+    from gsp.protocol import (
+        PRIMITIVE_VISUAL_PIXEL_OFFSET_CAPABILITY,
+        TEXT_VISUAL_BOX_CAPABILITY,
+        TEXT_VISUAL_ARROW_CAPABILITY,
+        SEGMENT_VISUAL_PIXEL_OFFSET_CAPABILITY,
+    )
     from ._plot_tracks import ready as tracks_ready
     from gsp.protocol.plot_tracks import LAYOUT_PLOT_TRACKS_CAPABILITY
 
@@ -1042,6 +1049,16 @@ def gsp_capability_snapshot_from_datoviz(
             *(("visual.infinite-line-v1",) if _infinite_line_ready(dvz) else ()),
             *((SURFACE_QUAD_CAPABILITY,) if supports_quads else ()),
             *stock,
+            *(
+                (
+                    PRIMITIVE_VISUAL_PIXEL_OFFSET_CAPABILITY,
+                    TEXT_VISUAL_BOX_CAPABILITY,
+                    TEXT_VISUAL_ARROW_CAPABILITY,
+                    SEGMENT_VISUAL_PIXEL_OFFSET_CAPABILITY,
+                )
+                if not anchored_stroke_diagnostics(dvz)
+                else ()
+            ),
             *((LAYOUT_PLOT_TRACKS_CAPABILITY,) if tracks_ready(dvz) else ()),
             *(("markervisual.disc.opaque_inset.v1",) if _opaque_disc_inset_ready(dvz) else ()),
             *((GUIDE_LABEL_POSITION_CAPABILITY,) if label_position_ready(dvz) else ()),

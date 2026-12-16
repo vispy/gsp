@@ -447,8 +447,20 @@ class MatplotlibSession:
                         raise ValueError(
                             "consumed Matplotlib layout does not prove legend guide geometry"
                         )
+                    snapshot = panel_result.layout_snapshot
+                    rect = snapshot.panel(panel.id).panel_rect_px
+                    width = snapshot.render_target.logical_width_px
+                    height = snapshot.render_target.logical_height_px
                     add_legend_guides(
-                        panel_result.axes, legend_guides, _pixel_to_point(panel_result.axes)
+                        panel_result.axes,
+                        legend_guides,
+                        _pixel_to_point(panel_result.axes),
+                        panel_bounds=(
+                            rect.x / width,
+                            1 - (rect.y + rect.height) / height,
+                            (rect.x + rect.width) / width,
+                            1 - rect.y / height,
+                        ),
                     )
                 panel_results.append(panel_result)
 
