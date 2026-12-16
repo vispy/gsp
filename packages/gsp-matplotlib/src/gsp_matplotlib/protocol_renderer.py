@@ -2844,7 +2844,7 @@ def _mesh3d_projected_quad_indices(
     points = projected_positions[unique_indices]
     center = np.mean(points, axis=0)
     angles = np.arctan2(points[:, 1] - center[1], points[:, 0] - center[0])
-    return unique_indices[np.argsort(angles, kind="stable")]
+    return np.asarray(unique_indices[np.argsort(angles, kind="stable")], dtype=np.int64)
 
 
 def _resolve_flat_lambert_facecolors(

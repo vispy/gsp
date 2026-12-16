@@ -109,7 +109,7 @@ class ConverterStep:
     def forward(self, a: np.ndarray) -> np.ndarray:
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
             if self.kind is ConverterStepKind.AFFINE:
-                return self.params[0] * a + self.params[1]
+                return np.asarray(self.params[0] * a + self.params[1])
             if self.kind is ConverterStepKind.RECIPROCAL:
                 return np.where(a == 0.0, np.nan, self.params[0] / np.where(a == 0.0, 1.0, a))
             if self.kind is ConverterStepKind.LOG10:
@@ -119,7 +119,7 @@ class ConverterStep:
     def inverse(self, a: np.ndarray) -> np.ndarray:
         with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
             if self.kind is ConverterStepKind.AFFINE:
-                return (a - self.params[1]) / self.params[0]
+                return np.asarray((a - self.params[1]) / self.params[0])
             if self.kind is ConverterStepKind.RECIPROCAL:
                 return np.where(a == 0.0, np.nan, self.params[0] / np.where(a == 0.0, 1.0, a))
             if self.kind is ConverterStepKind.LOG10:
