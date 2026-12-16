@@ -6679,7 +6679,8 @@ def test_datoviz_billboard_capability_is_conditional_and_never_claims_depth():
     assert not ready.supports_view3d_capability("textvisual.billboard3d.depth_occlusion.v1")
     assert ready.font_layout_capability.rasterization_parity is False
     assert (
-        "generic font roles adapt to the Datoviz default font" in ready.metadata["s065_textvisual"]
+        "default and sans use the Datoviz font, serif and monospace are refused"
+        in ready.metadata["s065_textvisual"]
     )
 
 
