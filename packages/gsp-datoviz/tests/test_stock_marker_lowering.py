@@ -237,6 +237,48 @@ def test_stock_resource_reservations_check_separate_limits():
         stock.stock_reservations(make(1), 23)
 
 
+def test_stock_render_budget_is_per_panel_with_shared_scene_lifetime():
+    from dataclasses import replace
+    import gsp.protocol as gp
+    from gsp import Scene
+
+    marker = _visual(StockMarkerProfile.DISC)
+
+    def make(counts):
+        panels, placements, views, titles, visuals, attachments = [], [], [], [], [], []
+        for i, count in enumerate(counts):
+            panel, view = f"panel:{i}", f"view:{i}"
+            panels.append(gp.Panel(panel))
+            rect = gp.NormalizedRenderTargetRect((i % 3) * 0.3, (i // 3) * 0.5, 0.3, 0.5)
+            placements.append(gp.PanelPlacement(panel, rect))
+            views.append(gp.View2D(view, panel))
+            titles.append(gp.PanelTextGuide(f"title:{i}", panel, gp.PanelTextRole.TITLE, "Data"))
+            for j in range(count):
+                batch = replace(marker, id=f"batch:{i}:{j}")
+                visuals.append(batch)
+                attachments.append(gp.VisualAttachment(batch.id, panel, view, visible=j == 0))
+        return Scene(
+            "scene",
+            tuple(panels),
+            gp.ExplicitPanelLayoutV1(tuple(placements)),
+            visuals=tuple(visuals),
+            attachments=tuple(attachments),
+            views2d=tuple(views),
+            panel_text_guides=tuple(titles),
+        )
+
+    assert stock.stock_reservations(make([1] * 6), 24) == (
+        140,
+        {f"panel:{i}": 23 for i in range(6)},
+    )
+    # Each titled panel reserves 22 decoration slots plus two shared slots.
+    assert stock.stock_reservations(make([104, 1]), 24) == (151, {"panel:0": 126, "panel:1": 23})
+    with pytest.raises(stock.DatovizV04Unsupported, match="render pass"):
+        stock.stock_reservations(make([1, 105]), 24)
+    with pytest.raises(stock.DatovizV04Unsupported, match="lifetime"):
+        stock.stock_reservations(make([21] * 6), 24)
+
+
 def test_stock_settling_checks_pixels_layout_and_headroom(monkeypatch):
     state = [1, 2, 2]
     frames = [b"second", b"second"]
@@ -353,6 +395,11 @@ def test_stock_companion_triangles_and_legend_reserve_bounded_slots():
         ),
     )
     assert stock.stock_reservations(labeled, None) == (35, {"main": 33})
+    data = replace(text, coordinate_space=gp.CoordinateSpace.DATA)
+    assert stock.stock_reservations(replace(labeled, visuals=(*scene.visuals, data)), None) == (
+        35,
+        {"main": 33},
+    )
     with pytest.raises(stock.DatovizV04Unsupported, match="short plain axes"):
         stock.stock_reservations(
             replace(labeled, visuals=(*scene.visuals, replace(text, texts=("x" * 129,)))), None

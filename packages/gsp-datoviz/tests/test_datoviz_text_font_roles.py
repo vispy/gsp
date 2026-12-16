@@ -1,4 +1,4 @@
-"""Datoviz refuses serif/monospace TextVisual roles instead of drawing its sans face."""
+"""Check availability of generic text faces before drawing."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from gsp.protocol import ClipScope, FontRole
 
 
 @pytest.mark.parametrize("role", [FontRole.SERIF, FontRole.MONOSPACE])
-def test_serif_and_monospace_roles_are_refused(role: FontRole) -> None:
+def test_generic_font_roles_follow_advertised_support(role: FontRole) -> None:
     from gsp.backends import SessionRequest
     from gsp_datoviz.session import DatovizSession
     from gsp_datoviz.visual_lowering import DatovizV04Unsupported
@@ -24,5 +24,27 @@ def test_serif_and_monospace_roles_are_refused(role: FontRole) -> None:
         ),
     )
     with DatovizSession(request=SessionRequest()) as session:
-        with pytest.raises(DatovizV04Unsupported, match="font role"):
+        if session.capabilities.supports_extension(f"textvisual.font.{role.value}.v1"):
             session.render(scene)
+        else:
+            with pytest.raises(DatovizV04Unsupported, match="font role"):
+                session.render(scene)
+
+
+def test_generic_font_reuse_and_missing_api():
+    from types import SimpleNamespace
+    from gsp_datoviz._font_roles import text_font
+    from gsp_datoviz._state import DatovizV04Unsupported
+
+    renderer = SimpleNamespace(scene=object(), dvz=SimpleNamespace())
+    with pytest.raises(DatovizV04Unsupported):
+        text_font(renderer, "monospace")
+    dvz = pytest.importorskip("datoviz")
+    calls = []
+    renderer.dvz = SimpleNamespace(
+        DvzTextStyle=dvz.DvzTextStyle,
+        DvzFontDesc=dvz.DvzFontDesc,
+        dvz_font=lambda scene, desc: calls.append(scene) or 42,
+    )
+    assert text_font(renderer, "monospace") == text_font(renderer, "monospace") == 42
+    assert calls == [renderer.scene]

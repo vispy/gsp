@@ -298,7 +298,8 @@ def stock_reservations(
         or scene.figure_layers
     ):
         raise DatovizV04Unsupported("unbudgeted stock marker decorations")
-    total = 2 + 6 * len(scene.figure_title_guides)
+    shared = 2 + 6 * len(scene.figure_title_guides)
+    total = shared
     by_panel = {}
     for panel in scene.panels:
         view = scene.primary_view_for_panel(panel.id)
@@ -312,14 +313,14 @@ def stock_reservations(
         for v in members:
             if type(v) is TextVisual:
                 if (
-                    v.coordinate_space is not CoordinateSpace.AXES
+                    v.coordinate_space not in (CoordinateSpace.AXES, CoordinateSpace.DATA)
                     or v.markup is not TextMarkup.PLAIN
                     or v.transform is not None
                     or len(v.texts) != 1
                     or len(v.texts[0].encode("utf-8")) > 128
                 ):
                     raise DatovizV04Unsupported(
-                        "stock marker companion requires one short plain axes label"
+                        "stock marker companion requires one short plain axes or data label"
                     )
                 extra_slots += 2  # The text constructor can own two glyph children.
                 continue
@@ -364,6 +365,7 @@ def stock_reservations(
             2
             + 2 * bool(guide.frame.shadow_offset_px)
             + 5 * len(guide.entries)
+            + 3 * sum(entry.label.count("\n") for entry in guide.entries)
             + sum(len(entry.handle.strokes) for entry in guide.entries)
             + 3 * int(guide.title is not None)
             for guide in scene.legend_guides
@@ -373,12 +375,12 @@ def stock_reservations(
             2 + 8 * max(2, axes) + 4 * titles + len(members) + extra_slots + legends
         )
         total += by_panel[panel.id]
-    # The scene and individual panels each own 256 lifetime slots. Restrict
-    # their combined visible contribution even if every attachment shares one
-    # render node. Pending text is included before materialization.
+    # All panels share the scene's lifetime slots. Datoviz emits separate
+    # render nodes per panel. Conservatively allow every attachment on that
+    # panel, pending text and all figure overhead to land in one node.
     if total > 256:
         raise DatovizV04Unsupported("stock marker scene lifetime capacity exceeded")
-    if total > 128:
+    if any(shared + demand > 128 for demand in by_panel.values()):
         raise DatovizV04Unsupported("stock marker render pass capacity exceeded")
     return total, by_panel
 

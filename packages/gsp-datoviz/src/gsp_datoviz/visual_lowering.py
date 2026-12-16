@@ -48,6 +48,7 @@ from gsp_datoviz.latest_api_contract import (
 
 from ._xform import projected_image_items
 from ._paint_order import set_unlit_for_source_paint
+from ._font_roles import text_font
 from ._text_batches import add_text_visual_items, native_text_batches_enabled
 from ._text_box import add_text_decoration
 from ._text_markup import native_formula_box_extent, set_style_markup
@@ -1430,11 +1431,9 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
         raise DatovizV04Unsupported(
             "Datoviz v0.4 TextVisual support is unavailable: " + "; ".join(diagnostics)
         )
-    if visual.font_role.value in ("serif", "monospace"):
-        # The native theme resolves only its default sans face; never substitute it.
-        raise DatovizV04Unsupported(
-            f"Datoviz TextVisual font role {visual.font_role.value!r} is unsupported"
-        )
+    font = text_font(self, visual.font_role.value)
+    if font is not None and visual.markup is not TextMarkup.PLAIN:
+        raise DatovizV04Unsupported("additional font roles require plain markup")
 
     is_billboard3d = visual.positions.shape[1] == 3
     if is_billboard3d:
@@ -1511,6 +1510,8 @@ def add_text_visual(self: DatovizV04ProtocolRenderer, visual: TextVisual) -> Any
             raise DatovizV04Unsupported("Datoviz text object allocation failed")
 
         style = self.dvz.dvz_text_style()
+        if font is not None:
+            style.font = font
         style.size_px = float(sizes[index])
         style.renderer = _text_renderer_value(self.dvz)
         _assign_rgba8(style.color, colors[index])

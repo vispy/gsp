@@ -27,7 +27,7 @@ LINE_BOX_EM = 1.2
 def add_figure_title(renderer: DatovizV04ProtocolRenderer, guide: FigureTitleGuide) -> None:
     """Create the band panel and its native title; native objects stay scene-owned."""
     from ._state import DatovizV04Unsupported
-    from ._titles import title_api_ready
+    from ._titles import align_title, title_api_ready
     from .layout import _create_panel
     from .native_api import (
         _ctypes_pointer_arg,
@@ -89,6 +89,7 @@ def add_figure_title(renderer: DatovizV04ProtocolRenderer, guide: FigureTitleGui
             line_px = max(line_px, box[0] + box[1])
     gap_px = max(0.0, (band_px - line_px - 1.0) / 2.0)
     desc = dvz.dvz_panel_title_desc()
+    align_title(dvz, desc, guide.alignment)
     text = guide.text.encode("utf-8")
     desc.text = text
     desc.gap_px = 0.0

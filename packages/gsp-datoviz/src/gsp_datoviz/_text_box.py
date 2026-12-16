@@ -10,6 +10,7 @@ import numpy as np
 
 from ._axes3d import active_data_offset
 from ._state import DVZ_ALPHA_BLENDED, DatovizV04Unsupported
+from ._font_roles import text_font
 from ._text_markup import _measure_rc
 from .geometry import _adapt_visual_positions, _positions_3d
 from .native_api import (
@@ -35,6 +36,9 @@ def native_text_widths(renderer: DatovizV04ProtocolRenderer, visual: TextVisual)
     for text, size in zip(visual.texts, visual.font_size_values(), strict=True):
         style = dvz.dvz_text_style()
         style.renderer = _text_renderer_value(dvz)
+        font = text_font(renderer, visual.font_role.value)
+        if font is not None:
+            style.font = font
         rc, extent = _measure_rc(
             dvz, renderer.scene, text, float(size) * scale, style, TextMarkup.PLAIN
         )

@@ -17,6 +17,7 @@ from gsp.protocol import (
     LegendMarker,
     MarkerShape,
     StrokeCap,
+    TextMarkup,
 )
 
 
@@ -25,6 +26,7 @@ def _line() -> LegendHandle:
 
 
 def test_contract_name_and_location_fractions() -> None:
+    assert LegendEntry("two\nlines", _line()).label == "two\nlines"
     assert LEGEND_GUIDE_CONTRACT == "guide.legend.v1"
     assert LegendLocation.UPPER_RIGHT.fractions == (1.0, 0.0)
     assert LegendLocation.LOWER_CENTER.fractions == (0.5, 1.0)
@@ -49,7 +51,9 @@ def test_guide_keeps_entry_order_and_deduplicates_links() -> None:
     "make",
     [
         lambda: LegendGuide("guide:l", "panel:main", ()),
-        lambda: LegendEntry("two\nlines", _line()),
+        lambda: LegendEntry("two\rlines", _line()),
+        lambda: LegendEntry("two\n \nlines", _line()),
+        lambda: LegendEntry("two\n$x$", _line(), markup=TextMarkup.MATHTEXT),
         lambda: LegendEntry("  ", _line()),
         lambda: LegendGuide("guide:l", "panel:main", (LegendEntry("a", _line()),), title="t\nx"),
         lambda: LegendHandle(LegendHandleKind.LINE, BLUE, 0.0),

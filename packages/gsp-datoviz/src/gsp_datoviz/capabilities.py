@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ._font_roles import role_extensions
 from ._label_position import label_position_ready, title_direction_ready
 from ._color_plan import color_plan_ready
 from ._fixed_aspect import fixed_aspect_api_ready
@@ -738,6 +739,7 @@ def gsp_capability_snapshot_from_datoviz(
     )
     text_diagnostics = datoviz_text_api_diagnostics(dvz)
     text_ready = not text_diagnostics
+    font_roles = role_extensions(dvz) if text_ready else ()
     text_billboard_ready = text_ready and not view3d_diagnostics
     vector_diagnostics = datoviz_vector_api_diagnostics(dvz)
     vector_ready = not vector_diagnostics
@@ -818,7 +820,12 @@ def gsp_capability_snapshot_from_datoviz(
     if text_ready:
         metadata["s065_textvisual"] = (
             "retained UTF-8 text preserving logical size, RGBA, anchors, rotation, "
-            "and overlay order; default and sans use the Datoviz font, serif and monospace are refused"
+            "and overlay order; default and sans use the Datoviz font, "
+            + (
+                "additional font roles use explicit faces when advertised"
+                if font_roles
+                else "serif and monospace are refused"
+            )
         )
     else:
         metadata["datoviz_textvisual_diagnostics"] = text_diagnostics
@@ -1049,6 +1056,7 @@ def gsp_capability_snapshot_from_datoviz(
             *(("visual.infinite-line-v1",) if _infinite_line_ready(dvz) else ()),
             *((SURFACE_QUAD_CAPABILITY,) if supports_quads else ()),
             *stock,
+            *font_roles,
             *(
                 (
                     PRIMITIVE_VISUAL_PIXEL_OFFSET_CAPABILITY,

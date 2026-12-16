@@ -94,3 +94,36 @@ def test_legend_strokes_precede_line_and_scale_from_box_center():
         assert bar.get_color() == BLUE
     finally:
         plt.close(f)
+
+
+def test_plain_multiline_labels_keep_their_native_row():
+    from dataclasses import replace
+
+    scene = legend_scene()
+    guide = scene.legend_guides[0]
+    entries = (replace(guide.entries[0], label="two\nlines"), *guide.entries[1:])
+    scene = replace(scene, legend_guides=(replace(guide, entries=entries),))
+    with MatplotlibSession(request=SessionRequest()) as session:
+        result = session.render(scene)
+        result.figure.canvas.draw()
+        legend = result.axes.get_legend()
+        first, second, _ = legend.get_texts()
+        assert first.get_text() == "two\nlines"
+        assert first.get_window_extent().height > second.get_window_extent().height
+        assert first.get_window_extent().y0 > second.get_window_extent().y1
+
+
+def test_multiple_legend_guides_survive_axes_legend_replacement():
+    from dataclasses import replace
+    from matplotlib.legend import Legend
+    from gsp_matplotlib.legends import add_legend_guides
+
+    first = legend_scene(title="First").legend_guides[0]
+    second = replace(first, id="guide:second", title="Second", location=LegendLocation.LOWER_LEFT)
+    fig, ax = plt.subplots()
+    try:
+        add_legend_guides(ax, (first, second), 1.0)
+        legends = [a for a in ax.get_children() if isinstance(a, Legend)]
+        assert [a.get_title().get_text() for a in legends] == ["First", "Second"]
+    finally:
+        plt.close(fig)

@@ -1567,9 +1567,12 @@ class DatovizSession:
     def _add_panel_legends(
         renderer: DatovizV04ProtocolRenderer, scene: Scene, panel_id: str
     ) -> None:
+        occupied: list[tuple[float, float, float, float]] = []
         for guide in scene.legend_guides:
             if guide.panel_id == panel_id:
-                renderer.legend_handles[guide.id] = add_legend_guide(renderer, guide)
+                renderer.legend_handles[guide.id] = add_legend_guide(
+                    renderer, guide, occupied=occupied
+                )
 
     @staticmethod
     def _configure_matrix_guides(

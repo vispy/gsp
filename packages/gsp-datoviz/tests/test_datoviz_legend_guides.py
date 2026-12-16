@@ -165,3 +165,43 @@ def test_sample_strokes_flip_vertical_offsets_and_scale(monkeypatch):
     ends, color, width = result["stroke:2:0"]
     assert ends.tolist() == [[20, 31], [20, 15]]
     assert color == rgba and width == 2
+
+
+def test_multiline_rows_and_native_line_positions(monkeypatch):
+    from dataclasses import replace
+    from types import SimpleNamespace
+    import gsp_datoviz.legends as legends
+
+    guide = legend_scene(layout=LegendLayout(columns=2, font_size_px=10)).legend_guides[0]
+    entries = tuple(
+        replace(e, label=label)
+        for e, label in zip(guide.entries, ["a\nlongest", "b", "c\nd\ne\nf"], strict=True)
+    )
+    guide = replace(guide, entries=entries, title=None, frame=replace(guide.frame, visible=False))
+    monkeypatch.setattr(legends, "_default_font", lambda *_: None)
+    monkeypatch.setattr(legends, "_string_width", lambda d, f, s, size: len(s) * size)
+    monkeypatch.setattr(legends, "_panel_local_rects", lambda *_: (PLOT, (800, 600)))
+    monkeypatch.setattr(legends, "_add_handle", lambda *_: {})
+    monkeypatch.setattr(legends, "_add_text", lambda r, s, pos, *_: (s, pos))
+    renderer = SimpleNamespace(dvz=None, panel=None, scene=None, _canvas_px_scale=lambda: 2)
+    native = legends.add_legend_guide(renderer, guide)
+    box = native["box"]
+    layout = guide.layout
+    assert box.height == pytest.approx(2 * (46 + 2 * layout.border_pad_px))
+    (x, y), (_, next_y), (right_x, right_y) = box.label_anchors
+    assert right_x - x == pytest.approx(
+        2 * (layout.handle_length_px + layout.handle_text_pad_px + 70 + layout.column_spacing_px)
+    )
+    assert next_y - y == pytest.approx(2 * (11 + layout.label_spacing_px + 5))
+    assert native["labels"][:2] == [("a", (x, y - 12)), ("longest", (x, y + 12))]
+    assert [s for s, _ in native["labels"]] == ["a", "longest", "b", "c", "d", "e", "f"]
+    assert native["labels"][-1][1] == pytest.approx((right_x, right_y + 36))
+
+
+def test_multiple_legend_frames_cannot_overlap_earlier_handles():
+    from gsp_datoviz.legends import check_legend_overlap
+
+    previous = [(0.0, 0.0, 12.0, 16.0)]
+    check_legend_overlap((12.0, 0.0, 18.0, 16.0), previous)
+    with pytest.raises(DatovizV04Unsupported, match="overlapping legends"):
+        check_legend_overlap((11.0, 0.0, 18.0, 16.0), previous)

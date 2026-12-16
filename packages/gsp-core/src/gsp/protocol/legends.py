@@ -185,7 +185,7 @@ class LegendEntry:
     text_rgba: RGBA | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
-        _single_line("label", self.label)
+        _legend_text("label", self.label, multiline=self.markup == TextMarkup.PLAIN)
         if self.text_rgba is not None:
             object.__setattr__(self, "text_rgba", _rgba("text_rgba", self.text_rgba))
         object.__setattr__(
@@ -308,7 +308,7 @@ class LegendGuide:
         if not isinstance(self.location, LegendLocation):
             raise TypeError("LegendGuide location must be a LegendLocation")
         if self.title is not None:
-            _single_line("title", self.title)
+            _legend_text("title", self.title)
         object.__setattr__(
             self,
             "title_markup",
@@ -363,10 +363,14 @@ def _nonnegative(name: str, value: float) -> None:
         raise ValueError(f"{name} must be non-negative and finite")
 
 
-def _single_line(name: str, value: object) -> None:
+def _legend_text(name: str, value: object, *, multiline: bool = False) -> None:
     if not isinstance(value, str):
         raise TypeError(f"{name} must be a string")
     if not value.strip():
         raise ValueError(f"{name} must not be empty")
+    if multiline and "\r" not in value:
+        if any(not line.strip() for line in value.split("\n")):
+            raise ValueError(f"{name} must not contain blank lines")
+        return
     if "\n" in value or "\r" in value:
         raise ValueError(f"{name} must be a single line in guide.legend.v1")

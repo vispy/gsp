@@ -48,6 +48,7 @@ _SUPPORTED_MARKERS = (MarkerShape.DISC, MarkerShape.SQUARE, MarkerShape.TRIANGLE
 _Z_FRAME = (2**31 - 1) // 4 - 3
 _Z_HANDLE = (2**31 - 1) // 4 - 2
 _CORNER_SEGMENTS = 6
+_LINE_SPACING = 1.2
 _FIT_TOLERANCE_PX = 0.5
 
 
@@ -75,7 +76,7 @@ class _AtlasGlyph(ctypes.Structure):
 
 @dataclass(frozen=True, slots=True)
 class _TextMetrics:
-    """Datoviz single-line text box metrics, in panel pixels."""
+    """Maximum line widths by entry and title width, in panel pixels."""
 
     widths: tuple[float, ...]
     title_width: float
@@ -123,12 +124,15 @@ def resolve_legend_box(
     column_gap = layout.column_spacing_px * scale
 
     columns = legend_columns(len(guide.entries), layout.columns)
-    row_h = max(fs, handle_h)
+    heights = [
+        max(fs + entry.label.count("\n") * _LINE_SPACING * fs, handle_h) for entry in guide.entries
+    ]
     column_widths = [
         handle_w + text_pad + max(metrics.widths[i] for i in column) for column in columns
     ]
-    longest = max(len(column) for column in columns)
-    rows_h = longest * row_h + (longest - 1) * spacing
+    rows_h = max(
+        sum(heights[i] for i in column) + (len(column) - 1) * spacing for column in columns
+    )
     rows_w = sum(column_widths) + (len(columns) - 1) * column_gap
     title_h = tfs if guide.title is not None else 0.0
     title_gap = spacing if guide.title is not None else 0.0
@@ -153,9 +157,10 @@ def resolve_legend_box(
     label_anchors: list[tuple[float, float]] = [(0.0, 0.0)] * len(guide.entries)
     left = x + pad
     for column, column_w in zip(columns, column_widths, strict=True):
-        for row, index in enumerate(column):
-            row_top = top + row * (row_h + spacing)
-            center_y = row_top + row_h / 2.0
+        row_top = top
+        for index in column:
+            center_y = row_top + heights[index] / 2.0
+            row_top += heights[index] + spacing
             handle_boxes[index] = (left, center_y - handle_h / 2.0, handle_w, handle_h)
             label_anchors[index] = (left + handle_w + text_pad, center_y)
         left += column_w + column_gap
@@ -197,7 +202,39 @@ def legend_columns(count: int, columns: int) -> list[list[int]]:
     return out
 
 
-def add_legend_guide(renderer: Any, guide: LegendGuide) -> dict[str, Any]:
+def legend_bounds(
+    guide: LegendGuide, box: LegendBox, scale: float
+) -> tuple[float, float, float, float]:
+    """Outer painted bounds, including the frame stroke and its shadow."""
+    frame = guide.frame
+    edge = 0.5 * frame.edge_width_px * scale if frame.visible else 0.0
+    shadow = frame.shadow_offset_px * scale if frame.visible else 0.0
+    return (
+        box.x - edge,
+        box.y - edge,
+        box.x + box.width + edge + shadow,
+        box.y + box.height + edge + shadow,
+    )
+
+
+def check_legend_overlap(
+    bounds: tuple[float, float, float, float], previous: list[tuple[float, float, float, float]]
+) -> None:
+    """Frames share one painter layer, so later frames cannot obscure earlier handles."""
+    x0, y0, x1, y1 = bounds
+    if any(
+        x0 < right and y0 < bottom and left < x1 and top < y1
+        for left, top, right, bottom in previous
+    ):
+        raise DatovizV04Unsupported("overlapping legends require independent painter layers")
+
+
+def add_legend_guide(
+    renderer: Any,
+    guide: LegendGuide,
+    *,
+    occupied: list[tuple[float, float, float, float]] | None = None,
+) -> dict[str, Any]:
     """Realize one legend on the renderer's active panel; return its native handles."""
     validate_legend_guide(guide)
     dvz = renderer.dvz
@@ -216,6 +253,10 @@ def add_legend_guide(renderer: Any, guide: LegendGuide) -> dict[str, Any]:
     )
     box = resolve_legend_box(guide, plot_rect, metrics, scale)
     require_legend_in_panel(guide, box, panel_size, scale)
+    if occupied is not None:
+        bounds = legend_bounds(guide, box, scale)
+        check_legend_overlap(bounds, occupied)
+        occupied.append(bounds)
     native: dict[str, Any] = {}
     frame = guide.frame
     if frame.visible:
@@ -254,14 +295,15 @@ def add_legend_guide(renderer: Any, guide: LegendGuide) -> dict[str, Any]:
     native["labels"] = [
         _add_text(
             renderer,
-            entry.label,
-            anchor,
+            line,
+            position,
             (0.0, 0.5),
             layout.font_size_px * scale,
             entry.text_rgba or guide.text_rgba,
             entry.markup,
         )
         for entry, anchor in zip(guide.entries, box.label_anchors, strict=True)
+        for line, position in _label_lines(entry.label, anchor, layout.font_size_px * scale)
     ]
     if guide.title is not None and box.title_center is not None:
         native["title"] = _add_text(
@@ -275,6 +317,16 @@ def add_legend_guide(renderer: Any, guide: LegendGuide) -> dict[str, Any]:
         )
     native["box"] = box
     return native
+
+
+def _label_lines(
+    label: str, anchor: tuple[float, float], size_px: float
+) -> list[tuple[str, tuple[float, float]]]:
+    """Left-align the lines and center the block on its handle."""
+    lines = label.split("\n")
+    middle = (len(lines) - 1) / 2
+    x, y = anchor
+    return [(line, (x, y + (i - middle) * _LINE_SPACING * size_px)) for i, line in enumerate(lines)]
 
 
 def _add_handle(
@@ -379,7 +431,8 @@ def _measure(
         return _string_width(dvz, font, string, size)
 
     widths = tuple(
-        width(label, markup, size_px) for label, markup in zip(labels, markups, strict=True)
+        max(width(line, markup, size_px) for line in label.split("\n"))
+        for label, markup in zip(labels, markups, strict=True)
     )
     title_width = width(title, title_markup, title_size_px) if title is not None else 0.0
     return _TextMetrics(widths, title_width)

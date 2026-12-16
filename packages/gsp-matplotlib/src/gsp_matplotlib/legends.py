@@ -53,10 +53,11 @@ def add_legend_guides(
     panel_bounds: _Bounds = (0, 0, 1, 1),
 ) -> None:
     """Add every legend guide of one panel to its axes."""
-    if len(guides) > 1:
-        raise ValueError("the Matplotlib adapter draws at most one legend guide per panel")
-    for guide in guides:
-        add_legend_guide(axes, guide, pixel_to_point, panel_bounds=panel_bounds)
+    for i, guide in enumerate(guides):
+        legend = add_legend_guide(axes, guide, pixel_to_point, panel_bounds=panel_bounds)
+        # Axes.legend replaces the managed legend. Keep earlier guides as artists.
+        if i + 1 < len(guides):
+            axes.add_artist(legend)
 
 
 def add_legend_guide(

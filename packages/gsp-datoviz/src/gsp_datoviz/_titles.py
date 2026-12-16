@@ -33,6 +33,19 @@ _ALIGN_FLAGS = {
 }
 
 
+def align_title(dvz: Any, desc: Any, alignment: TitleAlignment) -> None:
+    """Apply the same native title alignment on panel and figure bands."""
+    from ._state import DatovizV04Unsupported
+
+    if alignment is TitleAlignment.CENTER:
+        return
+    if not title_alignment_ready(dvz):
+        raise DatovizV04Unsupported(
+            "Datoviz panel titles cannot align left/right (needs DVZ_PANEL_TITLE_ALIGN_*)"
+        )
+    desc.title_flags |= int(getattr(dvz, _ALIGN_FLAGS[alignment]))
+
+
 def title_alignment_ready(dvz: Any) -> bool:
     """Whether native titles align left/right over the plot (GSP-SCENE-022)."""
     return title_api_ready(dvz) and all(hasattr(dvz, name) for name in _ALIGN_FLAGS.values())
@@ -74,11 +87,7 @@ def add_panel_title(
     if guide.alignment is not TitleAlignment.CENTER:
         if layout is not None:
             raise DatovizV04Unsupported("consumed layouts support centred titles only")
-        if not title_alignment_ready(dvz):
-            raise DatovizV04Unsupported(
-                "Datoviz panel titles cannot align left/right (needs DVZ_PANEL_TITLE_ALIGN_*)"
-            )
-        desc.title_flags |= int(getattr(dvz, _ALIGN_FLAGS[guide.alignment]))
+        align_title(dvz, desc, guide.alignment)
     text = guide.text.encode("utf-8")
     desc.text = text
     if gap is not None:

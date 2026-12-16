@@ -1,11 +1,11 @@
-"""Semantic figure-level title guide (one centred line above all panels)."""
+"""Semantic figure-level title guide (one aligned line above all panels)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 import math
 
-from .guides import GuideQueryPolicy
+from .guides import GuideQueryPolicy, TitleAlignment
 from .ids import validate_id
 from .layout import NormalizedRenderTargetRect
 from .text_markup import TextMarkup, markup_field
@@ -40,7 +40,7 @@ class FigureTitleGuide:
     """One single-line title for the whole figure.
 
     ``rect`` is the band the producer reserves for the title, in normalized top-left
-    render-target coordinates. The text is centred horizontally and vertically in it.
+    render-target coordinates. The text is vertically centred and aligned to the band.
     The band must not intersect any panel allocation, so panel guides keep their own
     reserves below it.
     """
@@ -52,9 +52,12 @@ class FigureTitleGuide:
     style: FigureTitleGuideStyle = field(default_factory=FigureTitleGuideStyle)
     # PLAN-MATH-1 M4 (GSP-SCENE-056): how ``text`` is read; PLAIN draws it literally.
     markup: TextMarkup = TextMarkup.PLAIN
+    alignment: TitleAlignment = field(default=TitleAlignment.CENTER, kw_only=True)
 
     def __post_init__(self) -> None:
         validate_id(self.id)
+        if not isinstance(self.alignment, TitleAlignment):
+            object.__setattr__(self, "alignment", TitleAlignment(self.alignment))
         if not isinstance(self.text, str) or not self.text:
             raise ValueError("figure title text must be a non-empty string")
         if "\n" in self.text or "\r" in self.text:

@@ -38,6 +38,7 @@ import numpy.typing as npt
 from gsp.protocol import TextAnchorX, TextAnchorY, TextVisual
 from gsp.protocol.visuals import CoordinateSpace
 
+from ._font_roles import text_font
 from ._state import DatovizV04Unavailable, DatovizV04Unsupported
 from .native_api import _is_null_handle, _require_datoviz_success, current_attach_domains
 from .text import (
@@ -217,8 +218,11 @@ def _segment_keys(
 class NativeTextBatcher:
     """Shared native text objects for the labels of one renderer's scene."""
 
-    def __init__(self, dvz: Any, *, closed: Callable[[], bool] | None = None) -> None:
+    def __init__(
+        self, dvz: Any, *, renderer: Any = None, closed: Callable[[], bool] | None = None
+    ) -> None:
         self.dvz = dvz
+        self._renderer = renderer
         self.stats = TextBatchStats()
         self._closed = closed if closed is not None else (lambda: False)
         self._invalid = False
@@ -390,6 +394,9 @@ class NativeTextBatcher:
         if _is_null_handle(text):
             raise DatovizV04Unsupported("Datoviz text object allocation failed")
         style = dvz.dvz_text_style()
+        font = text_font(self._renderer, state.font_role)
+        if font is not None:
+            style.font = font
         style.size_px = key.size_px
         style.renderer = state.renderer
         # An all-zero item colour falls back to the style colour, so keep it transparent.
@@ -499,7 +506,9 @@ def text_batches_for(renderer: DatovizV04ProtocolRenderer) -> NativeTextBatcher:
     batcher = getattr(renderer, _RENDERER_ATTRIBUTE, None)
     if batcher is None:
         batcher = NativeTextBatcher(
-            renderer.dvz, closed=lambda: bool(getattr(renderer, "_closed", False))
+            renderer.dvz,
+            renderer=renderer,
+            closed=lambda: bool(getattr(renderer, "_closed", False)),
         )
         setattr(renderer, _RENDERER_ATTRIBUTE, batcher)
     return batcher

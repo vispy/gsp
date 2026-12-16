@@ -167,9 +167,13 @@ reports `grid_order_applied`, the guide cut and its capability value.
 
 `GSP-SCENE-018`: the `guide.legend.v1` contract adds `Scene.legend_guides`, a tuple of
 `LegendGuide` values with unique IDs. A legend belongs to one panel and holds at least one
-`LegendEntry`, displayed top to bottom in tuple order. Each entry has a non-empty single-line
+`LegendEntry`, displayed top to bottom in tuple order. Each entry has a non-empty
 label, a `LegendHandle` and `linked_visual_ids` naming visuals attached to the same panel; the
 links record which plotted visuals the entry describes and never change how those visuals render.
+Plain labels can contain multiple nonempty lines. Datoviz spaces them at 1.2 em
+and centres the handle on the block. Multiline math text is unsupported.
+A panel can have multiple legends. Datoviz checks their measured rectangles
+and refuses overlapping legends.
 
 | Handle kind | Drawn in the handle box |
 |---|---|
@@ -219,7 +223,8 @@ an ID, one non-empty line of plain text, a `NormalizedRenderTargetRect` band in
 top-left render-target coordinates and a `FigureTitleGuideStyle` (optional
 logical-pixel font size, bold flag, optional straight RGBA color; `None` selects
 the backend theme). It is not attached to a panel and is non-queryable. The text
-is centred horizontally and vertically in the band. The producer reserves the
+is centred vertically. The optional keyword-only `alignment` selects left,
+centre (default) or right alignment within the band. The producer reserves the
 band: it must not intersect any panel allocation (shared edges are allowed), so
 panel guides keep their own reserves below it. The guide ID must not collide
 with scene entities, and figure image layers reject it like other guides.
@@ -324,4 +329,6 @@ unsupported extension before attempting to draw its unshifted counterpart.
   to a single text run. Decoration is painted behind the label. The adapter
   measures text and keeps offsets in canvas pixels relative to the anchor.
   A host may advertise `textvisual.font.monospace.v1` or `textvisual.font.serif.v1`
-  for additional generic font roles. Datoviz currently provides default and sans.
+  for additional generic font roles. Datoviz provides default and sans. With the native font API it can use
+  embedded Source Code Pro for monospace and, when installed, Matplotlib’s
+  DejaVu Serif font file for serif. Check the advertised roles before use.

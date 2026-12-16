@@ -13,11 +13,11 @@ FIGURE_TITLE_GID_PREFIX = "gsp-figure-title:"
 
 
 def render_figure_title_guides(figure: Any, guides: tuple[FigureTitleGuide, ...]) -> None:
-    """Draw each title centred in its reserved band (normalized top-left rect)."""
+    """Draw each title aligned in its reserved band (normalized top-left rect)."""
     for guide in guides:
         rect = guide.rect
         kwargs: dict[str, Any] = {
-            "ha": "center",
+            "ha": guide.alignment.value,
             "va": "center",
             "fontweight": "bold" if guide.style.bold else "normal",
         }
@@ -28,7 +28,8 @@ def render_figure_title_guides(figure: Any, guides: tuple[FigureTitleGuide, ...]
         if guide.style.color_rgba is not None:
             kwargs["color"] = guide.style.color_rgba
         text = figure.text(
-            rect.left + rect.width / 2,
+            rect.left
+            + rect.width * {"left": 0.0, "center": 0.5, "right": 1.0}[guide.alignment.value],
             1.0 - (rect.top + rect.height / 2),
             guide.text,
             **kwargs,
