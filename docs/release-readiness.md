@@ -2,7 +2,18 @@
 
 The first GSP and VisPy2 alpha is planned to launch with final Datoviz v0.4. Intermediate engine candidates provide integration targets. The approved producer scope and six scientific examples are in the sibling VisPy2 `docs/first-release.md`.
 
-## Integrated review baseline
+## Matching the Datoviz runtime
+
+Use the paired Datoviz candidate wheel for RC4 development. The adapter still accepts RC3
+for the earlier API subset. RC3 lacks the analytic stock symbols, framed distance fields
+and configurable marker hit radius used by the current marker pipeline. A marker item
+query without the radius API reports an unsupported operation. Check both hollow centers
+and misses after zooming, and verify that filtering or replacing rows preserves source IDs.
+
+Before publishing the coordinated alpha, set the runtime requirement to the release
+that provides these APIs and repeat the isolated installation checks.
+
+## December 7 review baseline
 
 The reviewed downstream changes are integrated into both repositories' `main` branches.
 The December 7 code baseline is GSP `d7958cc` paired with VisPy2 `d9ecf1d`; the latter includes
