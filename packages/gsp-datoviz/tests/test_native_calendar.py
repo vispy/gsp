@@ -19,6 +19,7 @@ from gsp.protocol import (
     TickSpec,
     CanvasSize,
     PathVisual,
+    TextVisual,
     CoordinateSpace,
     QueryRequest,
     QueryPayload,
@@ -91,10 +92,19 @@ def test_native_calendar_rebased_readings_and_revisioned_queries(dimension, kind
         AxisDimension.X if index else AxisDimension.Y,
         AxisSide.BOTTOM if index else AxisSide.LEFT,
     )
+    # Date-anchored text shares the path origin, while its display offset stays in pixels.
+    anchor = np.array([[19723.55, 8.0]])
+    label = TextVisual(
+        "label:utc",
+        ("UTC",),
+        anchor[:, ::-1] if index else anchor,
+        CoordinateSpace.DATA,
+        offset_px=np.array([[3.0, -4.0]]),
+    )
     scene = single_panel_scene(
         id="scene:utc",
         view2d=view,
-        visuals=(path,),
+        visuals=(path, label),
         axis_guides=(guide, other),
         canvas_size=CanvasSize.pixel_exact(640, 480),
     )

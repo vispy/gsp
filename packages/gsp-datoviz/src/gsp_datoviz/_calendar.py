@@ -18,6 +18,7 @@ from gsp.protocol import (
     PointVisual,
     MarkerVisual,
     PrimitiveVisual,
+    TextVisual,
     CoordinateSpace,
     View2D,
     CoordinateRebaseV1,
@@ -295,7 +296,9 @@ def prepare_calendar(
             if getattr(visual, "coordinate_space", None) is not CoordinateSpace.DATA:
                 continue
             if (
-                not isinstance(visual, (PointVisual, MarkerVisual, PathVisual, PrimitiveVisual))
+                not isinstance(
+                    visual, (PointVisual, MarkerVisual, PathVisual, PrimitiveVisual, TextVisual)
+                )
                 or getattr(visual, "transform", None) is not None
                 or visual.positions.shape[1] != 2
             ):
