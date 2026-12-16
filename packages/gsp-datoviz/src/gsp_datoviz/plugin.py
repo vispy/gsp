@@ -109,6 +109,12 @@ class DatovizProvider:
 
         return DatovizFigureCompositionSession
 
+    def open_scene_session(self, request: SessionRequest) -> BackendSession:
+        """Create a scene-only session for an external presentation host."""
+        from .session import DatovizSession
+
+        return DatovizSession.for_scene_only(request=request)
+
     def open_session(self, request: SessionRequest) -> BackendSession:
         from .session import DatovizSession
 

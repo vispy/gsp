@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import math
 import os
+import re
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -341,6 +342,58 @@ def import_datoviz_v04() -> ModuleType:
     except (OSError, RuntimeError) as exc:
         raise DatovizV04Unavailable(f"Datoviz is not importable: {exc}") from exc
     return cast(ModuleType, dvz)
+
+
+_DESKTOP_SYMBOL = re.compile(r"dvz_(app|view|canvas|gui|window)(_|$)")
+# Scene symbols whose result needs a Datoviz view: item picking runs inside the view's GPU
+# frame, and panel MSAA is requested only after a view reports its device limits.
+_VIEW_BACKED_SCENE_SYMBOLS = frozenset({"dvz_panel_query_px", "dvz_msaa_supported_scopes"})
+
+
+class SceneOnlyFacade:
+    """A Datoviz facade limited to retained scene calls, for a host that emits the frames.
+
+    Desktop symbols are absent even when the wrapped facade has them, so every readiness
+    probe and capability reports what a scene-only host can really do.
+    """
+
+    __slots__ = ("_scene_runtime",)
+
+    def __init__(self, runtime: Any) -> None:
+        self._scene_runtime = runtime
+
+    @staticmethod
+    def _hides(name: str) -> bool:
+        return name in _VIEW_BACKED_SCENE_SYMBOLS or _DESKTOP_SYMBOL.match(name) is not None
+
+    def __getattr__(self, name: str) -> Any:
+        # The slot itself reaches here only when unset (e.g. while being copied).
+        if name == "_scene_runtime" or self._hides(name):
+            raise AttributeError(f"{name} is not available in a scene-only Datoviz host")
+        return getattr(self._scene_runtime, name)
+
+    def __dir__(self) -> list[str]:
+        return [name for name in dir(self._scene_runtime) if not self._hides(name)]
+
+
+def scene_only_facade(dvz: Any | None = None) -> SceneOnlyFacade:
+    """Limit ``dvz`` (default: the importable Datoviz) to checked v0.4 scene calls."""
+    if isinstance(dvz, SceneOnlyFacade):
+        return dvz
+    facade = SceneOnlyFacade(import_datoviz_v04() if dvz is None else dvz)
+    diagnostics = datoviz_current_api_contract_diagnostics(facade)
+    if diagnostics:
+        raise DatovizV04Unavailable("; ".join(diagnostics))
+    return facade
+
+
+def require_desktop_runtime(dvz: Any, operation: str) -> None:
+    """Refuse an operation that needs a Datoviz app or view on a scene-only facade."""
+    if isinstance(dvz, SceneOnlyFacade):
+        raise DatovizV04Unsupported(
+            f"datoviz_scene_only: {operation} needs the Datoviz desktop runtime (app and view); "
+            "a scene-only host emits frames itself from DatovizSession.scene_figure()"
+        )
 
 
 def capability_snapshot() -> CapabilitySnapshot:

@@ -62,8 +62,11 @@ from gsp.protocol import (
     COLORBAR_QUERY_V2_CAPABILITY,
 )
 from gsp.protocol import (
+    PATH_SINGLE_PAINT_RECTANGLE_CAPABILITY,
     SCALAR_COLOR_QUERY_PAYLOAD_KIND,
     SCALAR_COLOR_QUERY_V2_KIND,
+    SURFACE_QUAD_CAPABILITY,
+    CapabilitySnapshot,
     ScalarColorQueryV2,
     FigureImageLayer,
     TransformDiagnosticCode,
@@ -154,10 +157,18 @@ from ._grid_order import (
 from ._text_batches import flush_native_text_batches
 from .guides import TICK_DIRECTION_ADAPTATION, tick_direction_ready
 from ._marker_query import configure_marker_pick
-from .native_api import plot_background_ready, set_plot_background
+from .capture_execution import _validate_consumed_axis_frames
+from .native_api import (
+    SceneOnlyFacade,
+    plot_background_ready,
+    require_desktop_runtime,
+    scene_only_facade,
+    set_plot_background,
+)
 from ._aligned_grid import (
     aligned_layout_adaptations,
     aligned_plot_aspect,
+    has_aligned_grids,
     legends_need_layout_frame,
     render_layout_frame,
     require_aligned_grid_api,
@@ -251,10 +262,13 @@ class DatovizSession:
         self._host_owner = get_ident()
         self.request = request
         self._path_rendering = request.path_rendering
-        self._dvz = import_datoviz_v04()
+        scene_only = isinstance(dvz_facade, SceneOnlyFacade)
+        self._dvz: Any = dvz_facade if scene_only else import_datoviz_v04()
         path_lines.require_policy(self._dvz, request.path_rendering)
         self.capabilities = datoviz_v04_capability_snapshot(self._dvz)
-        if dvz_facade is not None:
+        if scene_only:
+            self.capabilities = _without_capture_backed_extensions(self.capabilities)
+        elif dvz_facade is not None:
             self._dvz = dvz_facade
         self._diagnostics: list[str] = []
         self._renderers: list[DatovizV04ProtocolRenderer] = []
@@ -266,6 +280,71 @@ class DatovizSession:
         self._interactive_view2d_renderers: set[int] = set()
         self._interactive_view3d_renderers: set[int] = set()
         self._closed = False
+
+    @classmethod
+    def for_scene_only(
+        cls,
+        *,
+        request: SessionRequest,
+        dvz_facade: Any | None = None,
+        marker_pick_radius_px: float = DEFAULT_MARKER_PICK_RADIUS_PX,
+    ) -> "DatovizSession":
+        """Open a session that builds retained scenes for a host that emits the frames.
+
+        ``dvz_facade`` (default: the importable ``datoviz``) needs only the Datoviz v0.4
+        scene functions, not the app, view, canvas, window or GUI ones. After ``render()``,
+        pass ``scene_figure()`` to ``dvz_figure_emit_frame``. Operations that need a Datoviz
+        view raise ``DatovizV04Unsupported``, even when the facade has those functions.
+        """
+        return cls(
+            request=request,
+            dvz_facade=scene_only_facade(dvz_facade),
+            marker_pick_radius_px=marker_pick_radius_px,
+        )
+
+    @property
+    def _scene_only(self) -> bool:
+        return isinstance(getattr(self, "_dvz", None), SceneOnlyFacade)
+
+    def _require_desktop(self, operation: str) -> None:
+        require_desktop_runtime(getattr(self, "_dvz", None), operation)
+
+    def dispatch_scene_pointer(self, event: Any | None, *, scene_id: str | None = None) -> None:
+        """Route a logical DvzPointerEvent, or pass None to reset every 2D panel."""
+        self._require_open()
+        if not self._scene_only or get_ident() != self._host_owner:
+            raise DatovizV04Unsupported("dispatch_scene_pointer requires a scene-only owner")
+        scene, renderer = self._query_target(scene_id)
+        self._enable_interactive_view2d(renderer, scene)
+        for navigation in renderer.live_navigations.values():
+            renderer.activate_panel(navigation.view.panel_id)
+            if event is None:
+                navigation.reset_view()
+            else:
+                navigation.handle_pointer_event(None, event, None)
+
+    def scene_figure(self, *, scene_id: str | None = None, interactive: bool = False) -> Any:
+        """Return the native figure pointer of a rendered scene, for external frame emission.
+
+        The session owns the figure: never destroy it, and drop it when the session closes.
+        Call this again before each frame, since ``render()`` creates a new figure. The figure
+        has the canvas logical size; the host's emit config sets target size and device scale.
+        Pass interactive=True before the first frame to reserve space for moving tick labels.
+        """
+        self._require_open()
+        if not self._scene_only:
+            raise DatovizV04Unsupported(
+                "scene_figure() requires a session from DatovizSession.for_scene_only()"
+            )
+        if get_ident() != self._host_owner:
+            raise RuntimeError("scene_figure() requires the session owner thread")
+        if self._latest_scene_id is None:
+            raise RuntimeError("scene_figure() requires a rendered scene")
+        scene, renderer = self._query_target(scene_id)
+        if interactive:
+            self._enable_interactive_view2d(renderer, scene)
+        flush_native_text_batches(renderer)  # labels added since the build
+        return renderer.figure
 
     @property
     def diagnostics(self) -> tuple[str, ...]:
@@ -308,6 +387,8 @@ class DatovizSession:
         self._require_open()
         if not isinstance(scene, Scene):
             raise TypeError("render() requires a gsp.Scene")
+        if target is not None:
+            self._require_desktop("render(target=...)")
         from gsp.protocol import (
             negotiate_surface_quad_capabilities,
             prepare_surface_quad_replacement,
@@ -504,6 +585,14 @@ class DatovizSession:
         _validate_consumed_layout_scene(scene, layout_snapshot)
         if layout_snapshot is None:
             require_aligned_grid_api(self._dvz, scene.panel_layout)
+            if (
+                self._scene_only
+                and scene.legend_guides
+                and getattr(scene.panel_layout, "aligned_grids", ())
+            ):
+                raise DatovizV04Unsupported(
+                    "datoviz_scene_only: legends in aligned grids require offscreen layout"
+                )
         require_scene_background(self._dvz, scene)
         require_plot_backgrounds(self._dvz, scene.views2d)
         for diagnostic in require_grid_orders(self._dvz, scene):
@@ -843,6 +932,7 @@ class DatovizSession:
     ) -> DatovizV04ProtocolRenderer:
         from gsp.protocol.plot_tracks import PlotTrackLayoutV1
 
+        self._require_desktop("display()")
         if isinstance(scene.panel_layout, PlotTrackLayoutV1):
             raise ValueError("plot tracks require offscreen rendering")
         if frame_outcome is not None and (frame_preparer is None or not callable(frame_outcome)):
@@ -970,7 +1060,7 @@ class DatovizSession:
         if COLORBAR_QUERY_V2_KIND in request.requested_extension_payload_kinds:
             if COLORBAR_QUERY_V2_CAPABILITY not in self.capabilities.extensions:
                 return _unsupported_query_result(request, "measured colorbar queries unavailable")
-            if renderer.live_view is None:
+            if renderer.live_view is None and not self._scene_only:
                 renderer._ensure_offscreen_view()
                 renderer._render_offscreen_frame()
             try:
@@ -1000,6 +1090,10 @@ class DatovizSession:
                 ),
             )
 
+        if self._scene_only and request.scope is QueryScope.DATA:
+            return _unsupported_query_result(
+                request, "datoviz_scene_only: item queries need a Datoviz view"
+            )
         if not any(
             isinstance(visual, _DATOVIZ_ITEM_QUERY_VISUAL_TYPES)
             for visual in scene.visuals_for_panel(request.panel_id)
@@ -1161,6 +1255,7 @@ class DatovizSession:
     def capture(self, *, scene_id: str | None = None) -> bytes:
         """Complete an accepted offscreen frame and encode its PNG screenshot."""
         self._require_open()
+        self._require_desktop("capture()")
         if get_ident() != self._host_owner:
             raise RuntimeError("capture requires the owning GUI thread")
         scene, renderer = self._query_target(scene_id)
@@ -1192,6 +1287,7 @@ class DatovizSession:
     def show(self, *, scene_id: str | None = None) -> DatovizV04ProtocolRenderer:
         """Expose an already rendered scene, retaining data and subscriptions."""
         self._require_open()
+        self._require_desktop("show()")
         if get_ident() != self._host_owner:
             raise RuntimeError("hosted operations require the owning GUI thread")
         scene, renderer = self._query_target(scene_id)
@@ -1216,6 +1312,7 @@ class DatovizSession:
     def process_events(self) -> bool:
         """Process one iteration per exposed app; report remaining open windows."""
         self._require_open()
+        self._require_desktop("process_events()")
         if get_ident() != self._host_owner:
             raise RuntimeError("hosted operations require the owning GUI thread")
         active = False
@@ -1239,6 +1336,7 @@ class DatovizSession:
 
     def run(self) -> None:
         self._require_open()
+        self._require_desktop("run()")
         if not self._renderers:
             raise RuntimeError("run() requires a rendered scene")
         renderer = self._renderers[-1]
@@ -1484,6 +1582,9 @@ class DatovizSession:
                 from ._rectangle_slots import admit_rectangles
 
                 admit_rectangles(renderer, scene)
+            # A scene-only figure already has its logical size, so only aligned grids wait for a
+            # frame. The adapter cannot emit one itself: that consumes the host's pending uploads.
+            needs_frame = has_aligned_grids if self._scene_only else legends_need_layout_frame
             for index, panel in enumerate(scene.panels):
                 view = scene.primary_view_for_panel(panel.id)
                 panel_layout = (
@@ -1566,9 +1667,9 @@ class DatovizSession:
                         # Before legends, which are placed against the final plot rectangle.
                         renderer.fixed_aspect_views[view.id] = apply_fixed_aspect(renderer, view)
                     renderer._store_active_panel_state()
-                if not legends_need_layout_frame(renderer):
+                if not needs_frame(renderer):
                     self._add_panel_legends(renderer, scene, panel.id)
-            if legends_need_layout_frame(renderer):
+            if needs_frame(renderer):
                 # Aligned plot rectangles and device-scaled ones exist only after one
                 # emitted frame, then legends are placed against them.
                 if scene.legend_guides:
@@ -1589,6 +1690,8 @@ class DatovizSession:
             activate_panel = getattr(renderer, "activate_panel", None)
             if activate_panel is not None:
                 activate_panel(first_panel.id)
+            if self._scene_only and layout_snapshot is not None:
+                _validate_consumed_axis_frames(renderer)  # desktop views check this on creation
         except Exception:
             renderer.close()
             raise
@@ -1723,6 +1826,18 @@ class DatovizSession:
         if renderer.consumed_layout_snapshot is not None:
             configure_consumed_axes(renderer, guides)
             renderer._store_active_panel_state()
+
+
+def _without_capture_backed_extensions(snapshot: CapabilitySnapshot) -> CapabilitySnapshot:
+    """Drop features this session publishes only after a verified offscreen capture."""
+    capture_backed = {
+        COLOR_SCENE_UPDATE_CAPABILITY,
+        PATH_SINGLE_PAINT_RECTANGLE_CAPABILITY,
+        SURFACE_QUAD_CAPABILITY,
+    }
+    return replace(
+        snapshot, extensions=tuple(e for e in snapshot.extensions if e not in capture_backed)
+    )
 
 
 def _add_visual(renderer: DatovizV04ProtocolRenderer, visual: object) -> None:

@@ -391,6 +391,17 @@ class _DatovizLiveView2DNavigation:
             self._apply_event(replace(pointer_event, kind=NavigationPointerEventKind.MOUSE_MOVE))
         self._apply_event(pointer_event)
 
+    def reset_view(self) -> None:
+        """Reset this panel regardless of the location of the host's reset control."""
+        rect = self.panel_rect
+        self._apply_event(
+            NavigationPointerEvent(
+                NavigationPointerEventKind.DOUBLE_CLICK,
+                rect.x + rect.width / 2,
+                rect.y + rect.height / 2,
+            )
+        )
+
     def _refresh_rect_at_gesture_start(self, event: NavigationPointerEvent) -> None:
         """Re-read the solved native rect when a gesture starts.
 

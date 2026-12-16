@@ -876,6 +876,7 @@ from .native_api import (
 from .native_api import (
     import_datoviz_v04 as import_datoviz_v04,
 )
+from .native_api import SceneOnlyFacade, require_desktop_runtime
 from .native_api import (
     is_datoviz_v04_facade as is_datoviz_v04_facade,
 )
@@ -1163,7 +1164,13 @@ class DatovizV04ProtocolRenderer:
 
         self.scene = self.dvz.dvz_scene()
         try:
-            self.figure = self.dvz.dvz_figure(self.scene, self.width, self.height, 0)
+            width, height = self.width, self.height
+            if isinstance(self.dvz, SceneOnlyFacade):
+                # A desktop view resizes the figure to its logical size. Without one, create it
+                # there: the host's emit config then applies the device scale.
+                width = self.resolved_canvas.host_logical_width
+                height = self.resolved_canvas.host_logical_height
+            self.figure = self.dvz.dvz_figure(self.scene, width, height, 0)
             _set_figure_color_pipeline(self.dvz, self.figure, self.color_pipeline)
             # A consumed plot viewport leaves figure margins outside the main native panel.
             # Paint the figure background through an ordinary fixed native background panel,
@@ -1531,6 +1538,7 @@ class DatovizV04ProtocolRenderer:
         A ``frame_count`` of 0 follows Datoviz convention and runs until the user
         closes the window. Tests may set ``GSP_TEST=True`` to avoid blocking.
         """
+        require_desktop_runtime(self.dvz, "show()")
         self._require_mutable_stock_view(live=True)
         if getattr(self, "rectangle_handles", None):
             raise DatovizV04Unsupported(
@@ -1577,6 +1585,7 @@ class DatovizV04ProtocolRenderer:
 
     def enable_native_panzoom(self) -> Any:
         """Enable Datoviz v0.4 native pan/zoom on the renderer's live panel."""
+        require_desktop_runtime(self.dvz, "native panzoom")
         self._require_mutable_stock_view()
         view_panzoom = getattr(self.dvz, "dvz_view_panzoom", None)
         if view_panzoom is None:
@@ -1603,6 +1612,7 @@ class DatovizV04ProtocolRenderer:
 
     def enable_native_view3d_arcball(self) -> Any:
         """Enable Datoviz v0.4 native arcball on the renderer's live 3D panel."""
+        require_desktop_runtime(self.dvz, "native arcball")
         view_arcball = getattr(self.dvz, "dvz_view_arcball", None)
         if view_arcball is None:
             raise DatovizV04Unavailable(
@@ -1633,14 +1643,19 @@ class DatovizV04ProtocolRenderer:
         controller_id: str = "nav:datoviz-live",
         layout_snapshot_id: str | None = None,
     ) -> "_DatovizLiveView2DNavigation":
-        """Enable Datoviz pointer input as canonical S035 View2D navigation."""
+        """Enable Datoviz pointer input as canonical S035 View2D navigation.
+
+        A scene-only host has no input router: it passes its own events to the returned
+        navigation's ``handle_pointer_event`` and ``handle_resize_event``, then emits a frame.
+        """
+        scene_only = isinstance(self.dvz, SceneOnlyFacade)
         self._require_mutable_stock_view(live=True)
         if getattr(self, "rectangle_handles", None):
             raise DatovizV04Unsupported(
                 "rectangle operations require a fresh offscreen scene for changed view or layout"
             )
 
-        diagnostics = datoviz_v04_live_input_diagnostics(self.dvz)
+        diagnostics = () if scene_only else datoviz_v04_live_input_diagnostics(self.dvz)
         if diagnostics:
             raise DatovizV04Unavailable(
                 "Datoviz live input binding is unavailable: " + "; ".join(diagnostics)
@@ -1651,10 +1666,15 @@ class DatovizV04ProtocolRenderer:
         # ARCH-XFORM-1 v1: refuse a projected target before any panel, router or subscription.
         refuse_projected_navigation_target(self, target_view)
         self.activate_panel(target_view.panel_id)
-        live_view = self._ensure_live_view()
-        router = self.dvz.dvz_view_input(live_view)
-        if _is_null_handle(router):
-            raise DatovizV04Unavailable("Datoviz live input router is unavailable")
+        live_view: Any = None
+        router: Any = None
+        if scene_only:
+            target_view = self.fixed_aspect_views.get(target_view.id, target_view)
+        else:
+            live_view = self._ensure_live_view()
+            router = self.dvz.dvz_view_input(live_view)
+            if _is_null_handle(router):
+                raise DatovizV04Unavailable("Datoviz live input router is unavailable")
         previous = self.live_navigations.get(target_view.panel_id)
         if previous is not None:
             previous.close()
@@ -1676,9 +1696,10 @@ class DatovizV04ProtocolRenderer:
             controller_id=controller_id,
             layout_snapshot_id=effective_layout_snapshot_id,
         )
-        self.live_navigation.subscription_id = self.dvz.dvz_input_subscribe_event(
-            router, self.live_navigation.handle_input_event, None
-        )
+        if not scene_only:
+            self.live_navigation.subscription_id = self.dvz.dvz_input_subscribe_event(
+                router, self.live_navigation.handle_input_event, None
+            )
         self.live_navigations[target_view.panel_id] = self.live_navigation
         return self.live_navigation
 
@@ -1690,6 +1711,7 @@ class DatovizV04ProtocolRenderer:
         layout_snapshot_id: str | None = None,
     ) -> "_DatovizLiveView3DNavigation":
         """Enable Datoviz pointer input as canonical S037 View3D navigation."""
+        require_desktop_runtime(self.dvz, "View3D navigation")
         target_view3d = view3d or self.view3d
         if target_view3d is None:
             raise DatovizV04Unavailable("Datoviz GSP View3D navigation requires an initial View3D")
@@ -1738,6 +1760,7 @@ class DatovizV04ProtocolRenderer:
 
     def capture_png_bytes(self) -> bytes:
         """Render one offscreen frame and return PNG screenshot/export bytes."""
+        require_desktop_runtime(self.dvz, "PNG capture")
         if self.track_proof is not None:
             from ._plot_tracks import verified_capture
 
@@ -1755,6 +1778,7 @@ class DatovizV04ProtocolRenderer:
 
     def _ensure_app(self, purpose: str) -> Any:
         """Create the lazy Datoviz app shared by live and offscreen views."""
+        require_desktop_runtime(self.dvz, f"{purpose} rendering")
         return _capture_execution._ensure_app(self, purpose)
 
     def _render_offscreen_frame(self) -> None:
