@@ -269,6 +269,19 @@ MESH_NORMALS_FACE3D_CAPABILITY = "meshvisual.normals.face3d.v1"
 MESH_NORMAL_GENERATION_FACE_FLAT_CAPABILITY = "meshvisual.normal_generation.face_flat.v1"
 
 
+def _validate_source_indices(indices: npt.NDArray[np.int64] | None, count: int) -> None:
+    if indices is None:
+        return
+    if (
+        np.ma.isMaskedArray(indices)
+        or not isinstance(indices, np.ndarray)
+        or indices.dtype != np.int64
+    ):
+        raise TypeError("source_indices must be an int64 array")
+    if indices.shape != (count,) or np.any(indices < 0):
+        raise ValueError("source_indices must contain one nonnegative index per position")
+
+
 @dataclass(frozen=True, slots=True)
 class PointVisual:
     """Semantic point visual model for the protocol reference slice.
@@ -284,6 +297,9 @@ class PointVisual:
     color_encoding: ScalarColorEncoding | None = None
     transform: VisualTransformBinding | None = None
 
+    # Original artist row of each submitted item. Omit for an identity mapping.
+    source_indices: npt.NDArray[np.int64] | None = field(default=None, kw_only=True)
+
     def __post_init__(self) -> None:
         validate_id(self.id)
         _validate_visual_transform(self.transform)
@@ -294,6 +310,7 @@ class PointVisual:
         if not np.all(np.isfinite(self.positions)):
             raise ValueError("positions must be finite")
         point_count = self.positions.shape[0]
+        _validate_source_indices(self.source_indices, point_count)
 
         if isinstance(self.sizes, np.ndarray):
             if self.sizes.dtype not in (np.dtype(np.float32), np.dtype(np.float64)):
@@ -592,10 +609,14 @@ class MarkerVisual:
     fill_color_encoding: ScalarColorEncoding | None = None
     transform: VisualTransformBinding | None = None
 
+    # Original artist row of each submitted item. Omit for an identity mapping.
+    source_indices: npt.NDArray[np.int64] | None = field(default=None, kw_only=True)
+
     def __post_init__(self) -> None:
         validate_id(self.id)
         _validate_visual_transform(self.transform)
         point_count = _validate_positions(self.positions)
+        _validate_source_indices(self.source_indices, point_count)
         if isinstance(self.shape, MarkerSymbol):
             if (
                 self.coordinate_space is not CoordinateSpace.DATA

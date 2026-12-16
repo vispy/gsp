@@ -107,6 +107,8 @@ def _hash_value(digest: _Hash, value: object) -> None:
                 and field.name in ("coverage", "paint_operations", "paint_revision")
             ):
                 continue
+            if field.name == "source_indices" and getattr(value, field.name) is None:
+                continue
             # Absent additive mixed mapping retains the legacy scene digest.
             if field.name == "coordinate_mapping" and getattr(value, field.name) is None:
                 continue

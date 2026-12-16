@@ -50,10 +50,12 @@ class FaceDatoviz(FakeDatovizV04WithRetainedView3DFrame):
 
     def dvz_panel_query_px(self, panel, x, y, request):
         self.calls.append(("panel_query_px", panel, x, y, request))
+        self.request_id = request.request_id
         return 0
 
     def dvz_scene_poll_query(self, scene, out_result):
         result = FakeDvzQueryResult(
+            request_id=self.request_id,
             status=DVZ_QUERY_STATUS_HIT if self.hit else DVZ_QUERY_STATUS_MISS,
             hit=self.hit,
             visual_id=789,

@@ -141,7 +141,16 @@ def query_panel(
         self._render_offscreen_frame()
 
     raw_result = self.dvz.DvzQueryResult()
-    if not _scene_poll_query(self.dvz, self.scene, raw_result):
+    # This synchronous renderer owns the scene. Discard delayed results from
+    # earlier requests, keeping the poll bounded even for a faulty backend.
+    matched = False
+    for _ in range(128):  # DVZ_SCENE_MAX_QUERY_RESULTS
+        if not _scene_poll_query(self.dvz, self.scene, raw_result):
+            break
+        if raw_result.request_id == dvz_request.request_id:
+            matched = True
+            break
+    if not matched:
         return QueryResult(
             request_id=request.id,
             status=QueryStatus.DROPPED,

@@ -1838,6 +1838,7 @@ class FakeDatovizV04WithRuntimeQuery(FakeDatovizV04WithQuery):
             return False
         for name, value in vars(self.result).items():
             setattr(out_result, name, value)
+        out_result.request_id = _calls(self, "panel_query_px")[-1][4].request_id
         return True
 
 
@@ -3184,6 +3185,7 @@ class FakeDatovizFacePickFrame(FakeDatovizV04WithRetainedView3DFrame):
 
     def dvz_scene_poll_query(self, scene, out_result):
         result = FakeDvzQueryResult(
+            request_id=_calls(self, "panel_query_px")[-1][4].request_id,
             status=DVZ_QUERY_STATUS_HIT,
             hit=True,
             visual_id=789,
@@ -3343,6 +3345,7 @@ def test_datoviz_renderer_mesh_triangle_pick_uses_public_face_identity():
         def dvz_scene_poll_query(self, scene, out_result):
             self.calls.append(("scene_poll_query", scene, out_result))
             result = FakeDvzQueryResult(
+                request_id=_calls(self, "panel_query_px")[-1][4].request_id,
                 status=DVZ_QUERY_STATUS_HIT,
                 hit=True,
                 visual_id=789,
@@ -8481,3 +8484,38 @@ def test_scalar_subpath_payload_maps_authored_edges_and_rejects_overflow():
         else:
             assert isinstance(payload, ScalarColorQueryV2)
             assert payload.item_id == payload.lut_index == expected
+
+
+def test_delayed_hover_does_not_answer_click():
+    class DelayedHover(FakeDatovizV04WithRuntimeQuery):
+        def dvz_scene_poll_query(self, scene, out_result):
+            if super().dvz_scene_poll_query(scene, out_result):
+                if len(_calls(self, "scene_poll_query")) == 1:
+                    out_result.request_id += 1
+                    out_result.item_id = 72
+                return True
+            return False
+
+    fake = DelayedHover(
+        FakeDvzQueryResult(
+            status=DVZ_QUERY_STATUS_HIT,
+            hit=True,
+            visual_id=789,
+            visual_family=1,
+            resolved_target=2,
+            item_id=5,
+        )
+    )
+    renderer = DatovizV04ProtocolRenderer(dvz=fake)
+    result = renderer.query_panel(
+        QueryRequest(
+            id="click",
+            panel_id="panel:main",
+            coordinate=(12.0, 34.0),
+            coordinate_space=QueryCoordinateSpace.PANEL,
+            requested_payload=(QueryPayload.IDENTITY,),
+        )
+    )
+    assert result.request_id == "click"
+    assert result.item_id == 5
+    assert len(_calls(fake, "scene_poll_query")) == 2

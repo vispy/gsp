@@ -6,12 +6,14 @@ strokes it once per item, and integrates its coverage over each pixel.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import ctypes
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import numpy.typing as npt
 from gsp.protocol import MarkerSymbol, MarkerVisual, View2D
+from gsp.retained import RetainedStructureError
 
 from ._state import DatovizV04Unsupported
 from .colors import _marker_fill_colors, _rgba8_broadcast
@@ -89,10 +91,10 @@ def _item_lengths(values: Any, count: int, scale: float = 1.0) -> npt.NDArray[np
     )
 
 
-def _create(
+def _descriptor(
     renderer: DatovizV04ProtocolRenderer, visual: MarkerVisual, symbol: MarkerSymbol
 ) -> Any:
-    """Copy the batch into one native visual. Native code validates every value."""
+    """Describe the batch. The descriptor keeps the arrays behind its spans alive."""
     dvz = renderer.dvz
     count = len(visual.positions)
     scale = renderer._canvas_px_scale()
@@ -112,18 +114,54 @@ def _create(
     _set_span(desc.face_rgba8, face, ctypes.c_uint8)
     if stroke_width > 0:
         _set_span(desc.edge_rgba8, edge, ctypes.c_uint8)
+    desc._arrays = (positions, sizes, angles, face, edge)
+    return desc
+
+
+def _refused(visual: MarkerVisual, reason: str) -> DatovizV04Unsupported:
+    return DatovizV04Unsupported(
+        f"Datoviz refused the analytic marker symbol {visual.id!r} ({reason})"
+    )
+
+
+def _create(
+    renderer: DatovizV04ProtocolRenderer, visual: MarkerVisual, symbol: MarkerSymbol
+) -> Any:
+    """Copy the batch into one native visual. Native code validates every value."""
+    dvz = renderer.dvz
+    desc = _descriptor(renderer, visual, symbol)
     handle = ctypes.POINTER(dvz.DvzVisual)()
     result = dvz.dvz_stock_symbol_v1(renderer.scene, ctypes.byref(desc), ctypes.byref(handle))
     if result != 0 or _is_null_handle(handle):
-        raise DatovizV04Unsupported(
-            f"Datoviz refused the analytic marker symbol {visual.id!r} "
-            "(value out of range, or scene visual capacity reached)"
-        )
+        raise _refused(visual, "value out of range, or scene visual capacity reached")
     return handle
 
 
+def prepare_analytic_update(
+    renderer: DatovizV04ProtocolRenderer, visual: MarkerVisual, native: Any
+) -> Callable[[], None]:
+    """Validate a same-count replacement now; return its atomic native update."""
+    dvz = renderer.dvz
+    for name in ("dvz_stock_symbol_update_v1", "dvz_stock_symbol_validate_v1"):
+        if not callable(getattr(dvz, name, None)):
+            raise RetainedStructureError(f"marker symbol updates are unavailable: missing {name}")
+    reason = _refusal(renderer, visual)
+    if reason is not None:
+        raise DatovizV04Unsupported(f"analytic marker symbol {visual.id!r}: {reason}")
+    assert visual.symbol is not None
+    desc = _descriptor(renderer, visual, visual.symbol)
+    if dvz.dvz_stock_symbol_validate_v1(ctypes.byref(desc)) != 0:
+        raise _refused(visual, "value out of range")
+
+    def update() -> None:
+        if dvz.dvz_stock_symbol_update_v1(native, ctypes.byref(desc)) != 0:
+            raise _refused(visual, "retained update failed")
+
+    return update
+
+
 def add_analytic_marker(renderer: DatovizV04ProtocolRenderer, visual: MarkerVisual) -> Any:
-    """Create and attach one immutable symbol batch; register it only once it is attached."""
+    """Create and attach one symbol batch; register it only once it is attached."""
     dvz = renderer.dvz
     diagnostics = analytic_marker_diagnostics(dvz)
     if diagnostics:

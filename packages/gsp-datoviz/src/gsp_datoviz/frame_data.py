@@ -16,6 +16,8 @@ from gsp.protocol import (
     View2D,
 )
 from . import path_lines
+from ._analytic_marker import prepare_analytic_update
+from ._distance_marker import prepare_distance_update
 from .colors import _marker_fill_colors, _point_colors, _primitive_colors
 from .geometry import (
     _adapt_visual_positions,
@@ -60,6 +62,8 @@ def prepare(scene: Scene, old: Scene, renderer: Any, canvas: ResolvedCanvas) -> 
         if native is None:
             raise ValueError(f"no retained native visual for {visual.id}")
         attrs: list[tuple[str, Any]] = []
+        alpha: bool | None
+        payload: Any
         if isinstance(visual, PointVisual):
             assert isinstance(prior, PointVisual)
             if visual.positions is not prior.positions:
@@ -152,6 +156,17 @@ def prepare(scene: Scene, old: Scene, renderer: Any, canvas: ResolvedCanvas) -> 
                 attrs.append(("color", colors))
             alpha = bool(np.any(colors[:, 3] < 255))
             payload = None
+        elif isinstance(visual, MarkerVisual) and visual.symbol is not None:
+            assert isinstance(prior, MarkerVisual)
+            # The payload slot carries the native update that follows the attribute uploads.
+            if visual.symbol.kind == "path":
+                view = scene.primary_view_for_panel(attachment.panel_id)
+                attrs, alpha, payload = prepare_distance_update(
+                    renderer, visual, prior, native, view if isinstance(view, View2D) else None
+                )
+            else:
+                payload = prepare_analytic_update(renderer, visual, native)
+                alpha = None  # The native batch owns its blending.
         elif isinstance(visual, MarkerVisual):
             assert isinstance(prior, MarkerVisual)
             if visual.positions is not prior.positions:
@@ -173,6 +188,8 @@ def prepare(scene: Scene, old: Scene, renderer: Any, canvas: ResolvedCanvas) -> 
                     )
                 )
             colors = _marker_fill_colors(visual, color_scales=renderer.color_scales)
+            if visual.angle is not prior.angle:
+                attrs.append(("angle", np.ascontiguousarray(visual.angle_values())))
             if visual.fill_colors is not prior.fill_colors:
                 attrs.append(("color", colors))
             if visual.sizes is not prior.sizes:
@@ -227,17 +244,18 @@ def apply(plan: list[Any], renderer: Any, counters: dict[str, int]) -> None:
             else:
                 for name, array in attrs:
                     _set_visual_data(d, native, name, array)
-            _require_datoviz_success(
-                d.dvz_visual_set_alpha_mode(
-                    native,
-                    _alpha_mode_value(
-                        d,
-                        "DVZ_ALPHA_BLENDED" if alpha else "DVZ_ALPHA_OPAQUE",
-                        DVZ_ALPHA_BLENDED if alpha else 0,
+            if alpha is not None:
+                _require_datoviz_success(
+                    d.dvz_visual_set_alpha_mode(
+                        native,
+                        _alpha_mode_value(
+                            d,
+                            "DVZ_ALPHA_BLENDED" if alpha else "DVZ_ALPHA_OPAQUE",
+                            DVZ_ALPHA_BLENDED if alpha else 0,
+                        ),
                     ),
-                ),
-                "frame alpha update failed",
-            )
+                    "frame alpha update failed",
+                )
             if isinstance(visual, PointVisual):
                 for upload in renderer.retained_view2d_position_uploads:
                     if upload.visual_id == visual.id:
@@ -277,6 +295,8 @@ def apply(plan: list[Any], renderer: Any, counters: dict[str, int]) -> None:
                 counters["primitive_visual_updates"] += 1
                 counters["primitive_vertices_uploaded"] += len(visual.positions)
             elif isinstance(visual, MarkerVisual):
+                if payload is not None:
+                    payload()
                 for upload in renderer.retained_view2d_position_uploads:
                     if upload.visual_id == visual.id:
                         upload.positions = visual.positions

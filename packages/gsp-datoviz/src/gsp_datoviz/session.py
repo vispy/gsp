@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+
 from dataclasses import replace
 from threading import get_ident
 
@@ -11,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from gsp import Scene
+from gsp._source_rows import source_item_ids
 from gsp.scene import SceneVisual
 from gsp.protocol.query import ScalarColorQueryPayload
 from gsp.frames import (
@@ -140,7 +142,7 @@ from gsp.scene import DEFAULT_SCENE_BACKGROUND_RGBA, is_panel_clippable_text
 from .text import axes_text_ready, panel_clip_text_ready
 from .legends import LEGEND_ADAPTATION, add_legend_guide, validate_legend_guide
 from .capabilities import datoviz_single_mesh_pick_ready, datoviz_v04_capability_snapshot
-from ._state import DatovizV04Unsupported
+from ._state import DEFAULT_MARKER_PICK_RADIUS_PX, DatovizV04Unsupported
 from ._grid_order import (
     apply_grid_paint,
     attachment_z_orders,
@@ -151,6 +153,7 @@ from ._grid_order import (
 )
 from ._text_batches import flush_native_text_batches
 from .guides import TICK_DIRECTION_ADAPTATION, tick_direction_ready
+from ._marker_query import configure_marker_pick
 from .native_api import plot_background_ready, set_plot_background
 from ._aligned_grid import (
     aligned_layout_adaptations,
@@ -201,6 +204,7 @@ def require_scene_background(dvz: Any, scene: Scene) -> None:
 
 
 _DATOVIZ_ITEM_QUERY_VISUAL_TYPES = (
+    StockMarkerBatchV1,
     PointVisual,
     PixelVisual,
     MarkerVisual,
@@ -215,16 +219,34 @@ _DATOVIZ_ITEM_QUERY_VISUAL_TYPES = (
 
 
 class DatovizSession:
+    marker_pick_radius_px = DEFAULT_MARKER_PICK_RADIUS_PX
     backend_name = "datoviz"
     _path_rendering = PathRenderingOptions()
 
-    def __init__(self, *, request: SessionRequest, dvz_facade: Any | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        request: SessionRequest,
+        dvz_facade: Any | None = None,
+        marker_pick_radius_px: float = DEFAULT_MARKER_PICK_RADIUS_PX,
+    ) -> None:
         """Open a session; ``dvz_facade`` replaces the Datoviz facade every renderer uses.
 
         The runtime is still resolved and checked first (path policy, capabilities). A
         facade must expose the Datoviz v0.4 names the renderers call, e.g. a scene-call
         recorder that runs and records each call.
+
+        marker_pick_radius_px sets a minimum circular hit radius in logical pixels
+        for points and markers. Use zero for half the nominal diameter. Hollow centers
+        count as hits. The frontmost eligible item wins even when another is nearer.
         """
+        from math import isfinite
+
+        if not isfinite(marker_pick_radius_px) or not 0 <= marker_pick_radius_px <= float.fromhex(
+            "0x1.fffffep127"
+        ):
+            raise ValueError("marker_pick_radius_px must be a nonnegative logical pixel radius")
+        self.marker_pick_radius_px = float(marker_pick_radius_px)
         self._track_retirement_failed: bool
         self._host_owner = get_ident()
         self.request = request
@@ -891,8 +913,14 @@ class DatovizSession:
                 f"panel {request.panel_id!r} is not present in scene {scene.id!r}",
             )
 
-        if request.scope is not QueryScope.GUIDES and any(
-            isinstance(v, StockMarkerBatchV1) for v in scene.visuals_for_panel(request.panel_id)
+        if (
+            request.scope is not QueryScope.GUIDES
+            and not callable(
+                getattr(getattr(renderer, "dvz", None), "dvz_marker_set_pick_radius", None)
+            )
+            and any(
+                isinstance(v, StockMarkerBatchV1) for v in scene.visuals_for_panel(request.panel_id)
+            )
         ):
             return _unsupported_query_result(
                 request, "stock_marker_query_unsupported: no qualified picking"
@@ -957,7 +985,9 @@ class DatovizSession:
         panel_view = scene.primary_view_for_panel(request.panel_id)
         if isinstance(panel_view, View2D) and panel_view.projected:
             # ARCH-POLAR-1 P6: native hit on drawn geometry, exact native (theta, r) read-out.
-            return query_projected_panel(renderer, scene, panel_view, request)
+            return source_item_ids(
+                scene, query_projected_panel(renderer, scene, panel_view, request)
+            )
         if isinstance(panel_view, View3D) and (
             VIEW3D_QUERY_PAYLOAD_KIND in request.requested_extension_payload_kinds
         ):
@@ -998,7 +1028,9 @@ class DatovizSession:
 
             if mixed and "query.mixed_coordinates.v1" not in self.capabilities.extensions:
                 return _unsupported_query_result(request, "mixed coordinate query unavailable")
-            return mixed_query(renderer, request, mixed, self.scene_revision(scene.id))
+            return source_item_ids(
+                scene, mixed_query(renderer, request, mixed, self.scene_revision(scene.id))
+            )
         decision_request = request
         if scalar_request:
             decision_request = replace(
@@ -1012,7 +1044,7 @@ class DatovizSession:
                 request,
                 decision.diagnostic or "Datoviz query request is unsupported",
             )
-        result = renderer.query_panel(request)
+        result = source_item_ids(scene, renderer.query_panel(request))
         if isinstance(result.extension_payload, ScalarColorQueryV2):
             payload = replace(
                 result.extension_payload, scene_revision=self.scene_revision(scene.id)
@@ -1440,6 +1472,7 @@ class DatovizSession:
             # GSP-SCENE-033: panels and the figure background panel take the scene colour.
             background_rgba8=background_rgba8,
         )
+        renderer.marker_pick_radius_px = self.marker_pick_radius_px
         try:
             if track_demand is not None:
                 from ._stock_markers import _capacity
@@ -1696,7 +1729,7 @@ class DatovizSession:
 
 def _add_visual(renderer: DatovizV04ProtocolRenderer, visual: object) -> None:
     if isinstance(visual, PointVisual):
-        renderer.add_point_visual(visual)
+        configure_marker_pick(renderer, visual, renderer.add_point_visual(visual))
     elif isinstance(visual, PixelVisual):
         renderer.add_pixel_visual(visual)
     elif isinstance(visual, SphereVisual):
@@ -1706,11 +1739,11 @@ def _add_visual(renderer: DatovizV04ProtocolRenderer, visual: object) -> None:
     elif isinstance(visual, PrimitiveVisual):
         renderer.add_primitive_visual(visual)
     elif isinstance(visual, MarkerVisual):
-        renderer.add_marker_visual(visual)
+        configure_marker_pick(renderer, visual, renderer.add_marker_visual(visual))
     elif isinstance(visual, StockMarkerBatchV1):
         from ._stock_markers import add_stock_marker_visual
 
-        add_stock_marker_visual(renderer, visual)
+        configure_marker_pick(renderer, visual, add_stock_marker_visual(renderer, visual))
     elif isinstance(visual, SegmentVisual):
         renderer.add_segment_visual(visual)
     elif isinstance(visual, PathVisual):

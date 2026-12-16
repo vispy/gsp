@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+
 import math
 import os
 import time
@@ -100,6 +101,7 @@ from ._label_position import (
     apply_title_direction,
 )
 from ._text_markup import set_axis_label_markup, set_colorbar_title_markup
+from ._state import DEFAULT_MARKER_PICK_RADIUS_PX
 from ._state import (
     _BUILTIN_COLORMAP_NAMES as _BUILTIN_COLORMAP_NAMES,
 )
@@ -932,6 +934,7 @@ class DatovizV04ProtocolRenderer:
     """Minimal point/image renderer using Datoviz v0.4 top-level functions."""
 
     track_proof: Any = field(default=None, init=False)
+    marker_pick_radius_px: float = field(default=DEFAULT_MARKER_PICK_RADIUS_PX, init=False)
     stock_scene: bool = field(default=False, init=False)
     stock_reservations: tuple[int, dict[str, int]] | None = field(default=None, init=False)
     # Set while a qualified stock marker scene may have a window and navigation.

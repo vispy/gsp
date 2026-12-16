@@ -6,14 +6,16 @@ has no color or size, so every marker batch of a scene that repeats a path share
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import ctypes
 import math
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, NamedTuple
 
 import numpy as np
 import numpy.typing as npt
 from gsp.protocol import MarkerSymbol, MarkerVisual, View2D
 from gsp.protocol.visuals import CoordinateSpace
+from gsp.retained import RetainedStructureError
 
 from ._axes3d import active_data_offset
 from ._state import DVZ_QUERY_CAPABILITY_ITEM, DatovizV04Unsupported
@@ -151,8 +153,24 @@ def _native_symbol(renderer: DatovizV04ProtocolRenderer, key: _Key) -> tuple[Any
     return cache[key]
 
 
-def add_distance_marker(renderer: DatovizV04ProtocolRenderer, visual: MarkerVisual) -> Any:
-    """Draw a batch of one filled path, with an optional centered stroke."""
+class _Batch(NamedTuple):
+    """Native values of one marker batch, computed without touching native state."""
+
+    key: _Key
+    stroke: float
+    edge: npt.NDArray[Any]
+    edge_from_face: bool
+    blend: npt.NDArray[np.uint8]  # Colors that decide the alpha mode.
+    positions: npt.NDArray[Any]
+    colors: npt.NDArray[np.uint8]
+    diameters: npt.NDArray[np.float32]
+    angles: npt.NDArray[np.float32]
+
+
+def _prepare(
+    renderer: DatovizV04ProtocolRenderer, visual: MarkerVisual, view: View2D | None
+) -> _Batch:
+    """Refuse what a distance marker cannot represent, then convert its values."""
     symbol = visual.symbol
     if symbol is None or symbol.kind != "path":
         raise ValueError("a distance marker requires a path symbol")
@@ -165,7 +183,7 @@ def add_distance_marker(renderer: DatovizV04ProtocolRenderer, visual: MarkerVisu
     if (
         visual.coordinate_space is not CoordinateSpace.DATA
         or visual.positions.shape[1] != 2
-        or not isinstance(renderer.view, View2D)
+        or not isinstance(view, View2D)
         or renderer.view3d is not None
     ):
         raise _refuse("it requires 2D DATA positions in a View2D")
@@ -193,15 +211,76 @@ def add_distance_marker(renderer: DatovizV04ProtocolRenderer, visual: MarkerVisu
             visual.positions,
             visual.transform,
             visual.coordinate_space,
-            renderer.view,
+            view,
             renderer.transform_resources,
             cpu_map_data_to_view=renderer._cpu_map_data_visuals_to_view,
             data_offset=active_data_offset(renderer),
         )
     )
-    symbols, symbol_id = _native_symbol(
-        renderer, (svg, _FRAME_MARGIN * half_extent, distance_range)
+    edge = (
+        np.array([0, 0, 0, 255], dtype=np.uint8)
+        if symbol.edge_matches_face
+        else visual.stroke_color
     )
+    edge_rgba = _rgba8(edge)
+    return _Batch(
+        key=(svg, _FRAME_MARGIN * half_extent, distance_range),
+        stroke=renderer._scale_canvas_px(stroke),
+        edge=edge,
+        edge_from_face=symbol.edge_matches_face and stroke > 0,
+        blend=edge_rgba.reshape(1, 4) if stroke and edge_rgba[3] < 255 else colors,
+        positions=positions,
+        colors=colors,
+        # The frame includes padding for both the outline and AA.
+        diameters=renderer._scale_canvas_px_array(sizes * (2 * _FRAME_MARGIN * half_extent)),
+        # The distance-field shader turns clockwise for a positive angle.
+        angles=np.ascontiguousarray(-visual.angle_values()),
+    )
+
+
+def _set_style(dvz: Any, native: Any, batch: _Batch) -> None:
+    """Set width and edge color. They are visual state and never change the atlas frame."""
+    _set_marker_style(dvz, native, batch.edge, batch.stroke, edge_from_face=batch.edge_from_face)
+
+
+def _bound_keys(renderer: DatovizV04ProtocolRenderer) -> dict[str, _Key]:
+    """Return the distance field bound to each path marker of this native scene."""
+    keys: dict[str, _Key] | None = getattr(renderer, "_distance_keys", None)
+    if keys is None:
+        keys = {}
+        setattr(renderer, "_distance_keys", keys)
+    return keys
+
+
+def prepare_distance_update(
+    renderer: DatovizV04ProtocolRenderer,
+    visual: MarkerVisual,
+    prior: MarkerVisual,
+    native: Any,
+    view: View2D | None,
+) -> tuple[list[tuple[str, npt.NDArray[Any]]], bool, Callable[[], None]]:
+    """Return changed attributes, translucency and the style setter of a same-count update."""
+    batch = _prepare(renderer, visual, view)
+    if _bound_keys(renderer).get(visual.id) != batch.key:
+        raise RetainedStructureError(
+            "a path marker update needs another distance field and requires scene replacement"
+        )
+    candidates: tuple[tuple[str, npt.NDArray[Any], bool], ...] = (
+        ("position", batch.positions, visual.positions is not prior.positions),
+        ("color", batch.colors, visual.fill_colors is not prior.fill_colors),
+        ("diameter_px", batch.diameters, visual.sizes is not prior.sizes),
+        ("angle", batch.angles, visual.angle is not prior.angle),
+    )
+    attrs = [(name, values) for name, values, changed in candidates if changed]
+    translucent = bool(np.any(batch.blend[:, 3] < 255))
+    return attrs, translucent, lambda: _set_style(renderer.dvz, native, batch)
+
+
+def add_distance_marker(renderer: DatovizV04ProtocolRenderer, visual: MarkerVisual) -> Any:
+    """Draw a batch of one filled path, with an optional centered stroke."""
+    dvz = renderer.dvz
+    batch = _prepare(renderer, visual, renderer.view)
+    symbols, symbol_id = _native_symbol(renderer, batch.key)
     if symbol_id == _INVALID_ID:
         raise _refuse("Datoviz could not build its distance field")
 
@@ -214,31 +293,15 @@ def add_distance_marker(renderer: DatovizV04ProtocolRenderer, visual: MarkerVisu
         _require_datoviz_success(
             dvz.dvz_marker_set_symbols(native, symbols), "Datoviz marker symbol binding failed"
         )
-        # Width and color are visual state. Changing paint never changes the atlas frame.
-        edge = (
-            np.array([0, 0, 0, 255], dtype=np.uint8)
-            if symbol.edge_matches_face
-            else visual.stroke_color
-        )
-        _set_marker_style(
-            dvz,
-            native,
-            edge,
-            renderer._scale_canvas_px(stroke),
-            edge_from_face=symbol.edge_matches_face and stroke > 0,
-        )
-        edge_rgba = _rgba8(edge)
-        blend = edge_rgba.reshape(1, 4) if stroke and edge_rgba[3] < 255 else colors
-        _set_alpha_mode_if_translucent(dvz, native, blend)
+        _set_style(dvz, native, batch)
+        _set_alpha_mode_if_translucent(dvz, native, batch.blend)
         _set_query_capabilities(dvz, native, DVZ_QUERY_CAPABILITY_ITEM)
-        _set_visual_data(dvz, native, "position", positions)
-        _set_visual_data(dvz, native, "color", colors)
-        # The frame includes padding for both the outline and AA.
-        squares = sizes * (2 * _FRAME_MARGIN * half_extent)
-        _set_visual_data(dvz, native, "diameter_px", renderer._scale_canvas_px_array(squares))
-        # The distance-field shader turns clockwise for a positive angle.
-        _set_visual_data(dvz, native, "angle", np.ascontiguousarray(-visual.angle_values()))
-        _set_visual_data(dvz, native, "shape", np.full(len(positions), symbol_id, dtype=np.uint32))
+        _set_visual_data(dvz, native, "position", batch.positions)
+        _set_visual_data(dvz, native, "color", batch.colors)
+        _set_visual_data(dvz, native, "diameter_px", batch.diameters)
+        _set_visual_data(dvz, native, "angle", batch.angles)
+        shapes = np.full(len(batch.positions), symbol_id, dtype=np.uint32)
+        _set_visual_data(dvz, native, "shape", shapes)
         _add_visual_to_panel(
             dvz,
             renderer.panel,
@@ -255,6 +318,7 @@ def add_distance_marker(renderer: DatovizV04ProtocolRenderer, visual: MarkerVisu
             destroy(native)
         raise
     renderer.visuals[visual.id] = native
+    _bound_keys(renderer)[visual.id] = batch.key
     renderer._retain_view2d_position_upload(
         visual.id,
         native,

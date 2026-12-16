@@ -265,7 +265,7 @@ def test_marker_values_retain_unchanged_payloads(marker_scene):
     assert unchanged.visuals[-1] is markers
 
 
-@pytest.mark.parametrize("change", ["count", "shape", "angle", "stroke", "storage"])
+@pytest.mark.parametrize("change", ["count", "shape", "source_indices", "stroke", "storage"])
 def test_marker_structure_rejected_before_publication(marker_scene, change):
     from gsp.protocol import MarkerShape
 
@@ -279,8 +279,10 @@ def test_marker_structure_rejected_before_publication(marker_scene, change):
         )
     elif change == "shape":
         candidate = replace(markers, shape=MarkerShape.DIAMOND)
-    elif change == "angle":
-        candidate = replace(markers, angle=0.0)
+    elif change == "source_indices":
+        candidate = replace(
+            markers, source_indices=np.arange(len(markers.positions), dtype=np.int64)
+        )
     elif change == "stroke":
         candidate = replace(markers, stroke_width=1.0)
     else:
@@ -314,3 +316,13 @@ def test_text_visuals_are_retained_unchanged_only(scene):
             with_text,
             replace(with_text, visuals=(*with_text.visuals[:2], replace(text, texts=("b",)))),
         )
+
+
+def test_marker_angles_update_without_replacing_positions(marker_scene):
+    markers = marker_scene.visuals[-1]
+    rotated = replace(markers, angle=0.7)
+    updated = prepare_retained_2d_update(
+        marker_scene, replace(marker_scene, visuals=(*marker_scene.visuals[:-1], rotated))
+    )
+    assert updated.visuals[-1].positions is markers.positions
+    assert updated.visuals[-1].angle == 0.7

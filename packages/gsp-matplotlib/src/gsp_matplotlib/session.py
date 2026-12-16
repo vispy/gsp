@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from gsp.protocol.query import ScalarColorQueryPayload
 
 from gsp import Scene
+from gsp._source_rows import source_item_ids
 from gsp.scene import DEFAULT_SCENE_BACKGROUND_RGBA, is_panel_clippable_text
 from gsp.backends import BackendCapabilityError, SessionRequest
 from gsp.frames import (
@@ -946,17 +947,20 @@ class MatplotlibSession:
         if isinstance(projected, View2D) and projected_view(projected):
             # ARCH-POLAR-1 P6: exact (theta, r) read-out on drawn geometry.
             target = result.layout_snapshot.render_target
-            return query_projected_panel(
-                effective_request,
+            return source_item_ids(
                 scene,
-                result.axes_for_panel(request.panel_id),
-                projected,
-                # The exact read-out inverts the drawn (float) plot box, not the rounded
-                # snapshot rectangle.
-                active_plot_rect(result.axes_for_panel(request.panel_id), target),
-                (float(target.logical_width_px), float(target.logical_height_px)),
-                panel_bounds=panel_bounds,
-                color_scales={item.id: item for item in scene.color_scales},
+                query_projected_panel(
+                    effective_request,
+                    scene,
+                    result.axes_for_panel(request.panel_id),
+                    projected,
+                    # The exact read-out inverts the drawn (float) plot box, not the rounded
+                    # snapshot rectangle.
+                    active_plot_rect(result.axes_for_panel(request.panel_id), target),
+                    (float(target.logical_width_px), float(target.logical_height_px)),
+                    panel_bounds=panel_bounds,
+                    color_scales={item.id: item for item in scene.color_scales},
+                ),
             )
         active_view = scene.primary_view_for_panel(request.panel_id)
         binding = self._view2d_bindings.get(result.axes_for_panel(request.panel_id))
@@ -1186,7 +1190,7 @@ class MatplotlibSession:
                     data_result.extension_payload, scene_revision=self.scene_revision(scene.id)
                 )
                 data_result = replace(data_result, hits=(), extension_payload=payload)
-            return query_result_in_domain_units(query_axes, data_result)
+            return source_item_ids(scene, query_result_in_domain_units(query_axes, data_result))
         if effective_request.scope is QueryScope.GUIDES:
             return query_resolved_layout_guides(effective_request, panel_layout)
         scoped_result = query_scoped_scene(
@@ -1200,7 +1204,7 @@ class MatplotlibSession:
                 else None
             ),
         )
-        return query_result_in_domain_units(query_axes, scoped_result)
+        return source_item_ids(scene, query_result_in_domain_units(query_axes, scoped_result))
 
     def _query_target(self, scene_id: str | None) -> tuple[Scene, MatplotlibProtocolRenderResult]:
         target = self._latest_scene_id if scene_id is None else scene_id

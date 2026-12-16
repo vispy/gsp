@@ -75,13 +75,26 @@ def require_retained_2d(scene: Scene) -> None:
         )
 
 
+def _require_same_outline(old: MarkerVisual, new: MarkerVisual) -> None:
+    """Keep the outline and source rows of a vector symbol batch; its paint may change."""
+    before, after = old.symbol, new.symbol
+    if (
+        before is None
+        or after is None
+        or (before.kind, before.vertices, before.codes) != (after.kind, after.vertices, after.codes)
+    ):
+        raise RetainedStructureError("retained marker update cannot change the symbol outline")
+    if not same_value(old.source_indices, new.source_indices):
+        raise RetainedStructureError("retained marker update cannot change source_indices")
+
+
 def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
     """Validate the entire transaction and reuse unchanged immutable visual values.
 
     Panel/layout/guide/topology changes require a new scene. This profile retains
     point counts, path partitions/style, primitive vertex counts/topology/indices,
-    marker counts/shapes/angles/stroke style, image dimensions and storage kinds. Text
-    visuals are retained unchanged. View ranges may change.
+    marker counts/shapes/stroke style, image dimensions and storage kinds. Vector
+    marker symbols retain only their count, outline and source rows. Text visuals are retained unchanged. View ranges may change.
     """
     require_retained_2d(old)
     require_retained_2d(proposed)
@@ -113,6 +126,8 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
             raise ValueError("stock markers require prepare_stock_marker_replacement")
     for before_visual, after_visual in zip(old.visuals, proposed.visuals, strict=True):
         if isinstance(before_visual, PointVisual) and isinstance(after_visual, PointVisual):
+            if not same_value(before_visual.source_indices, after_visual.source_indices):
+                raise RetainedStructureError("retained point update cannot change source_indices")
             if before_visual.positions.shape[0] != after_visual.positions.shape[0]:
                 raise RetainedStructureError("update_point cannot change point count or dimension")
     replacements = tuple(
@@ -169,16 +184,17 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
     for marker in markers.values():
         prior_marker = previous[marker.id]
         assert isinstance(prior_marker, MarkerVisual)
-        if marker.symbol is not None or prior_marker.symbol is not None:
-            raise RetainedStructureError("a marker symbol batch requires scene replacement")
         if prior_marker.positions.shape != marker.positions.shape:
             raise RetainedStructureError(
                 "retained marker update cannot change marker count or dimension"
             )
+        if marker.symbol is not None or prior_marker.symbol is not None:
+            _require_same_outline(prior_marker, marker)
+            continue
         if prior_marker.fill_color_encoding is not None or marker.fill_color_encoding is not None:
             raise ValueError("retained marker update requires direct fill colors")
         for field in fields(marker):
-            if field.name not in ("positions", "fill_colors", "sizes") and not same_value(
+            if field.name not in ("positions", "fill_colors", "sizes", "angle") and not same_value(
                 getattr(prior_marker, field.name), getattr(marker, field.name)
             ):
                 raise ValueError(f"retained marker update cannot change {field.name}")
