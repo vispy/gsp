@@ -1710,8 +1710,11 @@ class DatovizV04ProtocolRenderer:
         controller_id: str = "nav:datoviz-live-3d",
         layout_snapshot_id: str | None = None,
     ) -> "_DatovizLiveView3DNavigation":
-        """Enable Datoviz pointer input as canonical S037 View3D navigation."""
-        require_desktop_runtime(self.dvz, "View3D navigation")
+        """Enable Datoviz pointer input as canonical S037 View3D navigation.
+
+        As for View2D, a scene-only host passes its own events to the returned navigation.
+        """
+        scene_only = isinstance(self.dvz, SceneOnlyFacade)
         target_view3d = view3d or self.view3d
         if target_view3d is None:
             raise DatovizV04Unavailable("Datoviz GSP View3D navigation requires an initial View3D")
@@ -1719,10 +1722,15 @@ class DatovizV04ProtocolRenderer:
         diagnostics = datoviz_v04_view3d_live_navigation_diagnostics(self.dvz)
         if diagnostics:
             raise DatovizV04Unavailable("; ".join(diagnostics))
-        live_view = self._ensure_live_view()
-        router = self.dvz.dvz_view_input(live_view)
-        if _is_null_handle(router):
-            raise DatovizV04Unavailable("Datoviz live input router is unavailable")
+        live_view: Any = None
+        router: Any = None
+        if scene_only:
+            self._require_mutable_stock_view(live=True)
+        else:
+            live_view = self._ensure_live_view()
+            router = self.dvz.dvz_view_input(live_view)
+            if _is_null_handle(router):
+                raise DatovizV04Unavailable("Datoviz live input router is unavailable")
         previous = self.live_view3d_navigations.get(target_view3d.panel_id)
         if previous is not None:
             previous.close()
@@ -1739,9 +1747,10 @@ class DatovizV04ProtocolRenderer:
             controller_id=controller_id,
             layout_snapshot_id=effective_layout_snapshot_id,
         )
-        self.live_view3d_navigation.subscription_id = self.dvz.dvz_input_subscribe_event(
-            router, self.live_view3d_navigation.handle_input_event, None
-        )
+        if not scene_only:
+            self.live_view3d_navigation.subscription_id = self.dvz.dvz_input_subscribe_event(
+                router, self.live_view3d_navigation.handle_input_event, None
+            )
         self.live_view3d_navigations[target_view3d.panel_id] = self.live_view3d_navigation
         return self.live_view3d_navigation
 

@@ -948,13 +948,19 @@ def gsp_capability_snapshot_from_datoviz(
             metadata["datoviz_view3d_state_readback"] = (
                 "native retained View3D state output record and readback function ready"
             )
+        from .native_api import SceneOnlyFacade
+
+        # A scene-only host delivers its own pointer events: no Datoviz input router.
+        view3d_input_diagnostics = (
+            () if isinstance(dvz, SceneOnlyFacade) else live_input_diagnostics
+        )
         view3d_navigation_experimental_enabled = (
             os.environ.get(DATOVIZ_EXPERIMENTAL_VIEW3D_NAV_ENV) == "1"
         )
         if (
             not retained_view3d_diagnostics
             and not view3d_state_readback_diagnostics
-            and not live_input_diagnostics
+            and not view3d_input_diagnostics
             and view3d_navigation_experimental_enabled
         ):
             view3d_capabilities = (
@@ -965,8 +971,8 @@ def gsp_capability_snapshot_from_datoviz(
             metadata["view3d_navigation_support"] = (
                 "canonical S037 action replay into retained Datoviz View3D state"
             )
-        elif live_input_diagnostics:
-            metadata["datoviz_live_input_diagnostics"] = live_input_diagnostics
+        elif view3d_input_diagnostics:
+            metadata["datoviz_live_input_diagnostics"] = view3d_input_diagnostics
         else:
             metadata["datoviz_view3d_navigation_diagnostics"] = (
                 "Datoviz View3D live navigation is experimental and failed manual "

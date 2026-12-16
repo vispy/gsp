@@ -340,7 +340,6 @@ def test_desktop_renderer_operations_are_refused(
         "capture_png_bytes",
         "enable_native_panzoom",
         "enable_native_view3d_arcball",
-        "enable_gsp_view3d_navigation",
         "_ensure_live_view",
         "_ensure_offscreen_view",
     ):

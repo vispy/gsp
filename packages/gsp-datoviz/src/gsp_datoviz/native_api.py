@@ -289,10 +289,13 @@ def datoviz_v04_panel_frame_guide_query_ready(module: ModuleType | Any) -> bool:
 def datoviz_v04_view3d_live_navigation_diagnostics(
     module: ModuleType | Any,
 ) -> tuple[str, ...]:
-    """Return why Datoviz View3D live navigation is unavailable."""
-    diagnostics = [
-        *datoviz_v04_live_input_diagnostics(module),
-    ]
+    """Return why Datoviz View3D live navigation is unavailable.
+
+    A scene-only host delivers its own pointer events, so it needs no Datoviz input router.
+    """
+    diagnostics: list[str] = []
+    if not isinstance(module, SceneOnlyFacade):
+        diagnostics.extend(datoviz_v04_live_input_diagnostics(module))
     if os.environ.get("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV") != "1":
         diagnostics.append(
             "Datoviz View3D live navigation is experimental and failed manual "

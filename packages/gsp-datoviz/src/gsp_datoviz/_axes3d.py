@@ -48,6 +48,7 @@ from gsp.protocol import (
 )
 from gsp.protocol.data_box3d import data_box3d_offset_ratio
 
+from ._native_abi import record_size, wasm32_layout_gaps
 from ._state import DatovizV04Unsupported
 from .native_api import (
     _ctypes_pointer_arg,
@@ -60,7 +61,8 @@ if TYPE_CHECKING:
 
     from .protocol_renderer import DatovizV04ProtocolRenderer
 
-# Native contract (``native-axes3d`` contract.json): exported functions and record sizes.
+# Native contract (``native-axes3d`` contract.json): exported functions and 64-bit record sizes
+# (``_native_abi`` has the wasm32 ``DvzAxisTicks``).
 DATA_BOX3D_FUNCTIONS = (
     "dvz_panel_data_box3d_desc",
     "dvz_panel_set_data_box3d",
@@ -116,6 +118,7 @@ VIEW3D_TRANSLUCENT_WBOIT_ADAPTATION = (
 def _record_diagnostics(dvz: Any, records: dict[str, int]) -> list[str]:
     out = []
     for name, size in records.items():
+        size = record_size(name, size)
         record = getattr(dvz, name, None)
         actual: int | None = None
         if isinstance(record, type) and issubclass(record, ctypes.Structure):
@@ -137,6 +140,7 @@ def datoviz_axes3d_diagnostics(dvz: Any) -> tuple[str, ...]:
     out = list(datoviz_data_box3d_diagnostics(dvz))
     out += [f"missing callable {name}" for name in AXES3D_FUNCTIONS if not _callable(dvz, name)]
     out += _record_diagnostics(dvz, AXES3D_RECORDS)
+    out += wasm32_layout_gaps(dvz, "DvzAxisTicks")
     out += [f"missing constant {name}" for name in AXES3D_CONSTANTS if not hasattr(dvz, name)]
     return tuple(out)
 

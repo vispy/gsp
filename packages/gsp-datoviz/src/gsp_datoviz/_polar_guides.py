@@ -62,6 +62,7 @@ from gsp.protocol import (
     projected_region_contains,
 )
 
+from ._native_abi import record_size, wasm32_layout_gaps
 from ._probe_runtime import probe_runtime
 from ._state import DatovizV04Unsupported
 from .native_api import _require_datoviz_success, _stroke_cap_value, fill_stroke_dash
@@ -96,7 +97,8 @@ NATIVE_POLAR_GUIDE_CONSTANTS = (
     "DVZ_PANEL_COORD_FIGURE_PX",
     "DVZ_PANEL_COORD_DATA",
 )
-# Record sizes of the polar axes ABI (x86_64); a mismatch means a different ABI.
+# Record sizes of the polar axes ABI (64-bit; ``_native_abi`` has the wasm32 ``DvzAxisTicks``);
+# a mismatch means a different ABI.
 NATIVE_POLAR_GUIDE_RECORD_SIZES = (
     ("DvzPolarAxesState", 48),
     # Versioned by struct_size: matrix guides (DESIGN-r2) append major_locator (168 -> 176),
@@ -207,7 +209,7 @@ def _probe(dvz: Any) -> tuple[str, ...]:
             actual = ctypes.sizeof(cls) if cls is not None else None
         except TypeError:
             actual = None
-        sizes = size if isinstance(size, tuple) else (size,)
+        sizes = size if isinstance(size, tuple) else (record_size(record, size),)
         if actual not in sizes:
             expected = "|".join(str(item) for item in sizes)
             out.append(f"datoviz_polar_guide_record_size:{record}={actual}!={expected}")
@@ -216,6 +218,10 @@ def _probe(dvz: Any) -> tuple[str, ...]:
         absent = [name for name in names if name not in fields]
         if absent:
             out.append(f"datoviz_polar_guide_record_fields:{record}:{','.join(absent)}")
+    out.extend(
+        f"datoviz_polar_guide_record_layout:{gap}"
+        for gap in wasm32_layout_gaps(dvz, "DvzAxisTicks")
+    )
     out.extend(_style_prefix_gaps(dvz))
     if out:
         return tuple(out)

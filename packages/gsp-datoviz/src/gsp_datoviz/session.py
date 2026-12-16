@@ -180,6 +180,7 @@ from ._axis_scales import (
     refuse_unrealized_minor_ticks,
     refuse_unscaled_visuals,
 )
+from .navigation import _DatovizLiveView2DNavigation, _DatovizLiveView3DNavigation
 from .protocol_renderer import DatovizV04ProtocolRenderer, import_datoviz_v04
 from ._stock_live import live_stock_scene
 
@@ -310,14 +311,23 @@ class DatovizSession:
         require_desktop_runtime(getattr(self, "_dvz", None), operation)
 
     def dispatch_scene_pointer(self, event: Any | None, *, scene_id: str | None = None) -> None:
-        """Route a logical DvzPointerEvent, or pass None to reset every 2D panel."""
+        """Route a logical DvzPointerEvent, or pass None to reset every navigable panel.
+
+        A View3D panel navigates only when the session advertises View3D navigation.
+        """
         self._require_open()
         if not self._scene_only or get_ident() != self._host_owner:
             raise DatovizV04Unsupported("dispatch_scene_pointer requires a scene-only owner")
         scene, renderer = self._query_target(scene_id)
         self._enable_interactive_view2d(renderer, scene)
-        for navigation in renderer.live_navigations.values():
-            renderer.activate_panel(navigation.view.panel_id)
+        self._enable_interactive_view3d(renderer, scene)
+        # A retained panel has a View2D or a View3D, never both.
+        navigations: dict[str, _DatovizLiveView2DNavigation | _DatovizLiveView3DNavigation] = {
+            **renderer.live_navigations,
+            **renderer.live_view3d_navigations,
+        }
+        for panel_id, navigation in navigations.items():
+            renderer.activate_panel(panel_id)
             if event is None:
                 navigation.reset_view()
             else:
@@ -343,6 +353,7 @@ class DatovizSession:
         scene, renderer = self._query_target(scene_id)
         if interactive:
             self._enable_interactive_view2d(renderer, scene)
+            self._enable_interactive_view3d(renderer, scene)
         flush_native_text_batches(renderer)  # labels added since the build
         return renderer.figure
 

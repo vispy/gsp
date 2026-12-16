@@ -782,15 +782,18 @@ class _DatovizLiveView3DNavigation:
             )
             return
         if event.kind is NavigationPointerEventKind.DOUBLE_CLICK:
-            if not inside_panel:
-                return
-            self._apply_payload(
-                View3DNavigationActionKind.RESET,
-                ResetView3DPayload(
-                    camera=self.home_view3d.camera,
-                    projection=self.home_view3d.projection,
-                ),
-            )
+            if inside_panel:
+                self.reset_view()
+
+    def reset_view(self) -> None:
+        """Restore the home camera and projection of this panel."""
+        self._apply_payload(
+            View3DNavigationActionKind.RESET,
+            ResetView3DPayload(
+                camera=self.home_view3d.camera,
+                projection=self.home_view3d.projection,
+            ),
+        )
 
     def _apply_drag_event(self, event: NavigationPointerEvent) -> None:
         if self._drag_last_px is None or self._drag_mode is None:

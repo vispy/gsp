@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from ._native_abi import wasm32_layout_gaps
 from ._state import DatovizV04Unsupported
 
 
@@ -17,6 +18,8 @@ def font_api_ready(dvz: Any) -> bool:
         callable(getattr(dvz, "dvz_font", None))
         and hasattr(dvz, "DvzFontDesc")
         and hasattr(getattr(dvz, "DvzTextStyle", None), "font")
+        and not wasm32_layout_gaps(dvz, "DvzFontDesc")
+        and not wasm32_layout_gaps(dvz, "DvzTextStyle")
     )
 
 

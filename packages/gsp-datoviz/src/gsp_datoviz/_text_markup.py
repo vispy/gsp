@@ -32,8 +32,8 @@ Capability (F-12 plus a qualification gate). ``text.markup.mathtext.v1`` is adve
 only when all of the following hold:
 
 1. the symbols and constants exist;
-2. the ctypes records match the pinned LP64 layout, with ``dvz_text_style().struct_size``
-   of 48 and PLAIN by default;
+2. the ctypes records match the pinned LP64 or wasm32 layout, with
+   ``dvz_text_style().struct_size`` of 48 (40 on wasm32) and PLAIN by default;
 3. the check accepts a known formula and refuses a matrix;
 4. ``dvz_text_measure_check`` exists with the pinned signature, and a glyph missing from
    the built-in fonts is refused with ``text.mathtext.missing_glyph`` (native audit F8/F9);
@@ -43,7 +43,7 @@ only when all of the following hold:
 The original engine (faddf8f84) passes checks 1 to 3 but fails 4. Record sizes alone never
 advertise.
 
-Native ABI used (LP64; nothing else is required):
+Native ABI used (LP64; only ``DvzTextStyle`` differs on wasm32, see ``_native_abi``):
 
 - ``DvzTextMarkupCheck`` (240 bytes): the caller sets ``struct_size`` to ``ctypes.sizeof``
   of the bound class, which the probe has matched against the pinned size. Native writes
@@ -84,6 +84,7 @@ from gsp.protocol import (
     scene_uses_text_markup,
 )
 
+from ._native_abi import field_offset, native_abi, record_size
 from ._probe_runtime import probe_runtime
 from ._state import DatovizV04Unsupported
 
@@ -102,8 +103,7 @@ NATIVE_TEXT_MARKUP_SYMBOLS = (
 )
 NATIVE_TEXT_MARKUP_CONSTANTS = ("DVZ_TEXT_MARKUP_PLAIN", "DVZ_TEXT_MARKUP_MATHTEXT")
 # Pinned LP64 layouts: native-formula repair bindings (ctypes_abi.json, rc4/native-formula-repair
-# ebd616544), equal to the faddf8f84 wheel. wasm32 differs (DvzTextStyle 40, markup@32) and has
-# no Python binding.
+# ebd616544), equal to the faddf8f84 wheel. ``_native_abi`` translates them for wasm32.
 NATIVE_TEXT_MARKUP_RECORDS: tuple[tuple[str, int, tuple[tuple[str, int], ...]], ...] = (
     ("DvzTextStyle", 48, (("struct_size", 0), ("markup", 36), ("reserved0", 40))),
     (
@@ -152,9 +152,13 @@ NATIVE_TEXT_MEASURE_CHECK = "dvz_text_measure_check"
 
 def _record_diagnostics(dvz: Any) -> list[str]:
     out: list[str] = []
-    if ctypes.sizeof(ctypes.c_void_p) != 8:
-        return ["datoviz_text_markup_abi_unpinned_target: only the LP64 layout is pinned"]
+    if native_abi() is None:
+        return [
+            "datoviz_text_markup_abi_unpinned_target: only the LP64 and wasm32 Emscripten "
+            "layouts are pinned"
+        ]
     for name, size, offsets in NATIVE_TEXT_MARKUP_RECORDS:
+        size = record_size(name, size)
         cls = getattr(dvz, name, None)
         try:
             actual = ctypes.sizeof(cls) if cls is not None else None
@@ -164,6 +168,7 @@ def _record_diagnostics(dvz: Any) -> list[str]:
             out.append(f"datoviz_text_markup_record_size:{name}={actual}!={size}")
             continue
         for field_name, offset in offsets:
+            offset = field_offset(name, field_name, offset)
             descriptor = getattr(cls, field_name, None)
             if getattr(descriptor, "offset", None) != offset:
                 out.append(f"datoviz_text_markup_record_field:{name}.{field_name}!=@{offset}")
@@ -209,8 +214,9 @@ def datoviz_text_markup_probe(dvz: Any) -> tuple[str, ...]:
         return tuple(records)
     try:
         style = dvz.dvz_text_style()
-        if int(style.struct_size) < NATIVE_TEXT_STYLE_SIZE:
-            return (f"datoviz_text_markup_style_size:{int(style.struct_size)}<48",)
+        style_size = record_size("DvzTextStyle", NATIVE_TEXT_STYLE_SIZE)
+        if int(style.struct_size) < style_size:
+            return (f"datoviz_text_markup_style_size:{int(style.struct_size)}<{style_size}",)
         if int(style.markup) != int(dvz.DVZ_TEXT_MARKUP_PLAIN) or int(style.reserved0) != 0:
             return ("datoviz_text_markup_style_default_not_plain",)
         if native_markup_check(dvz, _PROBE_ACCEPT) is not None:
