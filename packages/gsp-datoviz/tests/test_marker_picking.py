@@ -200,6 +200,7 @@ def test_invalid_compact_row_is_not_reported_as_an_artist_row(factory):
 
 
 def test_marker_query_reports_missing_runtime_capability(monkeypatch):
+    monkeypatch.setattr("gsp_datoviz.session.import_datoviz_v04", object)
     scene = _scene(_marks())
     with DatovizSession(request=SessionRequest()) as session:
         monkeypatch.setattr(session, "_query_target", lambda scene_id: (scene, object()))
