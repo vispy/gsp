@@ -21,6 +21,14 @@ from .updates import prepare_visual_replacements
 RETAINED_2D_CAPABILITY = "scene.update.retained_2d.v1"
 
 
+class RetainedStructureError(ValueError):
+    """The edit changes scene structure and was rejected before native mutation.
+
+    A producer that owns the session may attempt a fresh render of the proposed
+    scene. The new scene must independently pass the host's normal validation.
+    """
+
+
 def same_value(a: Any, b: Any) -> bool:
     """Compare immutable protocol values, including array payloads, by value."""
     if a is b:
@@ -81,17 +89,32 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
         if f.name not in ("visuals", "views2d") and not same_value(
             getattr(old, f.name), getattr(proposed, f.name)
         ):
-            raise ValueError(f"retained 2D update cannot change {f.name}; recreate the figure")
+            error = (
+                RetainedStructureError
+                if f.name
+                in (
+                    "attachments",
+                    "panel_text_guides",
+                    "legend_guides",
+                    "figure_title_guides",
+                )
+                else ValueError
+            )
+            raise error(f"retained 2D update cannot change {f.name}; recreate the figure")
     if len(old.views2d) != len(proposed.views2d):
         raise ValueError("retained 2D update cannot change view topology")
     for before, after in zip(old.views2d, proposed.views2d):
         if not same_value(replace(before, x_range=after.x_range, y_range=after.y_range), after):
             raise ValueError("retained 2D update can change only view ranges")
     if [(v.id, type(v)) for v in old.visuals] != [(v.id, type(v)) for v in proposed.visuals]:
-        raise ValueError("retained 2D update cannot change visual topology")
+        raise RetainedStructureError("retained 2D update cannot change visual topology")
     for old_visual, new_visual in zip(old.visuals, proposed.visuals):
         if type(old_visual) is StockMarkerBatchV1 and not same_value(old_visual, new_visual):
             raise ValueError("stock markers require prepare_stock_marker_replacement")
+    for before_visual, after_visual in zip(old.visuals, proposed.visuals, strict=True):
+        if isinstance(before_visual, PointVisual) and isinstance(after_visual, PointVisual):
+            if before_visual.positions.shape[0] != after_visual.positions.shape[0]:
+                raise RetainedStructureError("update_point cannot change point count or dimension")
     replacements = tuple(
         replace(
             b,
@@ -105,7 +128,9 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
         if not same_value(a, b)
     )
     if any(isinstance(v, TextVisual) for v in replacements):
-        raise ValueError("retained 2D update cannot change text visuals; recreate the figure")
+        raise RetainedStructureError(
+            "retained 2D update cannot change text visuals; recreate the figure"
+        )
     paths = {v.id: v for v in replacements if isinstance(v, PathVisual)}
     previous = {v.id: v for v in old.visuals}
     for path in paths.values():
@@ -117,7 +142,9 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
         ):
             raise ValueError("single-paint rectangles require prepare_path_rectangle_replacement")
         if prior_path.positions.shape != path.positions.shape:
-            raise ValueError("retained path update cannot change vertex count or dimension")
+            raise RetainedStructureError(
+                "retained path update cannot change vertex count or dimension"
+            )
         for field in fields(path):
             if field.name not in ("positions", "colors", "widths") and not same_value(
                 getattr(prior_path, field.name), getattr(path, field.name)
@@ -143,7 +170,9 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
         prior_marker = previous[marker.id]
         assert isinstance(prior_marker, MarkerVisual)
         if prior_marker.positions.shape != marker.positions.shape:
-            raise ValueError("retained marker update cannot change marker count or dimension")
+            raise RetainedStructureError(
+                "retained marker update cannot change marker count or dimension"
+            )
         if prior_marker.fill_color_encoding is not None or marker.fill_color_encoding is not None:
             raise ValueError("retained marker update requires direct fill colors")
         for field in fields(marker):

@@ -187,6 +187,10 @@ Each stroke uses reference canvas pixel offsets from the handle centre (+Y up), 
 width, RGBA and cap. The strokes scale with the canvas and may extend beyond the sample box.
 This supports samples such as uncertainty intervals with horizontal and vertical caps.
 
+Labels and titles inherit `LegendGuide.text_rgba`. An entry can override its label colour
+with `LegendEntry.text_rgba`. A titled guide can override its title colour with
+`LegendGuide.title_rgba`. Both overrides default to `None` and leave handle colours unchanged.
+
 Inside the box: `border_pad_px` padding, an optional centred single-line title, then one row per
 entry separated by `label_spacing_px`; each row holds a `handle_length_px` x `handle_height_px`
 handle box, a `handle_text_pad_px` gap and the left-aligned label. `LegendFrame` gives the

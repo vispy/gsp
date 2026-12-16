@@ -15,7 +15,7 @@ from gsp.protocol import (
     VisualAttachment,
     full_target_panel_layout,
 )
-from gsp.retained import prepare_retained_2d_update
+from gsp.retained import prepare_retained_2d_update, RetainedStructureError
 
 
 @pytest.fixture
@@ -87,7 +87,9 @@ def test_structural_changes_are_rejected_before_backend_mutation(scene, bad):
         candidate = replace(
             scene, attachments=(replace(scene.attachments[0], visible=False), scene.attachments[1])
         )
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        RetainedStructureError if bad in ("points", "topology", "attachment") else ValueError
+    ):
         prepare_retained_2d_update(scene, candidate)
 
 

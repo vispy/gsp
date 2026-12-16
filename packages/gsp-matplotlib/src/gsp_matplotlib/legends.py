@@ -87,7 +87,7 @@ def add_legend_guide(
         title=guide.title,
         fontsize=font_pt,
         title_fontsize=layout.title_font_size_px * pixel_to_point,
-        labelcolor=[guide.text_rgba] * len(guide.entries),
+        labelcolor=[entry.text_rgba or guide.text_rgba for entry in guide.entries],
         frameon=frame.visible,
         shadow=(
             {
@@ -123,7 +123,7 @@ def add_legend_guide(
         # The legend sets the patch mutation scale to its font size.
         patch.set_boxstyle("round", pad=0.0, rounding_size=em(frame.corner_radius_px))
     if guide.title is not None:
-        legend.get_title().set_color(guide.text_rgba)
+        legend.get_title().set_color(guide.title_rgba or guide.text_rgba)
     legend.set_zorder(5.0)
     if guide.anchor is not None:
         _require_legend_in_figure(legend, guide, pixel_to_point, panel_bounds)

@@ -172,16 +172,22 @@ class LegendHandle:
 
 @dataclass(frozen=True, slots=True)
 class LegendEntry:
-    """One legend row: a handle and its label, in display order."""
+    """One legend row: a handle and its label, in display order.
+
+    ``text_rgba`` colours this label; ``None`` uses the guide's ``text_rgba``.
+    """
 
     label: str
     handle: LegendHandle
     linked_visual_ids: tuple[str, ...] = ()
     # PLAN-MATH-1 M4 (GSP-SCENE-056): how ``label`` is read; PLAIN draws it literally.
     markup: TextMarkup = TextMarkup.PLAIN
+    text_rgba: RGBA | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         _single_line("label", self.label)
+        if self.text_rgba is not None:
+            object.__setattr__(self, "text_rgba", _rgba("text_rgba", self.text_rgba))
         object.__setattr__(
             self, "markup", markup_field(self.markup, self.label, field_name="LegendEntry label")
         )
@@ -270,6 +276,9 @@ class LegendGuide:
     named edge keeps that distance from it. The whole box must stay in the panel:
     adapters refuse an anchored box that does not fit and never clip it, move it or
     resize the plot.
+
+    ``text_rgba`` colours the labels and the title, except entries with their own
+    ``text_rgba`` and a title with ``title_rgba``.
     """
 
     id: str
@@ -284,6 +293,7 @@ class LegendGuide:
     # PLAN-MATH-1 M4 (GSP-SCENE-056): markup of ``title``; each entry carries its own.
     title_markup: TextMarkup = TextMarkup.PLAIN
     anchor: tuple[float, float] | None = field(default=None, kw_only=True)
+    title_rgba: RGBA | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         if self.anchor is not None:
@@ -305,6 +315,10 @@ class LegendGuide:
             markup_field(self.title_markup, self.title, field_name="LegendGuide title"),
         )
         object.__setattr__(self, "text_rgba", _rgba("text_rgba", self.text_rgba))
+        if self.title_rgba is not None:
+            if self.title is None:
+                raise ValueError("LegendGuide title_rgba requires a title")
+            object.__setattr__(self, "title_rgba", _rgba("title_rgba", self.title_rgba))
         if not isinstance(self.frame, LegendFrame):
             raise TypeError("LegendGuide frame must be a LegendFrame")
         if not isinstance(self.layout, LegendLayout):

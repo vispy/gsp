@@ -251,7 +251,6 @@ def add_legend_guide(renderer: Any, guide: LegendGuide) -> dict[str, Any]:
             )
     for index, (entry, hbox) in enumerate(zip(guide.entries, box.handle_boxes, strict=True)):
         native.update(_add_handle(renderer, index, entry.handle, hbox, scale))
-    text_rgba = guide.text_rgba
     native["labels"] = [
         _add_text(
             renderer,
@@ -259,7 +258,7 @@ def add_legend_guide(renderer: Any, guide: LegendGuide) -> dict[str, Any]:
             anchor,
             (0.0, 0.5),
             layout.font_size_px * scale,
-            text_rgba,
+            entry.text_rgba or guide.text_rgba,
             entry.markup,
         )
         for entry, anchor in zip(guide.entries, box.label_anchors, strict=True)
@@ -271,7 +270,7 @@ def add_legend_guide(renderer: Any, guide: LegendGuide) -> dict[str, Any]:
             box.title_center,
             (0.5, 0.5),
             layout.title_font_size_px * scale,
-            text_rgba,
+            guide.title_rgba or guide.text_rgba,
             guide.title_markup,
         )
     native["box"] = box
