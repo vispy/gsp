@@ -318,6 +318,81 @@ class DatovizSession:
         self._require_open()
         if not self._scene_only or get_ident() != self._host_owner:
             raise DatovizV04Unsupported("dispatch_scene_pointer requires a scene-only owner")
+        self._route_pointer(event, scene_id)
+
+    def prepare_offscreen_navigation(self, *, scene_id: str | None = None) -> bool:
+        """Attach external pointer controllers without opening a native window.
+
+        Returns False for scenes with no supported navigable views. Use a separate
+        session if the scene also needs to appear in a native window.
+        """
+        scene, renderer = self._offscreen_target(scene_id)
+        if scene.views3d and not self.capabilities.supports_view3d_capability(
+            VIEW3D_NAVIGATION_ORBIT_PAN_ZOOM_CAPABILITY
+        ):
+            return False
+        if not (scene.views2d or scene.views3d) or any(v.projected for v in scene.views2d):
+            return False
+        renderer.external_input = True
+        self._enable_interactive_view2d(renderer, scene)
+        self._enable_interactive_view3d(renderer, scene)
+        return bool(renderer.live_navigations or renderer.live_view3d_navigations)
+
+    def navigate_offscreen(
+        self,
+        kind: str,
+        x: float = 0.5,
+        y: float = 0.5,
+        *,
+        origin: tuple[float, float] | None = None,
+        steps: float = 0,
+        right: bool = False,
+        scene_id: str | None = None,
+    ) -> None:
+        """Route normalized, top-left pointer coordinates through the retained controllers."""
+        from math import isfinite
+
+        _, renderer = self._offscreen_target(scene_id)
+        if not renderer.external_input:
+            raise RuntimeError("Call prepare_offscreen_navigation() before sending events")
+        if kind == "reset":
+            self._route_pointer(None, scene_id)
+            return
+        names = {
+            "press": ("PRESS", "DRAG_START"),
+            "move": ("DRAG",),
+            "release": ("DRAG_STOP", "RELEASE"),
+            "zoom": ("WHEEL",),
+        }
+        if kind not in names:
+            raise ValueError("Unknown pointer action")
+        if origin is None:
+            if kind in {"move", "release"}:
+                raise ValueError("Drag requires its press position")
+            origin = (x, y)
+        if not all(isfinite(v) and abs(v) <= 16 for v in (x, y, *origin, steps)):
+            raise ValueError("Invalid pointer coordinates or zoom")
+        size = renderer.resolved_canvas
+        w, h = size.host_logical_width, size.host_logical_height
+        dvz = self._dvz
+        for name in names[kind]:
+            event = dvz.DvzPointerEvent()
+            event.type = int(getattr(dvz, f"DVZ_POINTER_EVENT_{name}"))
+            event.pos[0], event.pos[1] = x * w, y * h
+            event.window_size[0], event.window_size[1] = w, h
+            event.button = int(
+                dvz.DVZ_POINTER_BUTTON_RIGHT if right else dvz.DVZ_POINTER_BUTTON_LEFT
+            )
+            if name == "WHEEL":
+                event.content.w.dir[1] = steps
+            elif name.startswith("DRAG"):
+                d = event.content.d
+                d.press_pos[0], d.press_pos[1] = origin[0] * w, origin[1] * h
+                d.shift[0], d.shift[1] = (x - origin[0]) * w, (y - origin[1]) * h
+                d.is_press_valid = True
+            self._route_pointer(event, scene_id)
+
+    def _route_pointer(self, event: Any | None, scene_id: str | None) -> None:
         scene, renderer = self._query_target(scene_id)
         self._enable_interactive_view2d(renderer, scene)
         self._enable_interactive_view3d(renderer, scene)
@@ -1274,6 +1349,29 @@ class DatovizSession:
         self._require_open()
         scene, _ = self._query_target(scene_id)
         return dict(self._frame_coordinators[scene.id].traffic)
+
+    def _offscreen_target(self, scene_id: str | None) -> tuple[Scene, DatovizV04ProtocolRenderer]:
+        self._require_open()
+        self._require_desktop("offscreen interaction")
+        if get_ident() != self._host_owner:
+            raise RuntimeError("offscreen interaction requires the owning GUI thread")
+        scene, renderer = self._query_target(scene_id)
+        if (
+            renderer.live_view is not None
+            or renderer.track_proof is not None
+            or getattr(renderer, "stock_live", None) is not None
+        ):
+            raise DatovizV04Unsupported("Direct capture requires a standalone offscreen scene")
+        return scene, renderer
+
+    def capture_rgba8(self, *, scene_id: str | None = None) -> tuple[int, int, bytes]:
+        """Capture a standalone scene as (width, height, packed top-down RGBA8)."""
+        from .capture_execution import capture_rgba8
+
+        scene, renderer = self._offscreen_target(scene_id)
+        frame = capture_rgba8(renderer)
+        self._record_projected_states(renderer, scene)
+        return frame
 
     def capture(self, *, scene_id: str | None = None) -> bytes:
         """Complete an accepted offscreen frame and encode its PNG screenshot."""

@@ -35,6 +35,19 @@ if TYPE_CHECKING:
 
 def capture_png_bytes(self: DatovizV04ProtocolRenderer) -> bytes:
     """Render one offscreen frame and return PNG screenshot/export bytes."""
+    result = _capture(self, raw=False)
+    assert isinstance(result, bytes)
+    return result
+
+
+def capture_rgba8(self: DatovizV04ProtocolRenderer) -> tuple[int, int, bytes]:
+    """Read owned, top-down RGBA pixels before any PNG encoding."""
+    result = _capture(self, raw=True)
+    assert isinstance(result, tuple)
+    return result
+
+
+def _capture(self: DatovizV04ProtocolRenderer, *, raw: bool) -> bytes | tuple[int, int, bytes]:
     if self._closed:
         raise RuntimeError("renderer is closed")
     if self.figure_layers_held:
@@ -55,7 +68,7 @@ def capture_png_bytes(self: DatovizV04ProtocolRenderer) -> bytes:
     if suspend and callable(setter):
         _require_datoviz_success(setter(view, True), "capture render resume failed")
     try:
-        return _capture_offscreen_png_bytes(self, view)
+        return _read_frame(self, view, raw=raw)
     finally:
         if suspend and callable(setter):
             _require_datoviz_success(setter(view, False), "capture render suspension failed")
@@ -66,7 +79,9 @@ def capture_png_bytes(self: DatovizV04ProtocolRenderer) -> bytes:
                 )
 
 
-def _capture_offscreen_png_bytes(self: DatovizV04ProtocolRenderer, view: Any) -> bytes:
+def _read_frame(
+    self: DatovizV04ProtocolRenderer, view: Any, *, raw: bool
+) -> bytes | tuple[int, int, bytes]:
     self._render_offscreen_frame()
     checks = getattr(self, "maxn_checks", None)
     if checks:
@@ -98,7 +113,12 @@ def _capture_offscreen_png_bytes(self: DatovizV04ProtocolRenderer, view: Any) ->
             ),
             "Datoviz offscreen RGBA capture failed",
         )
+        if raw:
+            return width, height, bytes(rgba)
         return _encode_rgba8_png(width, height, bytes(rgba))
+
+    if raw:
+        raise DatovizV04Unavailable("Direct capture requires Datoviz RGBA readback")
 
     path: Path | None = None
     try:

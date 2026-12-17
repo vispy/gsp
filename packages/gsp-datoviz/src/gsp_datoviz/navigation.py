@@ -242,7 +242,14 @@ class _DatovizLiveView2DNavigation:
         )
         self._panel_rect = self._initial_panel_rect()
         # Allow embedded plots to show ten times their initial range.
-        zoom_min = 0.1 if isinstance(renderer.dvz, SceneOnlyFacade) else None
+        zoom_min = (
+            0.1
+            if (
+                isinstance(renderer.dvz, SceneOnlyFacade)
+                or getattr(renderer, "external_input", False)
+            )
+            else None
+        )
         if consumed_layout is not None:
             self.adapter = View2DNavigationInputAdapter(
                 zoom_min=zoom_min,
@@ -813,7 +820,9 @@ class _DatovizLiveView3DNavigation:
         if event.kind is NavigationPointerEventKind.WHEEL and event.scroll_steps != 0.0:
             if not inside_panel:
                 return
-            embedded = isinstance(getattr(self.renderer, "dvz", None), SceneOnlyFacade)
+            embedded = isinstance(getattr(self.renderer, "dvz", None), SceneOnlyFacade) or getattr(
+                self.renderer, "external_input", False
+            )
             scale = _wheel_zoom_scale(
                 self.view3d, self.home_view3d, event.scroll_steps, embedded=embedded
             )

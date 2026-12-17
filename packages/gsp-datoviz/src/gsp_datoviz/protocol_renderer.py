@@ -1013,6 +1013,7 @@ class DatovizV04ProtocolRenderer:
     panel: Any = field(init=False)
     app: Any | None = field(default=None, init=False)
     offscreen_view: Any | None = field(default=None, init=False)
+    external_input: bool = field(default=False, init=False)
     live_view: Any | None = field(default=None, init=False)
     native_panzoom: Any | None = field(default=None, init=False)
     native_arcball: Any | None = field(default=None, init=False)
@@ -1648,14 +1649,14 @@ class DatovizV04ProtocolRenderer:
         A scene-only host has no input router: it passes its own events to the returned
         navigation's ``handle_pointer_event`` and ``handle_resize_event``, then emits a frame.
         """
-        scene_only = isinstance(self.dvz, SceneOnlyFacade)
+        external = self.external_input or isinstance(self.dvz, SceneOnlyFacade)
         self._require_mutable_stock_view(live=True)
         if getattr(self, "rectangle_handles", None):
             raise DatovizV04Unsupported(
                 "rectangle operations require a fresh offscreen scene for changed view or layout"
             )
 
-        diagnostics = () if scene_only else datoviz_v04_live_input_diagnostics(self.dvz)
+        diagnostics = () if external else datoviz_v04_live_input_diagnostics(self.dvz)
         if diagnostics:
             raise DatovizV04Unavailable(
                 "Datoviz live input binding is unavailable: " + "; ".join(diagnostics)
@@ -1668,7 +1669,7 @@ class DatovizV04ProtocolRenderer:
         self.activate_panel(target_view.panel_id)
         live_view: Any = None
         router: Any = None
-        if scene_only:
+        if external:
             target_view = self.fixed_aspect_views.get(target_view.id, target_view)
         else:
             live_view = self._ensure_live_view()
@@ -1696,7 +1697,7 @@ class DatovizV04ProtocolRenderer:
             controller_id=controller_id,
             layout_snapshot_id=effective_layout_snapshot_id,
         )
-        if not scene_only:
+        if not external:
             self.live_navigation.subscription_id = self.dvz.dvz_input_subscribe_event(
                 router, self.live_navigation.handle_input_event, None
             )
@@ -1714,7 +1715,7 @@ class DatovizV04ProtocolRenderer:
 
         As for View2D, a scene-only host passes its own events to the returned navigation.
         """
-        scene_only = isinstance(self.dvz, SceneOnlyFacade)
+        external = self.external_input or isinstance(self.dvz, SceneOnlyFacade)
         target_view3d = view3d or self.view3d
         if target_view3d is None:
             raise DatovizV04Unavailable("Datoviz GSP View3D navigation requires an initial View3D")
@@ -1724,7 +1725,7 @@ class DatovizV04ProtocolRenderer:
             raise DatovizV04Unavailable("; ".join(diagnostics))
         live_view: Any = None
         router: Any = None
-        if scene_only:
+        if external:
             self._require_mutable_stock_view(live=True)
         else:
             live_view = self._ensure_live_view()
@@ -1747,7 +1748,7 @@ class DatovizV04ProtocolRenderer:
             controller_id=controller_id,
             layout_snapshot_id=effective_layout_snapshot_id,
         )
-        if not scene_only:
+        if not external:
             self.live_view3d_navigation.subscription_id = self.dvz.dvz_input_subscribe_event(
                 router, self.live_view3d_navigation.handle_input_event, None
             )
@@ -1783,6 +1784,8 @@ class DatovizV04ProtocolRenderer:
     def _ensure_live_view(self) -> Any:
         """Create the lazy interactive app/view pair used by show()."""
         self._require_mutable_stock_view(live=True)
+        if self.external_input:
+            raise DatovizV04Unsupported("Use a separate session for desktop and offscreen input")
         return _capture_execution._ensure_live_view(self)
 
     def _ensure_app(self, purpose: str) -> Any:

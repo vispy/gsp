@@ -106,3 +106,33 @@ def test_pending_resize_waits_for_native_frame_then_refreshes_actual_plot_rect(p
     state.rect = LogicalPixelRect(45, 30, 362, 558)
     assert nav.panel_rect == LogicalPixelRect(45, 60, 362, 558)
     assert not nav._refresh_panel_rect
+
+
+def test_external_capture_is_owned_rgba_without_png_encoding(monkeypatch):
+    from gsp_datoviz import capture_execution
+    from test_datoviz_v04_protocol_renderer import FakeDatovizV04WithMemoryCapture
+
+    fake = FakeDatovizV04WithMemoryCapture()
+    renderer = DatovizV04ProtocolRenderer(dvz=fake)
+    monkeypatch.setattr(
+        capture_execution, "_encode_rgba8_png", lambda *_: pytest.fail("PNG encoded")
+    )
+    try:
+        width, height, rgba = capture_execution.capture_rgba8(renderer)
+        assert renderer.live_view is None
+        assert not any(c[0] == "capture_png" for c in fake.calls)
+    finally:
+        renderer.close()
+    assert len(rgba) == width * height * 4
+    assert rgba[:8] == bytes(range(0, 136, 17))
+
+
+def test_external_input_cannot_silently_open_a_native_window():
+    from gsp_datoviz._state import DatovizV04Unsupported
+
+    renderer = DatovizV04ProtocolRenderer(dvz=CaptureLifecycleFake())
+    renderer.external_input = True
+    with pytest.raises(DatovizV04Unsupported, match="separate session"):
+        renderer._ensure_live_view()
+    assert renderer.live_view is None
+    renderer.close()
