@@ -88,6 +88,30 @@ def _require_same_outline(old: MarkerVisual, new: MarkerVisual) -> None:
         raise RetainedStructureError("retained marker update cannot change source_indices")
 
 
+def _ranges_only(old: Scene, proposed: Scene) -> bool:
+    """Recognize a camera-only copy of an already checked retained scene.
+
+    No equality-based shortcuts for payloads. An independently supplied layout,
+    visual tuple or other field must go through full structural preflight.
+    """
+    if type(old) is not Scene or type(proposed) is not Scene:
+        return False
+    if (
+        any(
+            getattr(old, f.name) is not getattr(proposed, f.name)
+            for f in fields(old)
+            if f.name not in ("views2d", "background_rgba")
+        )
+        or old.background_rgba != proposed.background_rgba
+        or len(old.views2d) != len(proposed.views2d)
+    ):
+        return False
+    return all(
+        same_value(replace(a, x_range=b.x_range, y_range=b.y_range), b)
+        for a, b in zip(old.views2d, proposed.views2d)
+    )
+
+
 def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
     """Validate the entire transaction and reuse unchanged immutable visual values.
 

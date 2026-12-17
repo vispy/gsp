@@ -11,6 +11,7 @@ from gsp import Scene
 from gsp.protocol import View2D, View2DNavigationInputAdapter
 from gsp.retained import (
     RETAINED_2D_CAPABILITY,
+    _ranges_only,
     prepare_retained_2d_update,
     require_retained_2d,
     same_value,
@@ -63,8 +64,14 @@ def update(
     if type(expected_revision) is not int or expected_revision != revision:
         raise ValueError("retained 2D update has a stale or invalid expected_revision")
     # Complete semantic and upload preflight before any mutation.
-    current = replace(old, views2d=_current_views(old, renderer))
-    updated = prepare_retained_2d_update(current, proposed)
+    shown = _current_views(old, renderer)
+    if _ranges_only(old, proposed) and all(a is b for a, b in zip(shown, old.views2d)):
+        # target() has validated the shared layout and visuals. Still run the
+        # adapter checks below (including calendar, fixed aspect and markers).
+        current, updated = old, proposed
+    else:
+        current = replace(old, views2d=shown)
+        updated = prepare_retained_2d_update(current, proposed)
     from gsp.protocol import StockMarkerBatchV1
 
     if any(isinstance(v, StockMarkerBatchV1) for v in old.visuals) and not same_value(

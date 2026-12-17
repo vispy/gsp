@@ -352,3 +352,27 @@ def test_retained_marker_native_failure_closes_session(retained_markers, monkeyp
     with pytest.raises(RuntimeError, match="upload failed"):
         session.update_scene_2d(replace(scene, visuals=(moved,)), expected_revision=0)
     assert session._closed
+
+
+def test_range_only_copy_skips_visual_preflight_but_checks_revision(retained, monkeypatch):
+    from gsp_datoviz import retained as adapter
+
+    session, scene, point, renderer, dvz = retained
+    moved = replace(scene.views2d[0], x_range=(-5, 5))
+    proposed = replace(scene, views2d=(moved,))
+    calls = []
+    original = adapter.prepare_retained_2d_update
+
+    def prepare(*args):
+        calls.append(True)
+        return original(*args)
+
+    monkeypatch.setattr(adapter, "prepare_retained_2d_update", prepare)
+    assert session.update_scene_2d(proposed, expected_revision=0) == 1
+    assert session.view2d_snapshot() == (moved,)
+    assert not calls
+    with pytest.raises(ValueError, match="revision"):
+        session.update_scene_2d(scene, expected_revision=0)
+    changed = replace(proposed, visuals=(replace(point, sizes=5.0),))
+    assert session.update_scene_2d(changed, expected_revision=1) == 2
+    assert calls == [True]
