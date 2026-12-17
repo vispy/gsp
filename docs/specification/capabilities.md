@@ -28,9 +28,11 @@ Planning happens before execution. A producer must not infer support from backen
 | `GSP-CAP-003` | A coarse family capability never implies optional fields, materials, queries, guides, layouts, outputs, or interaction capabilities.
 | `GSP-CAP-004` | Numeric limits are explicit and non-negative. Zero means unavailable only where the field contract says so; absence is not guessed as unlimited. |
 
-## Outcomes
+## Profile states
 
-| Outcome | Required behavior
+A profile summarizes the evidence for a feature. A planner decides what to do with one request. For example, a renderer with partial support can accept a request inside its supported subset and reject another request for the same feature.
+
+| Profile state | Required behavior
 |---|---|
 | Strict | Execute the stated semantics without a declared deviation and with current conformance evidence.
 | Adapted | Execute a documented approximation and expose the adaptation.
@@ -42,7 +44,7 @@ Adaptation must never silently discard a requested semantic field. Deactivation 
 
 ### Planning record
 
-For each requested semantic feature, planning produces:
+The Python reference implementation records an individual choice in `AdaptationDecision`. Its `AdaptationOutcome` values are `accept`, `simplify`, `deactivate`, and `reject`. Every choice except `accept` requires a diagnostic. The following table describes the information required across the plan, beyond that single Python record.
 
 | Field | Type | Meaning
 |---|---|---|
