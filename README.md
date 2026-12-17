@@ -141,7 +141,7 @@ the difference. To use a Datoviz source checkout, set `GSP_DATOVIZ_SOURCE` to it
 
 - Feature support depends on the installed renderer. Check capabilities, not backend names.
 - Matplotlib approximates depth in 3D scenes. Use Datoviz when surfaces must hide each other.
-- Live 3D navigation in Datoviz is experimental and opt-in.
+- Datoviz enables 3D navigation when the runtime supports retained camera updates, state readback and input.
 - Remote rendering, a general command server and arbitrary extensions are not ready for use.
 
 The [protocol and backend guide](docs/protocol-and-backends.md) covers sessions, updates, queries

@@ -17,7 +17,6 @@ from ._titles import (
 )
 
 import ctypes
-import os
 import subprocess
 from pathlib import Path
 from types import ModuleType
@@ -100,7 +99,6 @@ from gsp_datoviz.v04_import import bootstrap_datoviz_v04_source
 
 DATOVIZ_V04_AXIS_PROVIDER = "datoviz.v04.panel_axis.wip"
 DATOVIZ_GRID_CLIP_TO_PLOT_RECT_COMMIT = "9ba820489fae8b1da4a3debd5d19decd0a8c2533"
-DATOVIZ_EXPERIMENTAL_VIEW3D_NAV_ENV = "GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV"
 DATOVIZ_S034_AXIS_STYLE_FIELDS = (
     "tick_size_px",
     "label_size_px",
@@ -948,21 +946,11 @@ def gsp_capability_snapshot_from_datoviz(
             metadata["datoviz_view3d_state_readback"] = (
                 "native retained View3D state output record and readback function ready"
             )
-        from .native_api import SceneOnlyFacade
+        from .native_api import SceneOnlyFacade, datoviz_v04_view3d_live_navigation_diagnostics
 
-        # A scene-only host delivers its own pointer events: no Datoviz input router.
-        view3d_input_diagnostics = (
-            () if isinstance(dvz, SceneOnlyFacade) else live_input_diagnostics
-        )
-        view3d_navigation_experimental_enabled = (
-            os.environ.get(DATOVIZ_EXPERIMENTAL_VIEW3D_NAV_ENV) == "1"
-        )
-        if (
-            not retained_view3d_diagnostics
-            and not view3d_state_readback_diagnostics
-            and not view3d_input_diagnostics
-            and view3d_navigation_experimental_enabled
-        ):
+        # Use the same requirements for discovery and controller creation.
+        navigation_diagnostics = datoviz_v04_view3d_live_navigation_diagnostics(dvz)
+        if not navigation_diagnostics:
             view3d_capabilities = (
                 *view3d_capabilities,
                 VIEW3D_NAVIGATION_ORBIT_PAN_ZOOM_CAPABILITY,
@@ -971,13 +959,10 @@ def gsp_capability_snapshot_from_datoviz(
             metadata["view3d_navigation_support"] = (
                 "canonical S037 action replay into retained Datoviz View3D state"
             )
-        elif view3d_input_diagnostics:
-            metadata["datoviz_live_input_diagnostics"] = view3d_input_diagnostics
         else:
-            metadata["datoviz_view3d_navigation_diagnostics"] = (
-                "Datoviz View3D live navigation is experimental and failed manual "
-                "review; set GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV=1 to opt in"
-            )
+            metadata["datoviz_view3d_navigation_diagnostics"] = navigation_diagnostics
+            if live_input_diagnostics and not isinstance(dvz, SceneOnlyFacade):
+                metadata["datoviz_live_input_diagnostics"] = live_input_diagnostics
         query_modes = (*query_modes, "view3d-ray")
         metadata["view3d_support"] = (
             "static orthographic View3D mesh rendering and canonical ray-context payloads"

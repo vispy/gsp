@@ -144,8 +144,8 @@ semantic path; provider metadata and diagnostics state whether its realization i
 experimental, or unsupported.
 
 Never infer support from a backend name. Datoviz capabilities depend on the probed v0.4 binding,
-and experimental live View3D navigation is advertised only when explicitly opted in and the input
-surface qualifies. Matplotlib is deterministic but adapts GPU-oriented depth, raster, and
+including retained 3D data, camera readback and routed input for live 3D navigation.
+Scene-only hosts supply pointer events directly. Matplotlib is deterministic but adapts GPU-oriented depth, raster, and
 billboard semantics to publication artists.
 
 ## Session lifecycle

@@ -25,11 +25,9 @@ from gsp.protocol import (
     View2D,
     View3D,
 )
-from gsp_datoviz._state import DatovizV04Unavailable
 from gsp_datoviz.session import DatovizSession
 from test_scene_only_session import SideModule, _emit, _pointer
 
-OPT_IN = "GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV"
 LIMITS = ((-3.0, 3.0), (-2.0, 2.0), (-1.0, 1.5))
 
 
@@ -38,8 +36,7 @@ def _open() -> DatovizSession:
 
 
 @pytest.fixture
-def session(monkeypatch: pytest.MonkeyPatch) -> Iterator[DatovizSession]:
-    monkeypatch.setenv(OPT_IN, "1")
+def session() -> Iterator[DatovizSession]:
     with _open() as opened:
         yield opened
 
@@ -154,26 +151,3 @@ def test_each_panel_of_a_mixed_figure_navigates_alone(session: DatovizSession) -
     assert solid.view3d.camera == home.camera
     assert plane.view.x_range == pytest.approx(flat.x_range)
     assert _emit(session.scene_figure())["FRAME"] > 0
-
-
-@pytest.mark.parametrize("value", [None, "0"])
-def test_without_the_opt_in_view3d_stays_static(
-    monkeypatch: pytest.MonkeyPatch, value: str | None
-) -> None:
-    """The experimental View3D navigation guard applies to scene-only hosts too."""
-    if value is None:
-        monkeypatch.delenv(OPT_IN, raising=False)
-    else:
-        monkeypatch.setenv(OPT_IN, value)
-    with _open() as session:
-        assert not session.capabilities.supports_view3d_capability(
-            VIEW3D_NAVIGATION_ORBIT_PAN_ZOOM_CAPABILITY
-        )
-        assert OPT_IN in str(session.capabilities.metadata["datoviz_view3d_navigation_diagnostics"])
-        renderer = session.render(_scene(_view()))
-        assert _emit(session.scene_figure(interactive=True))["FRAME"] > 0
-        _drag(session, (200.0, 150.0), (260.0, 120.0))
-        session.dispatch_scene_pointer(None)
-        assert renderer.view3d == _view() and not renderer.live_view3d_navigations
-        with pytest.raises(DatovizV04Unavailable, match=OPT_IN):
-            renderer.enable_gsp_view3d_navigation()

@@ -5963,36 +5963,23 @@ def test_missing_view3d_state_readback_preserves_retained_rendering_facade():
         renderer.resolve_retained_view3d_state_snapshot()
 
 
-def test_datoviz_view3d_live_navigation_diagnostics_report_manual_review_gate():
+def test_datoviz_view3d_live_navigation_diagnostics_clear_by_default():
     fake = FakeDatovizV04WithInteractiveRetainedView3D()
-
-    diagnostics = datoviz_v04_view3d_live_navigation_diagnostics(fake)
-
-    assert any("failed manual review" in item for item in diagnostics)
-
-
-def test_datoviz_view3d_live_navigation_diagnostics_clear_when_experimental_opted_in(
-    monkeypatch: pytest.MonkeyPatch,
-):
-    fake = FakeDatovizV04WithInteractiveRetainedView3D()
-    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
 
     assert datoviz_v04_view3d_live_navigation_diagnostics(fake) == ()
 
 
-def test_datoviz_view3d_live_navigation_requires_state_readback_layout(
-    monkeypatch: pytest.MonkeyPatch,
-):
+def test_datoviz_view3d_live_navigation_requires_state_readback_layout():
     class IncompletePanelView3DState(ctypes.Structure):
         pass
 
     fake = FakeDatovizV04WithInteractiveRetainedView3D()
     fake.DvzPanelView3DState = IncompletePanelView3DState
-    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
 
     diagnostics = datoviz_v04_view3d_live_navigation_diagnostics(fake)
     caps = DatovizV04ProtocolRenderer(dvz=fake).capabilities()
 
+    assert caps.metadata["datoviz_view3d_navigation_diagnostics"] == diagnostics
     assert "incomplete ctypes layout for DvzPanelView3DState" in diagnostics
     assert any("requires native View3D state readback" in item for item in diagnostics)
     assert VIEW3D_RETAINED_DATA_SPACE_VISUALS_CAPABILITY in caps.view3d_capabilities
@@ -6000,11 +5987,8 @@ def test_datoviz_view3d_live_navigation_requires_state_readback_layout(
     assert VIEW3D_NAVIGATION_ORBIT_PAN_ZOOM_CAPABILITY not in caps.navigation_capabilities
 
 
-def test_datoviz_live_view3d_navigation_replays_canonical_actions_without_reupload(
-    monkeypatch: pytest.MonkeyPatch,
-):
+def test_datoviz_live_view3d_navigation_replays_canonical_actions_without_reupload():
     fake = FakeDatovizV04WithInteractiveRetainedView3D()
-    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
     view3d = _canonical_view3d_for_datoviz_query()
     renderer = DatovizV04ProtocolRenderer(dvz=fake, view3d=view3d)
     renderer.add_mesh_visual(
@@ -6082,11 +6066,8 @@ def test_datoviz_live_view3d_navigation_replays_canonical_actions_without_reuplo
     assert ray.view_snapshot_id == snapshot["view_projection_snapshot_id"]
 
 
-def test_datoviz_live_view3d_navigation_supports_pan_zoom_and_reset(
-    monkeypatch: pytest.MonkeyPatch,
-):
+def test_datoviz_live_view3d_navigation_supports_pan_zoom_and_reset():
     fake = FakeDatovizV04WithInteractiveRetainedView3D()
-    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
     view3d = _canonical_view3d_for_datoviz_query()
     renderer = DatovizV04ProtocolRenderer(dvz=fake, view3d=view3d)
     renderer.enable_gsp_view3d_navigation()
@@ -6134,10 +6115,7 @@ def test_datoviz_live_view3d_navigation_supports_pan_zoom_and_reset(
     ]
 
 
-def test_live_view3d_synthetic_lifecycle_is_exact_and_idempotent_for_25_cycles(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
+def test_live_view3d_synthetic_lifecycle_is_exact_and_idempotent_for_25_cycles() -> None:
 
     for _cycle in range(25):
         fake = FakeDatovizV04WithInteractiveRetainedView3D()
@@ -6500,22 +6478,7 @@ def test_datoviz_capabilities_hide_texture2d_without_field_slot_sampling(
     )
 
 
-def test_datoviz_capabilities_hide_live_view3d_navigation_by_default():
-    caps = DatovizV04ProtocolRenderer(
-        dvz=FakeDatovizV04WithInteractiveRetainedView3D()
-    ).capabilities()
-
-    assert VIEW3D_RETAINED_DATA_SPACE_VISUALS_CAPABILITY in caps.view3d_capabilities
-    assert VIEW3D_NAVIGATION_ORBIT_PAN_ZOOM_CAPABILITY not in caps.view3d_capabilities
-    assert VIEW3D_NAVIGATION_ORBIT_PAN_ZOOM_CAPABILITY not in caps.navigation_capabilities
-    assert not caps.supports_view3d_capability(VIEW3D_NAVIGATION_ORBIT_PAN_ZOOM_CAPABILITY)
-    assert "datoviz_view3d_navigation_diagnostics" in caps.metadata
-
-
-def test_datoviz_capabilities_advertise_live_view3d_navigation_when_opted_in(
-    monkeypatch: pytest.MonkeyPatch,
-):
-    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
+def test_datoviz_capabilities_advertise_live_view3d_navigation_by_default():
 
     caps = DatovizV04ProtocolRenderer(
         dvz=FakeDatovizV04WithInteractiveRetainedView3D()
@@ -8306,7 +8269,6 @@ def test_attached_colorbar_clears_same_edge_axis_labels(placement, expected):
 
 
 def test_live_view3d_up_drag_grabs_object_and_rotates_camera_up_vector(monkeypatch):
-    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
     fake = FakeDatovizV04WithInteractiveRetainedView3D()
     view = _canonical_view3d_for_datoviz_query()
     renderer = DatovizV04ProtocolRenderer(dvz=fake, view3d=view)
@@ -8361,7 +8323,6 @@ def test_spheres_bind_explicit_world_lights_once_per_panel():
 
 @pytest.mark.parametrize("origin", [PixelOrigin.TOP_LEFT, PixelOrigin.BOTTOM_LEFT])
 def test_consumed_layout_live_drag_validates_the_same_projection_snapshot(origin, monkeypatch):
-    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
     fake = FakeDatovizV04WithInteractiveRetainedView3D()
     initial = _canonical_view3d_for_datoviz_query()
     layout = resolved_single_panel_fixture(

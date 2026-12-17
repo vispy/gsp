@@ -115,8 +115,7 @@ def _snapshot(scene, snapshot_id):
 
 
 @pytest.fixture
-def live(monkeypatch):
-    monkeypatch.setenv("GSP_DATOVIZ_ENABLE_EXPERIMENTAL_VIEW3D_NAV", "1")
+def live():
     views = tuple(
         replace(_canonical_view3d_for_datoviz_query(), id=f"view:{i}", panel_id=f"panel:{i}")
         for i in range(2)
