@@ -107,6 +107,13 @@ def _hash_value(digest: _Hash, value: object) -> None:
                 and field.name in ("coverage", "paint_operations", "paint_revision")
             ):
                 continue
+            # Legacy points always used source-over. Only opt-in blends change identity.
+            if (
+                isinstance(value, PointVisual)
+                and field.name == "blend"
+                and value.blend == "source_over"
+            ):
+                continue
             if field.name == "source_indices" and getattr(value, field.name) is None:
                 continue
             # Absent additive mixed mapping retains the legacy scene digest.

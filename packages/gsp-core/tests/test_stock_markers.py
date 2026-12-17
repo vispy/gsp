@@ -800,3 +800,23 @@ def test_unrelated_legend_is_allowed_but_stock_handles_stay_refused():
         preflight_stock_scene(
             replace(scene(), legend_guides=(replace(legend, entries=(linked,)),)), None, CAPS
         )
+
+
+def test_additive_points_change_the_color_fingerprint():
+    from gsp.protocol import Camera3D, PerspectiveProjection3D, View3D
+
+    positions = np.array([[0, 1, 0], [2, 3, 0]], np.float32)
+    points = PointVisual(
+        "cloud", positions, np.full((2, 4), 255, np.uint8), coordinate_space=CoordinateSpace.DATA
+    )
+    camera = Camera3D(eye=(0, 0, 5), target=(0, 0, 0), up=(0, 1, 0))
+    original = Scene(
+        "scene",
+        (Panel("panel"),),
+        full_target_panel_layout("panel"),
+        visuals=(points,),
+        views3d=(View3D("view", "panel", camera, PerspectiveProjection3D()),),
+        attachments=(VisualAttachment("cloud", "panel", "view"),),
+    )
+    additive = replace(original, visuals=(replace(points, blend="additive"),))
+    assert color_scene_fingerprint(original) != color_scene_fingerprint(additive)
