@@ -910,6 +910,18 @@ class DatovizSession:
         scene, renderer = self._query_target(scene_id)
         return path_lines.reports(renderer, scene)
 
+    def view3d_snapshot(self, *, scene_id: str | None = None) -> tuple[View3D, ...]:
+        """Return the retained scene's 3D views with current navigation applied."""
+        self._require_open()
+        if get_ident() != self._host_owner:
+            raise DatovizV04Unsupported("view3d_snapshot requires the session owner")
+        scene, renderer = self._query_target(scene_id)
+        navigations = renderer.live_view3d_navigations
+        return tuple(
+            navigations[view.panel_id].view3d if view.panel_id in navigations else view
+            for view in scene.views3d
+        )
+
     def view2d_snapshot(self, *, scene_id: str | None = None) -> tuple[View2D, ...]:
         """Return current retained limits without source callbacks or native handles."""
         from .retained import snapshot
