@@ -8559,3 +8559,32 @@ def test_delayed_hover_does_not_answer_click():
     assert result.request_id == "click"
     assert result.item_id == 5
     assert len(_calls(fake, "scene_poll_query")) == 2
+
+
+def test_additive_points_require_supported_3d_blending_even_when_opaque():
+    class FakeBlend(FakeDatovizV04WithRetainedView3D):
+        DVZ_BLEND_ADDITIVE = 7
+
+        def dvz_visual_set_blend_mode(self, visual, mode):
+            self.calls.append(("blend_mode", visual, mode))
+            return 0
+
+    fake = FakeBlend()
+    visual = PointVisual(
+        id="visual:glow",
+        positions=np.zeros((1, 3), dtype=np.float32),
+        colors=np.full((1, 4), 255, dtype=np.uint8),
+        coordinate_space=CoordinateSpace.DATA,
+        blend="additive",
+    )
+    view3d = _canonical_view3d_for_datoviz_query()
+    renderer = DatovizV04ProtocolRenderer(dvz=fake, view3d=view3d)
+    renderer.add_point_visual(visual)
+    assert _calls(fake, "set_alpha_mode") == [("set_alpha_mode", "point-visual", 1)]
+    assert _calls(fake, "blend_mode") == [("blend_mode", "point-visual", 7)]
+    with pytest.raises(DatovizV04Unsupported, match="3D panel"):
+        DatovizV04ProtocolRenderer(dvz=fake).add_point_visual(visual)
+    with pytest.raises(DatovizV04Unsupported, match="blend mode support"):
+        DatovizV04ProtocolRenderer(
+            dvz=FakeDatovizV04WithRetainedView3D(), view3d=view3d
+        ).add_point_visual(visual)

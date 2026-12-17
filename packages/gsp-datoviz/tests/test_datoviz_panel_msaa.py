@@ -746,3 +746,12 @@ def test_view_device_limit_below_four_keeps_single_sample(monkeypatch, fake, rea
     assert all(s == 1 for s, _ in evidence["pipelines"])
     assert np.array_equal(image, baseline)
     assert any(item.startswith(PANEL_MSAA_ADAPTATION) and reason in item for item in diagnostics)
+
+
+def test_full_alpha_additive_points_still_require_the_blended_pass():
+    scene = SimpleNamespace(
+        visuals=[SimpleNamespace(id="visual:glow", blend="additive")],
+        attachments=[SimpleNamespace(visual_id="visual:glow", panel_id="panel:main")],
+    )
+    assert "additive" in view3d_msaa_pass_problem(scene, "panel:main")
+    assert view3d_msaa_pass_problem(scene, "other") is None

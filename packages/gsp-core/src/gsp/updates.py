@@ -62,6 +62,8 @@ def prepare_point_update(scene: Scene, visual: PointVisual) -> Scene:
     attachment = scene.attachment_for_visual(visual.id)
     if not attachment.visible:
         raise ValueError("update_point does not support hidden attachments")
+    if existing.blend != visual.blend:
+        raise ValueError("update_point cannot change blend mode")
     if existing.positions.shape != visual.positions.shape:
         raise ValueError("update_point cannot change point count or dimension")
     if existing.coordinate_space is not visual.coordinate_space:

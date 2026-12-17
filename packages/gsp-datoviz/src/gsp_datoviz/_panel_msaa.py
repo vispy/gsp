@@ -149,6 +149,8 @@ def view3d_msaa_pass_problem(scene: Scene, panel_id: str) -> str | None:
     for visual in scene.visuals:
         if visual.id not in ids:
             continue
+        if getattr(visual, "blend", None) == "additive":
+            return f"View3D additive blending requires a single-sample pass ({visual.id})"
         for field in ("color_encoding", "fill_color_encoding", "face_color_encoding"):
             if getattr(visual, field, None) is not None:
                 return f"View3D scalar colour opacity is not certified ({visual.id})"

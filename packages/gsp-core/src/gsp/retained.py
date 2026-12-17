@@ -126,6 +126,8 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
             raise ValueError("stock markers require prepare_stock_marker_replacement")
     for before_visual, after_visual in zip(old.visuals, proposed.visuals, strict=True):
         if isinstance(before_visual, PointVisual) and isinstance(after_visual, PointVisual):
+            if before_visual.blend != after_visual.blend:
+                raise RetainedStructureError("retained point update cannot change blend mode")
             if not same_value(before_visual.source_indices, after_visual.source_indices):
                 raise RetainedStructureError("retained point update cannot change source_indices")
             if before_visual.positions.shape[0] != after_visual.positions.shape[0]:

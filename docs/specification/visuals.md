@@ -49,6 +49,14 @@ Screen-space widths and sizes are logical pixels unless a specific contract stat
 
 `GSP-VIS-006`: exactly one direct color source or scalar color encoding controls the point color slot. `(N,3)` positions require an accepted 3D view/coordinate combination.
 
+An optional keyword-only `blend` field defaults to `"source_over"`. For 3D
+points, `"additive"` requests RGB accumulation of the source color multiplied
+by source alpha, plus the destination color. Alpha coverage follows source-over.
+This describes luminous particles. Overlap can saturate the color target and
+does not indicate which particle is nearer. A retained point update preserves
+the blend mode. An adapter that cannot implement this choice must reject it.
+Ordered 2D panels retain the source-over rule in GSP-SCENE-031.
+
 ### SphereVisual
 
 | Field | Type | Cardinality/default

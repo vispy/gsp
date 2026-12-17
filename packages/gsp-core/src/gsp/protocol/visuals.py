@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import cast
+from typing import Literal, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -297,6 +297,9 @@ class PointVisual:
     color_encoding: ScalarColorEncoding | None = None
     transform: VisualTransformBinding | None = None
 
+    # Additive accumulates source RGB weighted by alpha over the destination.
+    blend: Literal["source_over", "additive"] = field(default="source_over", kw_only=True)
+
     # Original artist row of each submitted item. Omit for an identity mapping.
     source_indices: npt.NDArray[np.int64] | None = field(default=None, kw_only=True)
 
@@ -309,6 +312,8 @@ class PointVisual:
             raise TypeError("positions must be float32 or float64")
         if not np.all(np.isfinite(self.positions)):
             raise ValueError("positions must be finite")
+        if self.blend not in ("source_over", "additive"):
+            raise ValueError("point blend must be 'source_over' or 'additive'")
         point_count = self.positions.shape[0]
         _validate_source_indices(self.source_indices, point_count)
 

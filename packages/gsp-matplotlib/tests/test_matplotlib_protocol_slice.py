@@ -2302,3 +2302,19 @@ def test_listed_colorbar_uses_exact_rows_specials_and_clears_axis_labels():
         assert bar.ax.bbox.y1 < ax.get_tightbbox(fig.canvas.get_renderer()).y0
     finally:
         plt.close(fig)
+
+
+def test_additive_point_blend_is_not_silently_substituted():
+    visual = PointVisual(
+        id="visual:glow",
+        positions=np.zeros((1, 3), dtype=np.float32),
+        colors=np.full((1, 4), 255, dtype=np.uint8),
+        blend="additive",
+    )
+    fig, ax = plt.subplots()
+    try:
+        with pytest.raises(NotImplementedError, match="additive"):
+            render_point_visual(ax, visual)
+        assert not ax.collections
+    finally:
+        plt.close(fig)

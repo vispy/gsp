@@ -72,3 +72,12 @@ def test_equivalent_inline_transform_is_accepted_without_array_truth_comparison(
     scene, point = snapshot(transform=VisualTransformBinding.inline_affine(np.eye(3)))
     changed = replace(point, transform=VisualTransformBinding.inline_affine(np.eye(3)))
     assert prepare_point_update(scene, changed).visuals[0] is changed
+
+
+def test_point_blend_is_checked_and_structural():
+    scene, point = snapshot()
+    assert point.blend == "source_over"
+    with pytest.raises(ValueError, match="blend"):
+        replace(point, blend="unknown")
+    with pytest.raises(ValueError, match="blend mode"):
+        prepare_point_update(scene, replace(point, blend="additive"))

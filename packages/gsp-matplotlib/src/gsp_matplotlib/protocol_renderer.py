@@ -1137,6 +1137,10 @@ def render_point_visual(
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
 ) -> matplotlib.collections.PathCollection:
     """Render a protocol point visual; DATA positions3d project through the View3D."""
+    if visual.blend == "additive":
+        raise NotImplementedError(
+            "Matplotlib cannot render additive point blending. Use blend='source_over' for print."
+        )
     offsets, transform, depths = _render_line_point_positions(
         axes, visual, visual.positions, view, view3d, transform_resources
     )

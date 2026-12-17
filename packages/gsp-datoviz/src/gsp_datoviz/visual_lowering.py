@@ -164,6 +164,10 @@ if TYPE_CHECKING:
 
 def add_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -> Any:
     """Create and attach a Datoviz point visual."""
+    if visual.blend == "additive" and self.view3d is None:
+        raise DatovizV04Unsupported(
+            "Additive points require a 3D panel. Ordered 2D panels use source-over blending."
+        )
     positions = _positions_3d(
         _adapt_visual_positions(
             visual.id,
@@ -188,7 +192,21 @@ def add_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -> A
             "Datoviz point visual allocation failed (scene visual capacity reached?)"
         )
     _set_filled_point_style(self.dvz, dvz_visual)
-    _set_alpha_mode_if_translucent(self.dvz, dvz_visual, colors)
+    if visual.blend == "additive":
+        alpha = getattr(self.dvz, "dvz_visual_set_alpha_mode", None)
+        blend = getattr(self.dvz, "dvz_visual_set_blend_mode", None)
+        mode = getattr(self.dvz, "DVZ_BLEND_ADDITIVE", None)
+        if alpha is None or blend is None or mode is None:
+            raise DatovizV04Unsupported("Additive points require Datoviz blend mode support")
+        _require_datoviz_success(
+            alpha(dvz_visual, _alpha_mode_value(self.dvz, "DVZ_ALPHA_BLENDED", DVZ_ALPHA_BLENDED)),
+            "Datoviz additive point alpha configuration failed",
+        )
+        _require_datoviz_success(
+            blend(dvz_visual, int(mode)), "Datoviz additive point blend configuration failed"
+        )
+    else:
+        _set_alpha_mode_if_translucent(self.dvz, dvz_visual, colors)
     _set_query_capabilities(self.dvz, dvz_visual, DVZ_QUERY_CAPABILITY_ITEM)
     _set_visual_data(self.dvz, dvz_visual, "position", positions)
     _set_visual_data(self.dvz, dvz_visual, "color", colors)
@@ -537,7 +555,8 @@ def update_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -
     diameters = self._scale_canvas_px_array(
         _diameters_from_pixel_diameters(visual.sizes, positions.shape[0])
     )
-    # Reset the previous blend state as colors can become opaque again.
+    # Additive points always need the blended pipeline, including at full opacity.
+    blended = visual.blend == "additive" or np.any(colors[:, 3] < 255)
     alpha_setter = getattr(self.dvz, "dvz_visual_set_alpha_mode", None)
     if alpha_setter is not None:
         from .native_api import _alpha_mode_value
@@ -547,13 +566,13 @@ def update_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -
                 native_visual,
                 _alpha_mode_value(
                     self.dvz,
-                    "DVZ_ALPHA_BLENDED" if np.any(colors[:, 3] < 255) else "DVZ_ALPHA_OPAQUE",
-                    DVZ_ALPHA_BLENDED if np.any(colors[:, 3] < 255) else 0,
+                    "DVZ_ALPHA_BLENDED" if blended else "DVZ_ALPHA_OPAQUE",
+                    DVZ_ALPHA_BLENDED if blended else 0,
                 ),
             ),
             "Datoviz point-update alpha configuration failed",
         )
-    elif np.any(colors[:, 3] < 255):
+    elif blended:
         raise DatovizV04Unsupported("Datoviz translucent updates require an alpha-mode setter")
     _set_visual_data(self.dvz, native_visual, "position", positions)
     _set_visual_data(self.dvz, native_visual, "color", colors)
