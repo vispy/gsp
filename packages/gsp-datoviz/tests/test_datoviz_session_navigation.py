@@ -371,6 +371,17 @@ def test_run_after_noninteractive_render_enables_navigation_once() -> None:
     assert renderer.enable_calls == [scene.views2d[0]]
 
 
+@pytest.mark.parametrize("suffix", [".svg", ".pdf", ".jpg"])
+def test_offscreen_render_rejects_non_png_target(tmp_path: Any, suffix: str) -> None:
+    scene = _scene()
+    session = _session(_FakeRenderer(scene.views2d[0]))
+    target = tmp_path / ("figure" + suffix)
+    target.write_bytes(b"existing")
+    with pytest.raises(ValueError, match="PNG only"):
+        session.render(scene, target=target)
+    assert target.read_bytes() == b"existing"
+
+
 def test_offscreen_render_does_not_enable_interactive_navigation(tmp_path: Any) -> None:
     scene = _scene()
     assert scene.views2d

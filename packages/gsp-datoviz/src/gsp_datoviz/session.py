@@ -475,6 +475,10 @@ class DatovizSession:
             raise TypeError("render() requires a gsp.Scene")
         if target is not None:
             self._require_desktop("render(target=...)")
+            if Path(target).suffix.lower() not in ("", ".png"):
+                raise DatovizV04Unsupported(
+                    "Datoviz file output supports PNG only. Use a .png path."
+                )
         from gsp.protocol import (
             negotiate_surface_quad_capabilities,
             prepare_surface_quad_replacement,
