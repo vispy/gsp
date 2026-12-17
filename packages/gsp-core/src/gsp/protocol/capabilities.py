@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields, is_dataclass
 from enum import Enum
 import hashlib
+import json
 from collections.abc import Iterable
 from typing import Literal, TypeVar
 
@@ -553,6 +554,17 @@ def select_axis_provider(
     return _first(iter(supported))
 
 
+# dataclasses.replace carries init fields forward. Reserve this namespace so
+# copies of generated snapshots are fingerprinted again, including nested limits.
+_GENERATED_PREFIX = "capabilities:v1:"
+
+
+def _capability_record(value: object) -> dict[str, object]:
+    if not is_dataclass(value) or isinstance(value, type):
+        raise TypeError("capability snapshot metadata must be JSON serializable")
+    return {f.name: getattr(value, f.name) for f in fields(value)}
+
+
 @dataclass(frozen=True, slots=True)
 class CapabilitySnapshot:
     """Renderer/server capabilities used before planning commands."""
@@ -613,27 +625,20 @@ class CapabilitySnapshot:
             raise ValueError("at least one protocol version is required")
         if not self.transports:
             raise ValueError("at least one transport kind is required")
-        if not self.snapshot_id:
-            digest = hashlib.sha256(
-                repr(
-                    (
-                        self.server_name,
-                        self.protocol_versions,
-                        self.transports,
-                        self.buffer_dtypes,
-                        self.texture_formats,
-                        self.visual_families,
-                        self.transform_capabilities,
-                        self.view3d_capabilities,
-                        self.navigation_capabilities,
-                        self.query_modes,
-                        self.output_formats,
-                        self.extensions,
-                        self.metadata,
-                    )
-                ).encode("utf-8")
-            ).hexdigest()[:16]
-            object.__setattr__(self, "snapshot_id", f"capabilities:{digest}")
+        if not self.snapshot_id or (
+            isinstance(self.snapshot_id, str) and self.snapshot_id.startswith(_GENERATED_PREFIX)
+        ):
+            contents = _capability_record(self)
+            del contents["snapshot_id"]
+            payload = json.dumps(
+                contents,
+                default=_capability_record,
+                sort_keys=True,
+                separators=(",", ":"),
+                allow_nan=False,
+            )
+            digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+            object.__setattr__(self, "snapshot_id", _GENERATED_PREFIX + digest)
         validate_id(self.snapshot_id)
         if self.max_buffer_bytes is not None and self.max_buffer_bytes < 0:
             raise ValueError("max_buffer_bytes must be non-negative")

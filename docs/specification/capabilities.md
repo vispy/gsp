@@ -28,6 +28,10 @@ Planning happens before execution. A producer must not infer support from backen
 | `GSP-CAP-003` | A coarse family capability never implies optional fields, materials, queries, guides, layouts, outputs, or interaction capabilities.
 | `GSP-CAP-004` | Numeric limits are explicit and non-negative. Zero means unavailable only where the field contract says so; absence is not guessed as unlimited. |
 
+### Python snapshot identity
+
+The reference implementation reserves `capabilities:v1:` for generated IDs. It hashes every field except the ID itself, including nested limits and JSON metadata, with sorted mapping keys. Treat metadata as immutable. Construct a new record with `dataclasses.replace` to change a field. Generated IDs are recomputed on replacement. A server supplying its own ID outside this namespace owns its uniqueness and must supply a fresh ID when support changes. Consumers should compare IDs as opaque strings.
+
 ## Profile states
 
 A profile summarizes the evidence for a feature. A planner decides what to do with one request. For example, a renderer with partial support can accept a request inside its supported subset and reject another request for the same feature.
