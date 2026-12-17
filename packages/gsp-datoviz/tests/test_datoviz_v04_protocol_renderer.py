@@ -1893,6 +1893,24 @@ def _canonical_view3d_for_datoviz_query() -> View3D:
     )
 
 
+def test_embedded_zoom_out_extends_depth_and_restores_it_on_return() -> None:
+    from dataclasses import replace
+
+    from gsp_datoviz.navigation import _embedded_dolly, _wheel_zoom_scale
+
+    home = _canonical_view3d_for_datoviz_query()
+    assert _wheel_zoom_scale(home, home, -1000, embedded=True) == 0.2
+    home = replace(home, projection=PerspectiveProjection3D(near_far=(0.1, 2.0)))
+    scale = _wheel_zoom_scale(home, home, -1000, embedded=True)
+    assert scale == 0.2
+    moved = _embedded_dolly(home, home, scale)
+    assert moved.camera.eye == pytest.approx((0, 0, 5))
+    assert moved.projection.near_far == pytest.approx((0.1, 6.0))
+    wide = replace(home, camera=moved.camera, projection=moved.projection)
+    assert _wheel_zoom_scale(wide, home, -1, embedded=True) == 1.0
+    assert _embedded_dolly(wide, home, 5.0).projection == home.projection
+
+
 def test_wheel_zoom_out_respects_home_and_depth_and_allows_reverse() -> None:
     from dataclasses import replace
 

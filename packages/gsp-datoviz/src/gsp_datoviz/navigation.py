@@ -38,6 +38,7 @@ from gsp.protocol.view3d import (
     View3DNavigationAction,
     View3DNavigationActionKind,
     Zoom3DPayload,
+    zoom_view3d,
 )
 
 from .native_api import SceneOnlyFacade
@@ -240,8 +241,8 @@ class _DatovizLiveView2DNavigation:
             getattr(renderer, "consumed_layout_snapshot", None),
         )
         self._panel_rect = self._initial_panel_rect()
-        # Match the 3D overview limit for embedded scenes. Keep native window defaults.
-        zoom_min = 0.5 if isinstance(renderer.dvz, SceneOnlyFacade) else None
+        # Allow embedded plots to show ten times their initial range.
+        zoom_min = 0.1 if isinstance(renderer.dvz, SceneOnlyFacade) else None
         if consumed_layout is not None:
             self.adapter = View2DNavigationInputAdapter(
                 zoom_min=zoom_min,
@@ -569,8 +570,9 @@ class _DatovizLiveView2DNavigation:
         return f"view-rev:datoviz-live-{self.revision_index}"
 
 
-def _wheel_zoom_scale(view: View3D, home: View3D, steps: float) -> float:
-    """Keep wheel navigation within twice the home extent and inside the far plane."""
+def _wheel_zoom_scale(view: View3D, home: View3D, steps: float, *, embedded: bool = False) -> float:
+    """Embedded plots can extend their depth range. Native windows keep fixed clipping."""
+    maximum = 5.0 if embedded else 2.0
     scale = 1.1 ** max(-100.0, min(100.0, steps))
     if scale >= 1.0:
         return scale
@@ -579,13 +581,24 @@ def _wheel_zoom_scale(view: View3D, home: View3D, steps: float) -> float:
         if not isinstance(home.projection, OrthographicProjection3D):
             return scale
         extent = abs(projection.xlim[1] - projection.xlim[0])
-        limit = 2.0 * abs(home.projection.xlim[1] - home.projection.xlim[0])
+        limit = maximum * abs(home.projection.xlim[1] - home.projection.xlim[0])
     else:
         extent = math.dist(view.camera.eye, view.camera.target)
         initial = math.dist(home.camera.eye, home.camera.target)
-        # Leave half the initial depth margin behind the target for the scene.
-        limit = min(2.0 * initial, initial + 0.5 * max(0.0, projection.near_far[1] - initial))
+        limit = maximum * initial
+        if not embedded:
+            limit = min(limit, initial + 0.5 * max(0.0, projection.near_far[1] - initial))
     return max(scale, min(1.0, extent / limit))
+
+
+def _embedded_dolly(view: View3D, home: View3D, scale: float) -> ResetView3DPayload:
+    """Move camera and far plane together, retaining the original depth behind the target."""
+    camera = zoom_view3d(view, Zoom3DPayload(scale=scale)).camera
+    initial = math.dist(home.camera.eye, home.camera.target)
+    extra = max(0.0, math.dist(camera.eye, camera.target) - initial)
+    near, far = home.projection.near_far
+    projection = replace(view.projection, near_far=(near, far + extra))
+    return ResetView3DPayload(camera=camera, projection=projection)
 
 
 class _DatovizLiveView3DNavigation:
@@ -800,8 +813,19 @@ class _DatovizLiveView3DNavigation:
         if event.kind is NavigationPointerEventKind.WHEEL and event.scroll_steps != 0.0:
             if not inside_panel:
                 return
-            scale = _wheel_zoom_scale(self.view3d, self.home_view3d, event.scroll_steps)
-            if scale != 1.0:
+            embedded = isinstance(getattr(self.renderer, "dvz", None), SceneOnlyFacade)
+            scale = _wheel_zoom_scale(
+                self.view3d, self.home_view3d, event.scroll_steps, embedded=embedded
+            )
+            if scale == 1.0:
+                return
+            if embedded and not isinstance(self.view3d.projection, OrthographicProjection3D):
+                # RESET is the protocol's atomic camera + projection update.
+                self._apply_payload(
+                    View3DNavigationActionKind.RESET,
+                    _embedded_dolly(self.view3d, self.home_view3d, scale),
+                )
+            else:
                 self._apply_payload(View3DNavigationActionKind.ZOOM, Zoom3DPayload(scale=scale))
             return
         if event.kind is NavigationPointerEventKind.DOUBLE_CLICK:
