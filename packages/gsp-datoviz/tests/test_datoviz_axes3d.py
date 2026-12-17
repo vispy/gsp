@@ -24,6 +24,7 @@ from gsp.protocol import (
     CoordinateSpace,
     DataBox3D,
     Orbit3DPayload,
+    PointVisual,
     SphereVisual,
     TEXT_MARKUP_CAPABILITIES,
     TextMarkup,
@@ -990,3 +991,31 @@ def test_native_style_parts_and_translucent_pane_report(axes3d_shots):
     axes3d_shots("styled_parts", png)
     assert _axes3d.AXES3D_PANE_PREBLEND_ADAPTATION in diagnostics
     assert selection["x"]["flags"] & 0x01
+
+
+@native
+def test_native_point_discs_project_with_antialiased_edges(axes3d_shots):
+    size = (640, 480)
+    view = orbit_fixture(azimuth_deg=-60, elevation_deg=28, limits=LIMITS, distance=3.4)
+    positions = np.array([[0, 0, -0.5], [0, 0, 1.0]], dtype=np.float64)
+    scene = axes3d_scene(
+        view, positions=positions, with_guide=False, canvas_size=CanvasSize.pixel_exact(*size)
+    )
+    points = PointVisual(
+        id=scene.visuals[0].id,
+        positions=positions,
+        colors=np.array([[255, 0, 0, 255]] * 2, dtype=np.uint8),
+        sizes=np.array([24, 40], dtype=np.float32),
+        coordinate_space=CoordinateSpace.DATA,
+    )
+    png, *_ = _render(replace(scene, visuals=(points,)))
+    axes3d_shots("point_discs", png)
+    image = _image(png)
+    y, x = np.indices(image.shape[:2]) + 0.5
+    for (cx, cy), diameter in zip(_expected_px(view, positions, size), points.sizes):
+        distance = np.hypot(x - cx, y - cy)
+        radius = diameter / 2
+        green = image[..., 1]
+        assert np.all(green[distance < radius - 2] < 5)
+        assert np.all(green[(distance > radius + 2) & (distance < radius + 6)] > 250)
+        assert np.any((np.abs(distance - radius) < 2) & (green > 10) & (green < 245))
