@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 import math
 import sys
@@ -318,6 +318,7 @@ class View2DNavigationInputAdapter:
         layout_snapshot: ResolvedLayoutSnapshot | None = None,
         pixel_origin: PixelOrigin | None = None,
         panel_id: str | None = None,
+        zoom_min: float | None = None,
     ) -> None:
         validate_id(controller_id)
         validate_id(view2d_revision)
@@ -336,6 +337,10 @@ class View2DNavigationInputAdapter:
         self._pixel_origin = pixel_origin
         self._snapshot_backed = layout_snapshot is not None
         self._profile = _DatovizPanzoomProfile.for_platform()
+        if zoom_min is not None:
+            if not self._profile.zoom_min <= zoom_min <= 1.0:
+                raise ValueError("zoom_min must lie between the native minimum and 1.")
+            self._profile = replace(self._profile, zoom_min=zoom_min)
         self._zoom = (1.0, 1.0)
         self._drag_last_px: tuple[float, float] | None = None
         self._drag_start_px: tuple[float, float] | None = None

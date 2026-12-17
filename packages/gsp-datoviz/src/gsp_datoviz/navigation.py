@@ -40,6 +40,7 @@ from gsp.protocol.view3d import (
     Zoom3DPayload,
 )
 
+from .native_api import SceneOnlyFacade
 from ._aligned_grid import (
     hold_navigation_reserve,
     restore_navigation_reserve,
@@ -239,14 +240,18 @@ class _DatovizLiveView2DNavigation:
             getattr(renderer, "consumed_layout_snapshot", None),
         )
         self._panel_rect = self._initial_panel_rect()
+        # Match the 3D overview limit for embedded scenes. Keep native window defaults.
+        zoom_min = 0.5 if isinstance(renderer.dvz, SceneOnlyFacade) else None
         if consumed_layout is not None:
             self.adapter = View2DNavigationInputAdapter(
+                zoom_min=zoom_min,
                 controller_id=self.controller.id,
                 view2d_revision=self.controller.current_view2d_revision,
                 layout_snapshot=consumed_layout,
             )
         else:
             self.adapter = View2DNavigationInputAdapter(
+                zoom_min=zoom_min,
                 controller_id=self.controller.id,
                 view2d_revision=self.controller.current_view2d_revision,
                 panel_rect=self.panel_rect,
