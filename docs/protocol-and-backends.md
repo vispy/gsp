@@ -112,7 +112,7 @@ a GUI window manager: an offscreen `render` of a figure-layer scene has none, so
 
 ## Install and discover
 
-The workspace publishes no umbrella wheel. The first alpha targets `gsp-core`, `gsp-matplotlib` and `gsp-datoviz` alongside VisPy2 and final Datoviz v0.4. The Datoviz adapter declares a compatible RC3-or-later runtime dependency. Before publication, install the exact candidate wheels together. Ordinary execution uses the installed runtime; source development requires explicit `GSP_DATOVIZ_SOURCE=/path/to/datoviz`. See [release readiness](release-readiness.md) for current artifact evidence and remaining gates.
+The workspace publishes no umbrella wheel. The first alpha targets `gsp-core`, `gsp-matplotlib` and `gsp-datoviz` alongside VisPy2 2.0.0a1 and Datoviz 0.4.0rc4. The current adapter still accepts RC3, which lacks some marker APIs. Raise the minimum to the qualified runtime before publishing. Before publication, install the exact candidate wheels together. Ordinary execution uses the installed runtime; source development requires explicit `GSP_DATOVIZ_SOURCE=/path/to/datoviz`. See [release readiness](release-readiness.md) for current artifact evidence and remaining gates.
 
 This block is executable after those wheels are installed:
 

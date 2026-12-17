@@ -1,6 +1,6 @@
 # Coordinated alpha preparation
 
-The first GSP and VisPy2 alpha is planned to launch with final Datoviz v0.4. Intermediate engine candidates provide integration targets. The approved producer scope and six scientific examples are in the sibling VisPy2 `docs/first-release.md`.
+GSP 1.0.0a1 and VisPy2 2.0.0a1 target Datoviz 0.4.0rc4. Qualify the exact RC4 wheels before releasing the alpha. Final Datoviz 0.4 and stable downstream releases require separate acceptance. The approved producer scope and six scientific examples are in the sibling VisPy2 `docs/first-release.md`.
 
 ## Matching the Datoviz runtime
 

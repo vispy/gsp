@@ -10,8 +10,8 @@ PDF.
 library built on GSP. Use GSP directly when you are building a plotting tool, controlling
 rendering sessions or adding a renderer.
 
-> The GSP packages are not on PyPI yet. The first release is planned
-> alongside VisPy2 and final Datoviz v0.4.
+> The GSP packages are not on PyPI yet. The first alpha targets
+> VisPy2 2.0.0a1 and Datoviz 0.4.0rc4.
 
 ## How it fits together
 
