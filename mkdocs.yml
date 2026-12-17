@@ -68,6 +68,10 @@ nav:
     - Text markup (MathText): specification/text-markup.md
     - Coordinate transforms and projected views: specification/xform.md
     - Polar axis guides: specification/polar-guides.md
+    - Path paints: specification/path-paint.md
+    - Surface quads: specification/surface-quads.md
+    - Mixed coordinates: specification/mixed-coordinates.md
+    - Calendar axes: specification/calendar.md
     - Capabilities and diagnostics: specification/capabilities.md
     - Queries and readback: specification/queries.md
     - Transports and extensions: specification/transports-extensions.md
