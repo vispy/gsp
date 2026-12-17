@@ -1,5 +1,9 @@
 # Views, transforms, and layout
 
+This chapter defines how the coordinates declared by visuals are interpreted and converted. It names three spaces. `DATA` values are interpreted by the attached `View2D` or `View3D`. `NDC` is plot normalized device coordinates, with x and y in `[-1,+1]`. Logical pixels are resolved panel and layout lengths with a top-left screen origin. The chapter also covers accepted affine transforms and layout.
+
+The core rule is that conversion comes from records, not from backend convention. Under `GSP-VIEW-001`, a record declares its space, and no implementation may guess DATA versus NDC from numeric range, array rank or backend defaults. Under `GSP-VIEW-002`, DATA→NDC mapping and the inverse query mapping use the same accepted view/transform snapshot. [Visual semantics](visuals.md) defines the visual fields that refer to these spaces. [Coordinate transforms and projected views](xform.md) extends this model with an optional projected view kind.
+
 ## Coordinate spaces
 
 Visuals declare whether coordinates are data values or plot-normalized device coordinates. Conversion between spaces is defined by the associated view and transform records, not by backend convention.
@@ -118,3 +122,8 @@ Logical rectangles use `(x, y, width, height)` with positive extent and an expli
 `GSP-VIEW-009`: canvas sizing policies distinguish pixel-exact output from reference-pixel physical intent. A backend reports resolved logical, framebuffer, device-scale, and DPI values; it does not silently reinterpret one policy as another.
 
 `GSP-VIEW-010`: DATA transforms, rendering, queries, rays, picking, and navigation use `plot_rect_px`; outer allocation and guide lanes do not redefine the data domain. Strict guides require plot-rectangle grid clipping and deterministic explicit tick placement. Backend-native auto ticks are adapted unless they realize the accepted GSP tick values and labels exactly.
+
+## Related chapters
+
+- [Visual semantics](visuals.md): common visual fields, including `coordinate_space` (`data` or `ndc`) and `transform`.
+- [Coordinate transforms and projected views](xform.md): `VIEW2D_PROJECTED`, `View2D.projection`, and the three-step projected mapping in `GSP-VIEW-022`.

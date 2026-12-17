@@ -1,5 +1,9 @@
 # Coordinate transforms and projected views
 
+This chapter (ARCH-XFORM-1 stage X4, ADR-0044, revising ADR-0019) adds three optional parts to the scene model. The first is the `VIEW2D_PROJECTED` view kind, with a `View2D.projection` of type `CoordinateTransform`. The second is a closed transform registry whose only v1 entry is `POLAR`. The third is `VisualAttachment.interpolation`, which is either `CHORD` or `DATA`. A scene that uses none of these renders as before.
+
+A projected view is the usual 2D DATA mapping with one extra step in the middle. Under `GSP-VIEW-022`, the per-axis scales are applied first. Next comes the registry projection, computed in float64. Finally, an affine map fits the result to the plot box. The source example builds a polar view with `CoordinateTransform.polar(theta_offset=math.pi / 2, ...)`. [Views, transforms, and layout](views-layout.md) defines the coordinate spaces and the base DATA→NDC rules. [Visual semantics](visuals.md) defines the visual records that are mapped.
+
 ARCH-XFORM-1 stage X4 (ADR-0044, revising ADR-0019). This page adds three things to the scene model, each optional:
 
 - the view kind `VIEW2D_PROJECTED` with `View2D.projection`, a `CoordinateTransform`;
@@ -158,3 +162,8 @@ The Datoviz adapter maps a projected view onto the native coordinate-transform A
 
   Older runtimes, and the audited `d0d136fdc` pin, advertise nothing. Projected scenes are then refused with `GSP_VIEW2D_TRANSFORM_UNSUPPORTED` and the reason.
 - **Refusals.** Live navigation on projected panels is refused in v1. The session enables no controller on a projected view, and the raw renderer entry `apply_retained_view2d_navigation` refuses a View2D with `GSP_VIEW2D_PROJECTED_FIELD_UNSUPPORTED` when the incoming view, the active view or the target panel's view is projected. It refuses before any renderer, guide or native change. `enable_gsp_view2d_navigation` refuses with the same code, before it activates a panel or creates a live view, input router or subscription, when the requested view or the view of the panel it would drive is projected. A Cartesian panel stays navigable while a projected panel is active. Item queries and the polar guide follow [Polar axis guides](polar-guides.md).
+
+## Related chapters
+
+- [Views, transforms, and layout](views-layout.md): `DATA`, `NDC` and logical-pixel spaces, `GSP-VIEW-001`/`GSP-VIEW-002`, and affine transforms.
+- [Visual semantics](visuals.md): common visual fields such as `coordinate_space` and `transform`.

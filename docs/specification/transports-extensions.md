@@ -1,5 +1,9 @@
 # Transports and extensions
 
+This chapter states what every GSP transport must preserve and what it must never change. The protocol contract is the set of `GSP-XPORT-*` rules: record types, field values, ordering, identities, numeric meaning, result states and diagnostics survive the exchange unchanged, and a successful exchange never turns a rejected or failed protocol result into success. Size, timeout, authentication and backpressure are explicit transport or profile limits.
+
+A useful mental model is an envelope: the transport carries a `CommandBatch` but does not reinterpret it. `InProcessTransport` is one implementation. It forwards native `CommandBatch` objects to an `InProcessGSPServer` and can carry NumPy and memory-view-compatible payloads without mandatory serialization. This avoids mandatory JSON/base64 overhead, but it does not by itself guarantee zero-copy behavior. The command kinds being carried are listed in [Normative registries](registries.md), and backend support is reported separately in [Backend profiles](backend-profiles.md).
+
 ## Encoding independence
 
 Protocol meaning is independent of transport and encoding. All transports preserve command order, identifiers, resource metadata, result states, diagnostics, and capability negotiation.
@@ -84,3 +88,8 @@ Virtual data sources define bounded materialization and query behavior for data 
 `GSP-EXT-005`: data-source extensions declare request bounds, availability/error states, cache scope, cancellation behavior, decoder policy, and query payloads. They do not expose arbitrary producer callbacks to a remote server.
 
 `GSP-EXT-006`: the accepted no-network profile rejects server fetch, local-file access, package entry points, executable hooks, custom runtime decoders, and runtime shaders unless a later profile advertises each effect independently.
+
+## Related chapters
+
+- [Normative registries](registries.md): the stable command kinds, such as `submit-frame` and `panel-query`, that a transport carries.
+- [Backend profiles](backend-profiles.md): what each implementation supports. These profiles are reported separately from protocol meaning.

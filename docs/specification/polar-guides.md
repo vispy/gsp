@@ -1,5 +1,9 @@
 # Polar axis guides
 
+This chapter defines `PolarAxisGuide`, the single optional scene record added by ARCH-POLAR-1 stage P6 (ADR-0045). It decorates polar `VIEW2D_PROJECTED` views. The projection itself is specified in [coordinate transforms](xform.md), and this page covers only the guide drawn over it. A projected view without a guide draws no spine, labels or grid, so existing scenes render as before.
+
+The guide has two families of ticks. Angle ticks (`theta_ticks`) are in radians of the angle range and draw rays when `theta_grid_visible` is true. Radius ticks (`r_ticks`) are in radius units and draw rings when `r_grid_visible` is true. The radius labels sit along one ray, at angle `rlabel_position_rad`, which defaults to 22.5 degrees. `Scene.polar_axis_guides` holds at most one guide per polar projected view. Cartesian guides are covered in [twin domains and axis sides](axes2.md).
+
 ARCH-POLAR-1 stage P6 (ADR-0045). This page adds one optional scene record, `PolarAxisGuide`, for polar projected views ([coordinate transforms](xform.md)). A scene without one renders as before: a projected view without a guide draws no spine, labels or grid.
 
 ## Record
@@ -128,3 +132,9 @@ The Datoviz adapter maps a `PolarAxisGuide` onto the panel-owned native polar ax
   - The behaviour check runs on a CPU-only native scene. A Cartesian panel must get no polar axes. A polar panel must accept every guide setting, including hiding and reapplying it, and must read its own pixels back to `(theta, r)` within 1e-9.
 
   The audited `d0d136fdc` pin advertises neither capability, so polar guide scenes are refused by name there.
+
+## Related chapters
+
+- [Coordinate transforms](xform.md): the polar projection that this guide decorates.
+- [Twin domains, axis sides and secondary axes](axes2.md): guides and secondary ranges for Cartesian 2D views.
+- [3D data box and axes guide](axes3d.md): the axes guide for `View3D`.

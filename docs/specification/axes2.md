@@ -1,5 +1,9 @@
 # Twin domains, axis sides and secondary axes
 
+This chapter explains two things for 2D Cartesian panels: how one dimension can show a second data range, and how axis guides can sit on the top and right sides. It belongs to ARCH-AXES-2 stage 5. Everything it adds is optional: the `AxisDomain` record with `Scene.axis_domains`, the `x_domain_id` and `y_domain_id` fields of `VisualAttachment`, the `domain_id` and `converter` fields of `AxisGuide`, and the `TOP` and `RIGHT` axis sides.
+
+Think of a twin domain as an extra range attached to an existing `View2D`, not as a second view. ADR-0036 allows one primary data view per panel. A twin therefore reuses one of that view's dimensions (`x` or `y`) and gives it a second pair of DATA endpoints, with at most one twin per dimension. The numbered rules below define the protocol contract. A scene that uses none of these additions renders as before.
+
 ARCH-AXES-2 stage 5. This page adds four records or fields to the scene model, each optional:
 
 - the `AxisDomain` record and `Scene.axis_domains`;
@@ -138,3 +142,9 @@ Producers bind twin text and vectors through `VisualAttachment` domain ids and n
 - Twin and secondary guides are secondary axes.
 - While a converter is undefined on part of the range, the secondary guide is an identity secondary axis, because Matplotlib cannot hold a secondary transform across the singularity. GSP ticks sit at their parent positions `inverse(t)` on the widest valid piece only. Labels that would overlap are dropped, keeping those farthest from the singularity. The converter axis returns once navigation makes the converter defined.
 - Over a log parent, automatic secondary ticks are base-10 log ticks.
+
+## Related chapters
+
+- [3D data box and axes guide](axes3d.md): the optional data box and axes guide for `View3D`.
+- [Polar axis guides](polar-guides.md): guides for polar projected views, which this chapter's Cartesian twin domains do not cover.
+- [Coordinate transforms](xform.md): the projections used by projected 2D views.

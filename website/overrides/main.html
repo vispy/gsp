@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+{% if page.file.src_uri == 'index.md' %}
+<div class="gsp-home">
+  <div class="gsp-eyebrow" aria-hidden="true">GSP <span>0.2</span></div>
+  {{ super() }}
+</div>
+{% else %}
+{{ super() }}
+{% endif %}
+{% endblock %}

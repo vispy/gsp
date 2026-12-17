@@ -1,4 +1,4 @@
-site_name: GSP Documentation
+site_name: GSP
 site_description: Backend-independent graphics session protocol for scientific visualization
 repo_name: vispy/gsp
 repo_url: https://github.com/vispy/gsp
@@ -8,11 +8,15 @@ site_dir: site
 
 theme:
   name: material
+  custom_dir: website/overrides
   font: false
   icon:
     logo: material/layers-triple-outline
   features:
     - content.code.copy
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
     - navigation.footer
     - navigation.top
     - search.highlight
@@ -21,15 +25,15 @@ theme:
   palette:
     - media: "(prefers-color-scheme: light)"
       scheme: default
-      primary: indigo
-      accent: indigo
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-7
         name: Switch to dark mode
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
-      primary: black
-      accent: indigo
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
@@ -44,6 +48,9 @@ markdown_extensions:
       anchor_linenums: true
   - pymdownx.superfences
 
+hooks:
+  - website/hooks.py
+
 plugins:
   - search
 
@@ -52,10 +59,13 @@ validation:
     not_found: warn
 
 nav:
-  - Introduction: index.md
-  - Protocol and backends: protocol-and-backends.md
-  - Retained 2D updates: retained-2d-updates.md
-  - Path rendering: path-rendering.md
+  - Overview: index.md
+  - Docs:
+    - User guide:
+      - Protocol and backends: protocol-and-backends.md
+      - Retained 2D updates: retained-2d-updates.md
+      - Path rendering: path-rendering.md
+  - Examples: examples.md
   - Specification:
     - Overview: specification/index.md
     - Protocol lifecycle: specification/protocol.md
@@ -77,9 +87,7 @@ nav:
     - Transports and extensions: specification/transports-extensions.md
     - Backend profiles: specification/backend-profiles.md
     - Normative registries: specification/registries.md
-  - Development:
-    - Release readiness: release-readiness.md
-    - Datoviz RC4 requests: datoviz-rc4-requests.md
+  - GitHub: https://github.com/vispy/gsp
 
 extra_css:
   - stylesheets/gsp.css

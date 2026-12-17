@@ -1,5 +1,9 @@
 # Visual semantics
 
+This chapter defines what a visual record may contain: semantic geometry and appearance, plus the common fields every visual shares, such as `id`, `coordinate_space`, `transform` and `visible`. It is a protocol contract, not an implementation guide. A visual never carries shaders, pipelines, native artists, device buffers, windows or backend handles. Those belong to whichever implementation renders the scene.
+
+Think of a visual as a validated data description. Its numeric arrays have a declared rank, cardinality, dtype and finite-value policy. Its colors are explicit RGBA. Its positions are in a declared `data` or `ndc` coordinate space, and screen-space widths and sizes are in logical pixels. Nothing is inferred from backend defaults. [Views, transforms, and layout](views-layout.md) defines how DATA and NDC positions are converted. Optional projected views, such as polar, are covered in [Coordinate transforms and projected views](xform.md).
+
 Visual records declare semantic geometry and appearance. They never contain shaders, pipelines, native artists, device buffers, windows, or backend handles.
 
 ## Common rules
@@ -352,3 +356,8 @@ for the next replacement. A stale revision or failed draw leaves the old scene a
 Consumed layouts, figure layers and native live views require their own layout or frame lifecycle.
 Datoviz accepts up to 16 labeled readings including major ticks, 256 additional unlabeled minor
 ticks and labels shorter than 128 UTF-8 bytes. Exceeding these bounds fails before native allocation.
+
+## Related chapters
+
+- [Views, transforms, and layout](views-layout.md): coordinate spaces (`DATA`, `NDC`, logical pixels), `GSP-VIEW-001`/`GSP-VIEW-002`, and affine transforms used by `coordinate_space` and `transform`.
+- [Coordinate transforms and projected views](xform.md): the optional `VIEW2D_PROJECTED` view kind, the `POLAR` registry entry, and `VisualAttachment.interpolation`.

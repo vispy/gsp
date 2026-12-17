@@ -1,5 +1,9 @@
 # 3D data box and axes guide
 
+This chapter covers the two optional records that ARCH-3D-1 stage 3D-5 adds for 3D views. The first is `DataBox3D`, which is set on a `View3D` through `View3D.data_box`. The second is `Axes3DGuide`, which is listed in `Scene.axes3d_guides`. A scene that uses neither one is unchanged.
+
+Think of the data box as a normalising container. Each DATA coordinate maps into the box with `world_i = (x_i - lo_i) / (hi_i - lo_i) * box_aspect_i`. Here `limits` sets the data range on each axis and `box_aspect` (default `(1, 1, 1)`) sets the box's proportions. When a box is present, the camera, the orthographic bounds, the near/far planes and the navigation deltas use box-world units. Visual positions, guide limits and tick values stay in DATA units. For the 2D equivalents, see [twin domains and axis sides](axes2.md) and [polar axis guides](polar-guides.md).
+
 ARCH-3D-1 stage 3D-5. Two records are added to the scene model, each optional:
 
 - `DataBox3D` on a `View3D`;
@@ -110,3 +114,9 @@ The rule is a port of the ADR reference file (sha256 `d3b95b49…5060ce`). It ad
 The prototype's logged views and every centred-target view are unchanged by the amendment.
 
 A box corner at or behind the eye plane fails the selection in either projection (`axes3d_box_behind_camera`), as in the reference code and the native rule. `resolve_view3d_axes3d_selection` runs the rule through a view's data box.
+
+## Related chapters
+
+- [Twin domains, axis sides and secondary axes](axes2.md): optional axis additions for Cartesian `View2D` panels.
+- [Polar axis guides](polar-guides.md): the guide record for polar projected 2D views.
+- [Coordinate transforms](xform.md): projected views and their coordinate mappings.

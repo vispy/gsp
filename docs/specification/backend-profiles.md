@@ -1,5 +1,9 @@
 # Backend profiles
 
+This chapter reports what particular implementations support. A backend profile never redefines protocol semantics, so a command, field or visual family has the same meaning whichever backend renders it. When a backend cannot honor a request, its profile states the outcome, such as a refusal or an explicit diagnostic.
+
+Matplotlib is the concrete example. It is the reference and publication backend for accepted 2D semantics, scalar color behavior, guides, layout and many query paths. Its 3D mesh path is an adapted reference raster implementation. DATA `(N,3)` positions of point, marker, segment and path visuals on a `View3D` are projected on the CPU in float64 and reprojected on every retained camera update. Texture2D mesh rendering is unsupported and must produce an explicit diagnostic. Identifiers come from [Normative registries](registries.md), and transport limits come from [Transports and extensions](transports-extensions.md).
+
 Backend profiles report implementation support; they do not redefine protocol semantics.
 
 ## Matplotlib
@@ -39,3 +43,8 @@ The older Datoviz v0.3 renderer, `RendererBase` object API, environment-variable
 ## Runtime authority
 
 This documentation summarizes known evidence. The active session's capability snapshot remains authoritative for an installed backend build.
+
+## Related chapters
+
+- [Normative registries](registries.md): the visual families and command kinds that profiles report support for.
+- [Transports and extensions](transports-extensions.md): the rules that keep result states and diagnostics intact between backend and caller.

@@ -1,5 +1,9 @@
 # Normative registries
 
+This chapter is the normative list of stable public identifiers in GSP: core command kinds with their payload contracts, core visual families and capability identifiers. Once an identifier is assigned, its meaning stays fixed. Removing an identifier records it as reserved or replaced, and it is never reused for different semantics. This stability is part of the protocol contract, not a property of any particular implementation.
+
+For a concrete mental model, read each row as a name bound to a payload shape. `create-visual` and `update-visual` carry a typed visual payload, and `panel-query` carries a `QueryRequest`. `query-capabilities` has no target and returns the current immutable snapshot. `initialize` is a transport entry point rather than an ordinary active-session mutation. [Transports and extensions](transports-extensions.md) explains how these commands travel. [Backend profiles](backend-profiles.md) reports which visual families a given implementation supports.
+
 This chapter assigns stable public identifiers. Removing an identifier records it as reserved or replaced; identifiers are never reused for different semantics.
 
 ## Core command kinds
@@ -94,3 +98,8 @@ Existing stable mesh-pick diagnostic values such as `pick.unsupported.backend`, 
 | `gsp.view3d-query@0.1` | View3D ray/snapshot context |
 
 Payload versions are independent from the package version. GSP 0.2 may preserve an accepted 0.1 payload unchanged or register a replacement; it must not mutate an existing payload identifier.
+
+## Related chapters
+
+- [Transports and extensions](transports-extensions.md): how command batches using these identifiers are exchanged without changing their meaning.
+- [Backend profiles](backend-profiles.md): implementation support for the registered visual families and commands.

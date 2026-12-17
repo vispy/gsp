@@ -1,5 +1,9 @@
 # Queries and readback
 
+This chapter specifies how a client asks what exists at a point in a rendered panel and what it gets back. A query names a panel and a coordinate with an explicit coordinate space, either panel logical pixels or plot NDC. It also names a scope (data, guides, or all rendered contributions), a hit policy (frontmost or all), and the payloads it wants. The `QueryRequest` table and the `GSP-QUERY-*` rules form the protocol contract. How a backend evaluates queries is an implementation matter.
+
+Think of a query as a planned question, not a side effect of drawing. Query support is negotiated independently from rendering (`GSP-QUERY-001`). A visual that is drawn on screen does not guarantee identity, value, coordinate, color, depth, or primitive payloads. Before sending a request, check the `queries` group of the session's [capability snapshot](capabilities.md#capability-snapshot), which lists scopes, hit policies, payload kinds, and ordering guarantees.
+
 ## Panel-query model
 
 A query asks what semantic or rendered contribution exists at a panel coordinate. The request declares panel, coordinate space, scope, hit policy, and desired payloads.
@@ -116,3 +120,9 @@ Public session queries target completed renders owned by that session:
 `GSP-QUERY-011`: a provider advertises `query.panel` only when its runtime capability snapshot supports panel queries. Rendering support alone does not justify this provider capability.
 
 `GSP-QUERY-012`: when a public session query omits layout or view snapshot identity, the session binds each absent identity to the targeted render before dispatch. Explicit identities are preserved so stale-query detection remains observable.
+
+## Related chapters
+
+- [Capabilities and diagnostics](capabilities.md) defines the `CapabilitySnapshot`. Its `queries` field group tells you which query scopes, hit policies, payload kinds, and ordering guarantees a session supports.
+- [Capability snapshot](capabilities.md#capability-snapshot) explains why producers plan from the snapshot rather than from backend names or screenshots.
+- [Panel-query model](#panel-query-model) and [QueryRequest](#queryrequest) in this chapter define the request fields and `GSP-QUERY-*` rules.

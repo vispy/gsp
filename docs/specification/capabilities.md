@@ -1,5 +1,9 @@
 # Capabilities and diagnostics
 
+This chapter defines how a GSP session describes what it can do. Each session exposes a `CapabilitySnapshot`, an immutable, identified record. It covers protocol versions, transports, resource formats, visual families, transform placements, query modes, output formats, extensions, and feature-specific limits. The snapshot's field groups and the `GSP-CAP-*` rules form the protocol contract. How a backend works out its support is an implementation detail.
+
+Think of the snapshot as a checklist that a producer reads before anything runs. Planning happens before execution. A producer must not infer support from a backend name, imported symbols, screenshots, or unrelated capabilities. If support or limits change, the server issues a snapshot with a new ID (`GSP-CAP-001`). The snapshot's `queries` group lists scopes, hit policies, payload kinds, and ordering guarantees. The [Queries and readback](queries.md) chapter relies on that group when planning panel queries.
+
 ## Capability snapshot
 
 Each session exposes a `CapabilitySnapshot` covering protocol versions, transports, resource formats, visual families, transform placements, query modes, output formats, extensions, and feature-specific limits.
@@ -124,3 +128,9 @@ buffer uploads.
 `process_events`. `output.capture.png.v1` identifies completed PNG readback of an
 accepted scene. Neither implies the other, a timer or toolbar facility, or physical
 presentation.
+
+## Related chapters
+
+- [Queries and readback](queries.md) describes the panel-query model. Query support is negotiated separately from rendering and is advertised in the snapshot's `queries` field group.
+- [QueryRequest fields](queries.md#queryrequest) lists the scopes, hit policies, and payload kinds that a producer checks against this snapshot before sending a request.
+- [Capability snapshot](#capability-snapshot) in this chapter lists the field groups and `GSP-CAP-*` rules.
