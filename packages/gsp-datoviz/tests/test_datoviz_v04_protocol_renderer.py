@@ -1893,6 +1893,28 @@ def _canonical_view3d_for_datoviz_query() -> View3D:
     )
 
 
+def test_wheel_zoom_out_respects_home_and_depth_and_allows_reverse() -> None:
+    from dataclasses import replace
+
+    from gsp_datoviz.navigation import _wheel_zoom_scale
+
+    home = _canonical_view3d_for_datoviz_query()
+    assert _wheel_zoom_scale(home, home, -1000) == 0.5
+    wide = replace(
+        home,
+        projection=OrthographicProjection3D(
+            xlim=(-2.0, 2.0), ylim=(-2.0, 2.0), near_far=(0.0, 2.0)
+        ),
+    )
+    assert _wheel_zoom_scale(wide, home, -1) == 1.0
+    assert _wheel_zoom_scale(wide, home, 1) == 1.1
+    home = replace(home, projection=PerspectiveProjection3D(near_far=(0.1, 2.0)))
+    assert _wheel_zoom_scale(home, home, -1000) == pytest.approx(1 / 1.5)
+    far = replace(home, camera=replace(home.camera, eye=(0.0, 0.0, 1.5)))
+    assert _wheel_zoom_scale(far, home, -1) == 1.0
+    assert _wheel_zoom_scale(far, home, 1) == 1.1
+
+
 def test_renderer_sets_datoviz_color_pipeline_when_binding_is_available():
     fake = FakeDatovizV04WithColorPipeline()
 

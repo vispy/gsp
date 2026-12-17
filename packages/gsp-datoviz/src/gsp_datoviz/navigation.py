@@ -564,6 +564,25 @@ class _DatovizLiveView2DNavigation:
         return f"view-rev:datoviz-live-{self.revision_index}"
 
 
+def _wheel_zoom_scale(view: View3D, home: View3D, steps: float) -> float:
+    """Keep wheel navigation within twice the home extent and inside the far plane."""
+    scale = 1.1 ** max(-100.0, min(100.0, steps))
+    if scale >= 1.0:
+        return scale
+    projection = view.projection
+    if isinstance(projection, OrthographicProjection3D):
+        if not isinstance(home.projection, OrthographicProjection3D):
+            return scale
+        extent = abs(projection.xlim[1] - projection.xlim[0])
+        limit = 2.0 * abs(home.projection.xlim[1] - home.projection.xlim[0])
+    else:
+        extent = math.dist(view.camera.eye, view.camera.target)
+        initial = math.dist(home.camera.eye, home.camera.target)
+        # Leave half the initial depth margin behind the target for the scene.
+        limit = min(2.0 * initial, initial + 0.5 * max(0.0, projection.near_far[1] - initial))
+    return max(scale, min(1.0, extent / limit))
+
+
 class _DatovizLiveView3DNavigation:
     """Translate Datoviz pointer callbacks into S037 semantic View3D navigation."""
 
@@ -776,10 +795,9 @@ class _DatovizLiveView3DNavigation:
         if event.kind is NavigationPointerEventKind.WHEEL and event.scroll_steps != 0.0:
             if not inside_panel:
                 return
-            self._apply_payload(
-                View3DNavigationActionKind.ZOOM,
-                Zoom3DPayload(scale=1.1**event.scroll_steps),
-            )
+            scale = _wheel_zoom_scale(self.view3d, self.home_view3d, event.scroll_steps)
+            if scale != 1.0:
+                self._apply_payload(View3DNavigationActionKind.ZOOM, Zoom3DPayload(scale=scale))
             return
         if event.kind is NavigationPointerEventKind.DOUBLE_CLICK:
             if inside_panel:
