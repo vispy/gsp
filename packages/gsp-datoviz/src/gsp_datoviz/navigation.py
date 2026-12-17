@@ -210,6 +210,17 @@ def _invalidate_consumed_layout(navigation: Any, event: Any, *, scale_only: bool
             refresh(event)
 
 
+def _embedded_input(renderer: Any) -> bool:
+    return isinstance(getattr(renderer, "dvz", None), SceneOnlyFacade) or bool(
+        getattr(renderer, "external_input", False)
+    )
+
+
+def _zoom_bounds(renderer: Any) -> tuple[float | None, float | None]:
+    """Keep the same home-relative range when replacing an input adapter."""
+    return (0.1, 10.0) if _embedded_input(renderer) else (None, None)
+
+
 class _DatovizLiveView2DNavigation:
     """Translate Datoviz pointer callbacks into S035 semantic navigation."""
 
@@ -241,18 +252,11 @@ class _DatovizLiveView2DNavigation:
             getattr(renderer, "consumed_layout_snapshot", None),
         )
         self._panel_rect = self._initial_panel_rect()
-        # Allow embedded plots to show ten times their initial range.
-        zoom_min = (
-            0.1
-            if (
-                isinstance(renderer.dvz, SceneOnlyFacade)
-                or getattr(renderer, "external_input", False)
-            )
-            else None
-        )
+        zoom_min, zoom_max = _zoom_bounds(renderer)
         if consumed_layout is not None:
             self.adapter = View2DNavigationInputAdapter(
                 zoom_min=zoom_min,
+                zoom_max=zoom_max,
                 controller_id=self.controller.id,
                 view2d_revision=self.controller.current_view2d_revision,
                 layout_snapshot=consumed_layout,
@@ -260,6 +264,7 @@ class _DatovizLiveView2DNavigation:
         else:
             self.adapter = View2DNavigationInputAdapter(
                 zoom_min=zoom_min,
+                zoom_max=zoom_max,
                 controller_id=self.controller.id,
                 view2d_revision=self.controller.current_view2d_revision,
                 panel_rect=self.panel_rect,
@@ -581,20 +586,26 @@ def _wheel_zoom_scale(view: View3D, home: View3D, steps: float, *, embedded: boo
     """Embedded plots can extend their depth range. Native windows keep fixed clipping."""
     maximum = 5.0 if embedded else 2.0
     scale = 1.1 ** max(-100.0, min(100.0, steps))
-    if scale >= 1.0:
+    if scale >= 1.0 and not embedded:
         return scale
     projection = view.projection
     if isinstance(projection, OrthographicProjection3D):
         if not isinstance(home.projection, OrthographicProjection3D):
             return scale
         extent = abs(projection.xlim[1] - projection.xlim[0])
-        limit = maximum * abs(home.projection.xlim[1] - home.projection.xlim[0])
+        initial = abs(home.projection.xlim[1] - home.projection.xlim[0])
+        limit = maximum * initial
     else:
         extent = math.dist(view.camera.eye, view.camera.target)
         initial = math.dist(home.camera.eye, home.camera.target)
         limit = maximum * initial
         if not embedded:
             limit = min(limit, initial + 0.5 * max(0.0, projection.near_far[1] - initial))
+    if scale >= 1.0:
+        minimum = initial / maximum
+        if not isinstance(projection, OrthographicProjection3D):
+            minimum = max(minimum, projection.near_far[0] * 1.01)
+        return min(scale, max(1.0, extent / minimum))
     return max(scale, min(1.0, extent / limit))
 
 
@@ -820,9 +831,7 @@ class _DatovizLiveView3DNavigation:
         if event.kind is NavigationPointerEventKind.WHEEL and event.scroll_steps != 0.0:
             if not inside_panel:
                 return
-            embedded = isinstance(getattr(self.renderer, "dvz", None), SceneOnlyFacade) or getattr(
-                self.renderer, "external_input", False
-            )
+            embedded = _embedded_input(self.renderer)
             scale = _wheel_zoom_scale(
                 self.view3d, self.home_view3d, event.scroll_steps, embedded=embedded
             )

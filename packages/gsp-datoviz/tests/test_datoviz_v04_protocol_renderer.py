@@ -8588,3 +8588,26 @@ def test_additive_points_require_supported_3d_blending_even_when_opaque():
         DatovizV04ProtocolRenderer(
             dvz=FakeDatovizV04WithRetainedView3D(), view3d=view3d
         ).add_point_visual(visual)
+
+
+def test_embedded_zoom_in_is_bounded_and_reversible():
+    from dataclasses import replace
+
+    from gsp_datoviz.navigation import _embedded_dolly, _wheel_zoom_scale
+
+    home = _canonical_view3d_for_datoviz_query()
+    assert _wheel_zoom_scale(home, home, 1000, embedded=True) == 5.0
+    close = replace(
+        home,
+        projection=OrthographicProjection3D(
+            xlim=(-0.2, 0.2), ylim=(-0.2, 0.2), near_far=(0.0, 2.0)
+        ),
+    )
+    assert _wheel_zoom_scale(close, home, 1, embedded=True) == 1.0
+    assert _wheel_zoom_scale(close, home, -1000, embedded=True) == pytest.approx(0.04)
+    home = replace(home, projection=PerspectiveProjection3D(near_far=(0.1, 2.0)))
+    assert _wheel_zoom_scale(home, home, 1000, embedded=True) == 5.0
+    close = replace(home, camera=_embedded_dolly(home, home, 5).camera)
+    assert _wheel_zoom_scale(close, home, 1, embedded=True) == 1.0
+    assert _wheel_zoom_scale(close, home, -1, embedded=True) < 1
+    assert _wheel_zoom_scale(home, home, 1000) > 5

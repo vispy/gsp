@@ -231,3 +231,13 @@ def test_aligned_grid_panels_need_placements_and_one_grid():
     one = AlignedPanelGridV1(1, 1, (PanelGridCell("panel:a", 0, 0),))
     with pytest.raises(ValueError, match="two aligned grids"):
         ExplicitPanelLayoutV1(placement, aligned_grids=(one, one))
+
+
+def test_cached_protocol_fields_never_bypass_value_validation():
+    from gsp.scene import _validate_inert_annotation
+
+    layout = ExplicitPanelLayoutV1(placements=())
+    _validate_inert_annotation(layout, ExplicitPanelLayoutV1, "layout")
+    object.__setattr__(layout, "kind", "unexpected")
+    with pytest.raises(TypeError, match="invalid literal"):
+        _validate_inert_annotation(layout, ExplicitPanelLayoutV1, "layout")

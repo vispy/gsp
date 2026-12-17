@@ -723,3 +723,31 @@ def test_navigation_input_adapter_rejects_invalid_pointer_adapter_state():
             x_px=0.0,
             y_px=0.0,
         )
+
+
+def test_zoom_bounds_apply_to_wheel_drag_and_reset():
+    rect = LogicalPixelRect(x=0.0, y=0.0, width=400.0, height=400.0)
+    adapter = View2DNavigationInputAdapter(
+        controller_id="nav:main",
+        view2d_revision="view-rev:1",
+        panel_rect=rect,
+        zoom_min=0.1,
+        zoom_max=10.0,
+    )
+
+    def send(kind, x=200.0, **extra):
+        return adapter.handle_pointer_event(
+            NavigationPointerEvent(kind=kind, x_px=x, y_px=200.0, **extra)
+        )
+
+    kind = NavigationPointerEventKind
+    assert send(kind.WHEEL, scroll_steps=300.0).factor_x == pytest.approx(10)
+    assert send(kind.WHEEL, scroll_steps=1.0) is None
+    assert send(kind.WHEEL, scroll_steps=-300.0).factor_x == pytest.approx(0.01)
+    assert send(kind.WHEEL, scroll_steps=-1.0) is None
+    send(kind.DOUBLE_CLICK)
+    send(kind.BUTTON_PRESS, right_button=True)
+    zoom = send(kind.MOUSE_MOVE, x=2000.0)
+    assert zoom.factor_x == pytest.approx(10)
+    assert zoom.factor_y == 1
+    assert send(kind.MOUSE_MOVE, x=2200.0) is None

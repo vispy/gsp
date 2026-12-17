@@ -16,6 +16,7 @@ from gsp.protocol import (
     View2DNavigationInputAdapter,
 )
 
+from .navigation import _zoom_bounds
 from .native_api import _ctypes_pointer_arg, _require_datoviz_success
 
 
@@ -167,7 +168,10 @@ def install_live_layout_provider(
                 nav.layout_snapshot_id = fresh.snapshot_id
                 nav._refresh_panel_rect = False
                 if hasattr(nav, "adapter"):
+                    zoom_min, zoom_max = _zoom_bounds(renderer)
                     nav.adapter = View2DNavigationInputAdapter(
+                        zoom_min=zoom_min,
+                        zoom_max=zoom_max,
                         controller_id=nav.controller.id,
                         view2d_revision=nav.controller.current_view2d_revision,
                         layout_snapshot=fresh,

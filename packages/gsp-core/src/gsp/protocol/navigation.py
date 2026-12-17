@@ -319,6 +319,7 @@ class View2DNavigationInputAdapter:
         pixel_origin: PixelOrigin | None = None,
         panel_id: str | None = None,
         zoom_min: float | None = None,
+        zoom_max: float | None = None,
     ) -> None:
         validate_id(controller_id)
         validate_id(view2d_revision)
@@ -341,6 +342,10 @@ class View2DNavigationInputAdapter:
             if not self._profile.zoom_min <= zoom_min <= 1.0:
                 raise ValueError("zoom_min must lie between the native minimum and 1.")
             self._profile = replace(self._profile, zoom_min=zoom_min)
+        if zoom_max is not None:
+            if not 1.0 <= zoom_max <= self._profile.zoom_max:
+                raise ValueError("zoom_max must lie between 1 and the native maximum.")
+            self._profile = replace(self._profile, zoom_max=zoom_max)
         self._zoom = (1.0, 1.0)
         self._drag_last_px: tuple[float, float] | None = None
         self._drag_start_px: tuple[float, float] | None = None

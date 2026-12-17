@@ -7,6 +7,7 @@ if TYPE_CHECKING:
     from .protocol import CapabilitySnapshot, TrackTargetV1, TrackRequestV1
 
 import math
+from functools import lru_cache
 
 import numpy as np
 
@@ -959,6 +960,16 @@ def _require_explicit_mutation_layout(scene: Scene) -> None:
         raise ValueError("plot tracks: generic mutation/refresh is not enabled")
 
 
+@lru_cache(maxsize=128)
+def _protocol_fields(cls: type[object]) -> tuple[tuple[str, object], ...]:
+    """Resolve the fixed schema once. Never cache a record or its validation result."""
+    from typing import get_type_hints
+
+    assert is_dataclass(cls)
+    hints = get_type_hints(cls)
+    return tuple((f.name, hints[f.name]) for f in fields(cls))
+
+
 def _validate_inert_annotation(
     value: object, annotation: object, stage: str, active: set[int] | None = None
 ) -> None:
@@ -970,7 +981,7 @@ def _validate_inert_annotation(
     from dataclasses import is_dataclass, replace
     from enum import Enum
     from types import UnionType
-    from typing import Any, Literal, Union, get_args, get_origin, get_type_hints
+    from typing import Any, Literal, Union, get_args, get_origin
     from .protocol.plot_tracks import _real
 
     active = set() if active is None else active
@@ -1036,11 +1047,8 @@ def _validate_inert_annotation(
             raise TypeError(f"{stage}: exact enum member required")
     elif is_dataclass(annotation):
         _track_initialized(value, annotation, stage)
-        hints = get_type_hints(annotation)
-        for f in fields(annotation):
-            _validate_inert_annotation(
-                getattr(value, f.name), hints[f.name], f"{stage}.{f.name}", active
-            )
+        for name, expected in _protocol_fields(annotation):
+            _validate_inert_annotation(getattr(value, name), expected, f"{stage}.{name}", active)
         assert is_dataclass(value) and not isinstance(value, type)
         replace(value)  # Original content invariants, after all operands are inert.
 

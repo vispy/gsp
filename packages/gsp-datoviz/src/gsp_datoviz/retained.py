@@ -16,6 +16,7 @@ from gsp.retained import (
     same_value,
 )
 from . import frame_data
+from .navigation import _zoom_bounds
 from .native_api import _require_datoviz_success
 
 if TYPE_CHECKING:
@@ -40,6 +41,10 @@ def target(
 
 def snapshot(session: DatovizSession, scene_id: str | None) -> tuple[View2D, ...]:
     scene, renderer = target(session, scene_id)
+    return _current_views(scene, renderer)
+
+
+def _current_views(scene: Scene, renderer: DatovizV04ProtocolRenderer) -> tuple[View2D, ...]:
     live = {n.view.id: n.view for n in renderer.live_navigations.values()}
     shown = renderer.fixed_aspect_views
     return tuple(live.get(v.id, shown.get(v.id, v)) for v in scene.views2d)
@@ -58,7 +63,7 @@ def update(
     if type(expected_revision) is not int or expected_revision != revision:
         raise ValueError("retained 2D update has a stale or invalid expected_revision")
     # Complete semantic and upload preflight before any mutation.
-    current = replace(old, views2d=snapshot(session, scene_id))
+    current = replace(old, views2d=_current_views(old, renderer))
     updated = prepare_retained_2d_update(current, proposed)
     from gsp.protocol import StockMarkerBatchV1
 
@@ -88,7 +93,10 @@ def update(
                     current_view2d_revision=f"view-rev:source-{revision + 1}",
                     home_view=view,
                 )
+                zoom_min, zoom_max = _zoom_bounds(renderer)
                 nav.adapter = View2DNavigationInputAdapter(
+                    zoom_min=zoom_min,
+                    zoom_max=zoom_max,
                     controller_id=nav.controller.id,
                     view2d_revision=nav.controller.current_view2d_revision,
                     panel_rect=nav.panel_rect,
