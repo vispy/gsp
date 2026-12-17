@@ -9,6 +9,8 @@ site_dir: site
 theme:
   name: material
   font: false
+  icon:
+    logo: material/layers-triple-outline
   features:
     - content.code.copy
     - navigation.footer
@@ -50,9 +52,7 @@ validation:
     not_found: warn
 
 nav:
-  - Release readiness: release-readiness.md
-  - Datoviz RC4 requests: datoviz-rc4-requests.md
-  - Home: index.md
+  - Introduction: index.md
   - Protocol and backends: protocol-and-backends.md
   - Retained 2D updates: retained-2d-updates.md
   - Path rendering: path-rendering.md
@@ -77,3 +77,9 @@ nav:
     - Transports and extensions: specification/transports-extensions.md
     - Backend profiles: specification/backend-profiles.md
     - Normative registries: specification/registries.md
+  - Development:
+    - Release readiness: release-readiness.md
+    - Datoviz RC4 requests: datoviz-rc4-requests.md
+
+extra_css:
+  - stylesheets/gsp.css
