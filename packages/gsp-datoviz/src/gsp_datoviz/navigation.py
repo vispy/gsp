@@ -588,7 +588,7 @@ class _DatovizLiveView2DNavigation:
 def _wheel_zoom_scale(view: View3D, home: View3D, steps: float, *, embedded: bool = False) -> float:
     """Embedded plots can extend their depth range. Native windows keep fixed clipping."""
     maximum = 5.0 if embedded else 2.0
-    scale = 1.1 ** max(-100.0, min(100.0, steps))
+    scale = math.pow(1.1, max(-100.0, min(100.0, steps)))
     if scale >= 1.0 and not embedded:
         return scale
     projection = view.projection

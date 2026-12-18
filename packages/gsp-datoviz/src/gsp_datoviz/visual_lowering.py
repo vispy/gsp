@@ -166,7 +166,7 @@ def add_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -> A
     """Create and attach a Datoviz point visual."""
     from ._zoom_scale import prepare_scale, retain_scale
 
-    scale = prepare_scale(self, visual, "point")
+    diameter_scale = prepare_scale(self, visual, "point")
     if visual.blend == "additive" and self.view3d is None:
         raise DatovizV04Unsupported(
             "Additive points require a 3D panel. Ordered 2D panels use source-over blending."
@@ -224,7 +224,7 @@ def add_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -> A
             z_layer=self.grid_band,
         ),
     )
-    retain_scale(self, visual, dvz_visual, "point", scale)
+    retain_scale(self, visual, dvz_visual, "point", diameter_scale)
     self.visuals[visual.id] = dvz_visual
     self._retain_view2d_position_upload(
         visual.id,
@@ -614,7 +614,7 @@ def add_marker_visual(self: DatovizV04ProtocolRenderer, visual: MarkerVisual) ->
     """Create and attach a Datoviz marker visual."""
     from ._zoom_scale import prepare_scale, retain_scale
 
-    scale = prepare_scale(self, visual, "marker")
+    diameter_scale = prepare_scale(self, visual, "marker")
     if isinstance(visual.shape, MarkerSymbol):
         if visual.shape.kind == "path":
             from ._distance_marker import add_distance_marker
@@ -679,7 +679,7 @@ def add_marker_visual(self: DatovizV04ProtocolRenderer, visual: MarkerVisual) ->
             z_layer=self.grid_band,
         ),
     )
-    retain_scale(self, visual, dvz_visual, "marker", scale)
+    retain_scale(self, visual, dvz_visual, "marker", diameter_scale)
     self.visuals[visual.id] = dvz_visual
     self._retain_view2d_position_upload(
         visual.id,

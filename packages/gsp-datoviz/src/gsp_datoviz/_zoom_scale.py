@@ -10,7 +10,8 @@ from gsp.protocol import PointVisual, MarkerVisual, View2D
 if TYPE_CHECKING:
     from .protocol_renderer import DatovizV04ProtocolRenderer
 from gsp.protocol import MarkerSymbol
-from .native_api import DatovizV04Unsupported, _require_datoviz_success
+from ._state import DatovizV04Unsupported
+from .native_api import _require_datoviz_success
 
 
 def prepare_scale(
