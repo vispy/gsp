@@ -30,10 +30,8 @@ To stage the private review whitepaper, explicitly opt in:
 The paper and Whitepaper navigation item appear only in that opt-in build. Do not
 publish this private preview. A public build always clears inherited paper opt-in.
 
-`docs/user-guide.md`, `concepts.md`, `developer-guide.md` and `reference.md` are
-included in Docs navigation when they exist. `examples.md` replaces the generated
-example page when it lands. Until then the generated example reuses the actual
-homepage scene code and paired backend images. No demonstrations are fabricated.
+The Guides tab groups reading paths, rendering and implementation. The Examples
+tab uses `docs/examples.md` for the paired renders and protocol examples.
 Keep the homepage's `gsp-flow` and `gsp-outputs` classes and existing headings when
 editing its Markdown; they provide the diagram, gallery and permanent anchors.
 

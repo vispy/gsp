@@ -169,86 +169,13 @@ Read the code in this order.
 
 ## Practical examples
 
-These examples are illustrative. Ids must satisfy `validate_id`, which is defined in `gsp/protocol/ids.py`.
+- [Buffer and attribute view](examples.md#buffer-and-attribute-view)
+- [Ordered command batch](examples.md#ordered-command-batch)
+- [Validate NumPy bytes](examples.md#validate-numpy-bytes)
 
-Describe a buffer and an attribute view into it:
+<span id="describing-data-as-resources"></span>
 
-```python
-import numpy as np
-from gsp.protocol.resources import AttributeSource, BufferResource, ResourceUsage
-
-positions = np.zeros((100, 3), dtype=np.float32)
-buffer = BufferResource(
-    id="positions",
-    dtype="float32",
-    shape=(100, 3),
-    byte_length=positions.nbytes,
-    usage=(ResourceUsage.ATTRIBUTE,),
-    data=memoryview(positions),
-)
-source = AttributeSource(resource_id="positions", dtype="float32", shape=(100, 3))
-```
-
-Passing `byte_length=0` together with that `data` raises `ValueError("data byte length does not match byte_length")` at construction. The error never reaches a session.
-
-Wrap a command in an ordered batch:
-
-```python
-from gsp.protocol.commands import CommandBatch, CommandKind, ProtocolCommand
-
-batch = CommandBatch.single(
-    "session-1", 0, ProtocolCommand(CommandKind.CREATE_RESOURCE, target="positions")
-)
-```
-
-This is a record, not an execution. As [protocol and backends](protocol-and-backends.md#retained-point-values) notes, local adapter operations do not establish support for a general command server.
-
-Validate untrusted `.npy` bytes before decoding them:
-
-```python
-from gsp.protocol.decoders import S022NpyDecoderPolicy, validate_s022_npy_decoder_payload
-
-from io import BytesIO
-import numpy as np
-
-stream = BytesIO()
-np.save(stream, np.zeros((100, 3), dtype=np.float32), allow_pickle=False)
-payload = stream.getvalue()
-policy = S022NpyDecoderPolicy(expected_shape=(100, 3), expected_dtype="float32")
-result = validate_s022_npy_decoder_payload(payload, policy)
-if result.accepted:
-    header = result.header  # version, shape, dtype, data_offset, decoded_bytes
-else:
-    print(result.codes)
-```
-
-### Describing data as resources
-
-Resource records check themselves when they are created and
-raise `ValueError` or `TypeError` if they are invalid:
-
-```python
-import numpy as np
-from gsp.protocol.resources import BufferResource, ResourceUsage, Texture2D
-
-x = np.linspace(0.0, 10.0, 501, dtype=np.float32)
-positions = BufferResource(
-    id="signal-x",
-    dtype="float32",
-    shape=x.shape,
-    byte_length=x.nbytes,
-    usage=(ResourceUsage.ATTRIBUTE,),
-    data=memoryview(x),  # in-process fast path only
-)
-
-image = np.zeros((64, 64, 4), dtype=np.uint8)  # (H, W, 4) RGBA8
-texture = Texture2D(id="checker", image=image)
-```
-
-Attaching `data` as a `memoryview` is an in-process fast path. Debug JSON and
-remote transports use their own encoding. See [Concepts](concepts.md#views-resources-and-visuals)
-for a summary of each field, and [Resources](specification/resources.md) for
-the normative rules.
+[Describing data as resources](examples.md#describing-data-as-resources)
 
 ## Where to go next
 

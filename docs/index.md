@@ -26,38 +26,6 @@ Closing the session releases its resources.
 
 ## Inspect a scene, then render it
 
-Use an environment with VisPy2, `gsp-datoviz` and a compatible Datoviz runtime.
-The final export also needs `gsp-matplotlib`. Follow the
-[installation and backend guide](protocol-and-backends.md) to prepare the environment.
-
-```python
-import math
-import vispy2 as vp
-
-x = [i / 50 for i in range(501)]
-y = [math.sin(value) for value in x]
-
-fig, ax = vp.subplots()
-ax.plot(x, y, color=[40, 110, 220, 255], width=2)
-ax.set_xlabel("Time (s)")
-ax.set_ylabel("Signal")
-ax.fit_data()
-
-# This creates semantic records without opening a renderer.
-scene = fig.to_scene()
-print(scene.id)
-print(len(scene.panels), len(scene.visuals), len(scene.views2d))
-print(type(scene.visuals[0]).__name__)  # PathVisual
-
-# Render the inspected snapshot to a native GPU image.
-with vp.open_session("datoviz", require={"output.file"}) as session:
-    session.render(scene, target="signal.png")
-
-# Export the same snapshot through the publication backend.
-with vp.open_session("matplotlib", require={"output.file"}) as session:
-    session.render(scene, target="signal.svg")
-```
-
 <div class="gsp-outputs">
   <figure><img src="assets/signal.png" alt="Blue sinusoid rendered with Datoviz"><figcaption>Datoviz · PNG</figcaption></figure>
   <figure><img src="assets/signal.svg" alt="The same signal exported through Matplotlib"><figcaption>Matplotlib · SVG</figcaption></figure>
@@ -68,9 +36,7 @@ and supported features. Sessions advertise capabilities so a producer can check
 requirements before asking for an operation. A capability check does not promise
 identical pixels across backends.
 
-For an interactive native window, use `fig.show()` in a desktop Python process.
-The [backend guide](protocol-and-backends.md) explains session ownership, capability
-checks, queries and current limitations.
+[View the Python example](examples.md){ .md-button }
 
 ## Choose your next step
 

@@ -92,3 +92,32 @@
 }
 .gsp-home .gsp-path::after {content:"→"}
 .gsp-home .gsp-path:is(:hover,:focus-visible) {background:var(--gsp-wash);border-color:var(--gsp-teal)}
+
+/* Orient deep links even when Material collapses both sidebars. */
+.gsp-trail {
+  display:flex;
+  align-items:center;
+  gap:.52rem;
+  margin:0 0 .75rem;
+  color:var(--gsp-teal);
+  font-size:.69rem;
+  font-weight:650;
+}
+.gsp-trail span+span::before {
+  content:"/";
+  margin-right:.52rem;
+  color:var(--md-default-fg-color--lighter);
+}
+.md-typeset :is(h1,h2,h3,td,li,p) code {overflow-wrap:anywhere}
+.md-typeset :is(h1,h2,h3) {text-wrap:balance}
+.md-typeset table:not([class]) th {text-align:left}
+.md-typeset .md-typeset__table {max-width:100%}
+.md-typeset .md-typeset__scrollwrap {overscroll-behavior-inline:contain}
+.md-typeset :is(h1,h2,h3) a.headerlink {font-size:.75em}
+.md-typeset span[id]:empty {scroll-margin-top:6rem}
+@media (max-width: 40em) {
+  .md-main__inner {margin-top:1.15rem}
+  .md-typeset h1 {font-size:1.65rem}
+  .md-typeset h2 {font-size:1.24rem;margin-top:1.9rem}
+  .md-typeset table:not([class]) td {padding:.56rem}
+}

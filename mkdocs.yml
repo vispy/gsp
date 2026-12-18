@@ -65,39 +65,44 @@ validation:
 
 nav:
   - Overview: index.md
-  - Docs:
-    - User guide: user-guide.md
-    - Concepts: concepts.md
+  - Guides:
+    - Getting started:
+      - User guide: user-guide.md
+      - Concepts: concepts.md
+      - Choosing a backend: protocol-and-backends.md
     - Rendering:
-      - Protocol and backends: protocol-and-backends.md
-      - Retained 2D updates: retained-2d-updates.md
-      - Path rendering: path-rendering.md
+      - Updating 2D scenes: retained-2d-updates.md
+      - Drawing paths: path-rendering.md
     - Implementation:
       - Developer guide: developer-guide.md
-      - Frame data updates: frame-updates.md
-      - Reference: reference.md
+      - Frame updates: frame-updates.md
+      - Reference by task: reference.md
   - Examples: examples.md
   - Specification:
     - Overview: specification/index.md
-    - Protocol lifecycle: specification/protocol.md
-    - Scene model: specification/scene.md
-    - Resources and data: specification/resources.md
-    - Visual semantics: specification/visuals.md
-    - Views, transforms, and layout: specification/views-layout.md
-    - 3D data box and axes guide: specification/axes3d.md
-    - Twin domains, axis sides and secondary axes: specification/axes2.md
-    - Text markup (MathText): specification/text-markup.md
-    - Coordinate transforms and projected views: specification/xform.md
-    - Polar axis guides: specification/polar-guides.md
-    - Path paints: specification/path-paint.md
-    - Surface quads: specification/surface-quads.md
-    - Mixed coordinates: specification/mixed-coordinates.md
-    - Calendar axes: specification/calendar.md
-    - Capabilities and diagnostics: specification/capabilities.md
-    - Queries and readback: specification/queries.md
-    - Transports and extensions: specification/transports-extensions.md
-    - Backend profiles: specification/backend-profiles.md
-    - Normative registries: specification/registries.md
+    - Core:
+      - Protocol lifecycle: specification/protocol.md
+      - Scene model: specification/scene.md
+      - Resources and data: specification/resources.md
+      - Visual semantics: specification/visuals.md
+    - Coordinates and layout:
+      - Views and transforms: specification/views-layout.md
+      - Projected views: specification/xform.md
+      - Mixed coordinates: specification/mixed-coordinates.md
+      - 3D axes: specification/axes3d.md
+      - Secondary axes: specification/axes2.md
+      - Polar guides: specification/polar-guides.md
+      - Calendar axes: specification/calendar.md
+    - Drawing:
+      - Text and MathText: specification/text-markup.md
+      - Path paints: specification/path-paint.md
+      - Surface quads: specification/surface-quads.md
+    - Interoperability:
+      - Capabilities and diagnostics: specification/capabilities.md
+      - Queries and readback: specification/queries.md
+      - Transports and extensions: specification/transports-extensions.md
+      - Backend profiles: specification/backend-profiles.md
+      - Normative registries: specification/registries.md
   - GitHub: https://github.com/vispy/gsp
 
 extra_css:

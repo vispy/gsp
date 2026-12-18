@@ -6,6 +6,13 @@
   {{ super() }}
 </div>
 {% else %}
+{% if page.parent %}
+<nav class="gsp-trail" aria-label="Section">
+  {% for parent in page.ancestors | reverse %}
+  <span>{{ parent.title | e }}</span>
+  {% endfor %}
+</nav>
+{% endif %}
 {{ super() }}
 {% endif %}
 {% endblock %}

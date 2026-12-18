@@ -1,27 +1,30 @@
 # GSP protocol and backends
 
-GSP is the semantic session layer beneath VisPy2. Producers create immutable `Scene` snapshots;
-caller-owned backend sessions select a renderer, validate capabilities, render, display, and
-answer queries. A figure or scene never owns a native backend object.
+GSP is the semantic session layer beneath VisPy2. Producers such as VisPy2 build immutable `Scene`
+snapshots. You open a backend session, which picks a renderer, checks capabilities, renders,
+displays and answers queries. The session belongs to you: a figure or scene never owns a native
+backend object.
 
-The optional `scene.figure_image_layers.v1` profile adds full-target RGBA
-decorations below and above data through `Scene.figure_layers`. Its
-`FigureLayerSession.update_figure_layers(layers, expected_revision=revision)`
-reuses layer and data resources at the same target size. Check the session's
-capabilities before using it. The [scene contract](specification/scene.md#optional-figure-image-layers)
-defines alpha, ordering and failure behavior. This first profile is offscreen PNG
-only on its own. `scene.frame_updates.v1` adds the synchronous frame boundary
-required for hosted navigation and resize.
+The optional `scene.figure_image_layers.v1` profile lets `Scene.figure_layers` draw full-target
+RGBA images below and above the data. When the target size is unchanged,
+`FigureLayerSession.update_figure_layers(layers, expected_revision=revision)` reuses the existing
+layer and data resources. Check the session's capabilities before using the profile. On its own it
+supports offscreen PNG output only; hosted navigation and resize also need
+`scene.frame_updates.v1`, which adds a synchronous frame boundary. The
+[scene contract](specification/scene.md#optional-figure-image-layers) defines alpha, ordering
+and failure behavior.
 
 ## Where protocol records fit
 
-The protocol records in `gsp-core` (`gsp.protocol.commands`, `gsp.protocol.resources` and `gsp.protocol.decoders`) sit between scenes and backends. Their structure is validated when they are constructed, and untrusted `.npy` bytes are checked against an explicit `S022NpyDecoderPolicy` before an array exists. Cross-record references, capability checks and execution belong to the session. The [developer guide](developer-guide.md#validation-and-application-lifecycle) describes these stages, the recommended reading order and worked examples. The adapter features below are session-level operations. They do not imply that a backend executes arbitrary `CommandBatch` records.
+The protocol records in `gsp-core` (`gsp.protocol.commands`, `gsp.protocol.resources` and `gsp.protocol.decoders`) sit between scenes and backends. Each record validates its own structure when constructed. Untrusted `.npy` bytes are checked against an explicit `S022NpyDecoderPolicy` before any array is created. The session handles everything else: cross-record references, capability checks and execution. The [developer guide](developer-guide.md#validation-and-application-lifecycle) walks through these stages with worked examples and a recommended reading order.
+
+The adapter features described below are session operations. They do not mean a backend can execute arbitrary `CommandBatch` records.
 
 ## Install and discover
 
-Before publication, install the exact candidate wheels together. Ordinary execution uses the installed runtime; source development requires explicit `GSP_DATOVIZ_SOURCE=/path/to/datoviz`.
+Until release, install the exact candidate wheels together. Normal use runs against the installed runtime. To develop against a Datoviz source tree, set `GSP_DATOVIZ_SOURCE=/path/to/datoviz` explicitly.
 
-This block is executable after those wheels are installed:
+With those wheels installed, this block runs as is:
 
 ```python
 import gsp
@@ -30,8 +33,8 @@ for provider in gsp.discover_backends(probe=True):
     print(provider.name, provider.available, sorted(provider.capabilities))
 ```
 
-Discovery without `probe=True` reads entry-point metadata lazily. Probing imports the provider and
-checks its runtime binding. Rendering remains explicit:
+Without `probe=True`, discovery only reads entry-point metadata, lazily. With it, each provider is
+imported and its runtime binding checked. Rendering is always a separate, explicit step:
 
 ```python
 import gsp
@@ -40,32 +43,20 @@ with gsp.open_session("matplotlib", require={"output.file", "visual.points"}) as
     print(session.backend_name, session.capabilities.snapshot_id)
 ```
 
-The example intentionally does not render because GSP scenes are normally produced by VisPy2.
-
-## Coordinated figure frames
-
-[Coordinated figure frames](frame-updates.md#coordinated-figure-frames)
-
-## Frame data updates
-
-[Frame data updates](frame-updates.md#frame-data-updates)
-
-## Hosted events and capture
-
-[Hosted events and capture](frame-updates.md#hosted-events-and-capture)
+The example stops before rendering because GSP scenes normally come from VisPy2.
 
 ## Capabilities and diagnostics
 
-`open_session(..., require={...})` rejects a provider before rendering if an ordinary capability
-such as `visual.mesh` or `output.file` is missing. Versioned View3D and visual contracts are tested
-with `session.capabilities.supports_view3d_capability(...)`. Capability support describes a
-semantic path; provider metadata and diagnostics state whether its realization is strict, adapted,
-experimental, or unsupported.
+`open_session(..., require={...})` rejects a provider before anything renders if it lacks an
+ordinary capability such as `visual.mesh` or `output.file`. For versioned View3D and visual
+contracts, call `session.capabilities.supports_view3d_capability(...)`. A capability says a
+semantic path exists; provider metadata and diagnostics say whether that path is strict, adapted,
+experimental or unsupported.
 
-Never infer support from a backend name. Datoviz capabilities depend on the probed v0.4 binding,
+Never infer support from a backend name. What Datoviz offers depends on the probed v0.4 binding,
 including retained 3D data, camera readback and routed input for live 3D navigation.
-Scene-only hosts supply pointer events directly. Matplotlib is deterministic but adapts GPU-oriented depth, raster, and
-billboard semantics to publication artists.
+Scene-only hosts supply pointer events directly. Matplotlib output is deterministic, but it adapts
+GPU-oriented depth, raster and billboard semantics to publication artists.
 
 ## Session lifecycle
 
@@ -76,14 +67,14 @@ with gsp.open_session("datoviz", require={"output.file", "visual.mesh"}) as sess
     session.render(scene, target="scene.png")
 ```
 
-The block is illustrative pseudocode because `scene` construction is producer-specific. A caller
-must keep the session open across non-blocking display and query operations. Closing the context
-releases native resources. Interactive Datoviz applications additionally close the window to
-terminate the event loop; `Ctrl-C` is the terminal fallback.
+This block is pseudocode: how `scene` is built depends on the producer. The caller must keep the
+session open across non-blocking display and query operations. Leaving the context releases
+native resources. In interactive Datoviz applications, closing the window also ends the event loop;
+from a terminal, `Ctrl-C` is the fallback.
 
-Native-layout windows update navigation geometry after resize. An explicitly supplied layout
-snapshot is fixed: resize or device-scale changes suspend navigation and return stale queries
-until a matching layout is available. Both adapters accept a caller-owned
+With native layout, windows update navigation geometry after a resize. A layout snapshot you
+supply explicitly is fixed: after a resize or device-scale change, navigation is suspended and
+queries return stale results until a matching layout is available. Both adapters accept a caller-owned
 `layout_provider` on `session.display(scene, layout_snapshot=snapshot,
 layout_provider=resolver)`. The resolver receives a scene with the observed canvas metrics and
 returns a fresh `ResolvedLayoutSnapshot`. Navigation resumes after the layout and projection
@@ -122,9 +113,9 @@ native depth path remains the choice when correct surface occlusion is required.
 ## Retained point values
 
 Both first-party adapters advertise the optional `scene.update.points.v1` extension and implement
-`PointUpdateSession`. After rendering a scene, `session.update_point(replacement, scene_id=...)`
-keeps its native figure and point visual and returns the new scene revision. The initial revision
-is zero. Point positions, colors or scalar values/alpha, and pixel diameters may change; count,
+`PointUpdateSession`. Once a scene has been rendered, `session.update_point(replacement, scene_id=...)`
+updates it while keeping its native figure and point visual, and returns the new scene revision.
+Revisions start at zero. Point positions, colors or scalar values/alpha, and pixel diameters may change; count,
 dimension, coordinate space, transform binding, and scalar scale binding remain fixed. Rejected
 structural changes leave state untouched. Datoviz closes the session if a native upload fails after
 mutation may have started. VisPy2's `Figure.update_point(session, replacement)` publishes producer
@@ -135,8 +126,8 @@ resource mutations, batch rollback, remote transports, or updates to other visua
 
 ## Queries
 
-The public query model asks what rendered contribution lies under a panel coordinate. Query
-requests can target the latest scene retained by a session or an explicit retained `scene_id`.
+A query asks which rendered contribution lies under a panel coordinate. It targets either the
+latest scene the session retained or an explicit retained `scene_id`.
 Querying a closed session or a scene that was never rendered is a lifecycle error. Once lifecycle
 and request structure are valid, unsupported visual families return a structured
 `QueryResult(status=UNSUPPORTED)` rather than raising.
@@ -187,6 +178,14 @@ For live consumed layouts, `session.display(scene, layout_snapshot=initial, layo
 
 <span id="evidence"></span>
 
-## Paired frame outcomes
+## Frame updates and capture
 
-[Paired frame outcomes](frame-updates.md#paired-frame-outcomes)
+<span id="coordinated-figure-frames"></span>
+<span id="frame-data-updates"></span>
+<span id="hosted-events-and-capture"></span>
+<span id="paired-frame-outcomes"></span>
+
+- [Coordinated figure frames](frame-updates.md#coordinated-figure-frames)
+- [Frame data updates](frame-updates.md#frame-data-updates)
+- [Hosted events and capture](frame-updates.md#hosted-events-and-capture)
+- [Paired frame outcomes](frame-updates.md#paired-frame-outcomes)

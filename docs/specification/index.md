@@ -2,6 +2,8 @@
 
 A producer describes a scene once. A renderer reports which parts it can draw, what it must adapt and what it cannot support. For example, a scatter plot has point coordinates, a view and a mapping from data values to colors. A GPU window and an exported figure can use that description even when they draw different pixels.
 
+This page is a guide to the specification. It tells you where to start for your role, suggests a build order, maps every chapter, and explains how to read requirement language. The requirements themselves live in the linked chapters.
+
 **Protocol version 0.2.** The Python packages use a separate release number. For example, `gsp-core` 1.0.0a1 advertises protocol 0.2. Use the negotiated [protocol version](protocol.md) and [capabilities](capabilities.md) when deciding whether a feature is available.
 
 ## Where to start
@@ -13,7 +15,7 @@ A producer describes a scene once. A renderer reports which parts it can draw, w
 The requirement registry at `specs/requirements/requirements.json` records accepted requirements. Older source paths identify their provenance.
 
 !!! warning "Specification detail gaps"
-    Do not infer that an omitted field or rule has been removed. A missing field or rule in a chapter is an open documentation gap, not evidence that the behavior was removed. A breaking removal requires an explicit disposition in the requirement registry.
+    If a chapter omits a field or rule, treat that as an open documentation gap. It is not evidence that the behavior was removed. A breaking removal requires an explicit disposition in the requirement registry.
 
 ## Implementer path
 
@@ -37,7 +39,7 @@ Any feature outside this slice must be reported in the capability snapshot as un
 1. **Queries.** Add panel queries and readback from [queries and readback](queries.md). Query capabilities are advertised separately from rendering capabilities, and every result is bound to its frame snapshot.
 1. **Backend profiles.** Compare your posture with the [backend profiles](backend-profiles.md). These profiles record implementation evidence only. They do not redefine protocol obligations.
 
-The Python packages are one binding of these records. Which commands the current Python implementation executes says nothing about what the protocol requires.
+The Python packages are one binding of these records. What the current Python implementation happens to execute does not define what the protocol requires.
 
 ## How to read it
 
@@ -49,6 +51,8 @@ The words **must**, **must not**, **should**, and **may** describe requirements.
 - A query capability is separate from the corresponding rendering capability.
 
 ## Specification map
+
+The rows from Protocol lifecycle to Views, transforms, and layout cover the core model. The rows from Coordinate transforms to Detached UTC calendar axes cover specific features; read them when your work involves that feature. The last five rows cover capabilities, queries, transports, backend evidence and the normative registries.
 
 | Chapter | Defines
 |---|---|

@@ -12,19 +12,6 @@ ROOT = Path(__file__).resolve().parent
 
 
 def on_files(files, config, **kwargs):
-    if not (Path(config["docs_dir"]) / "examples.md").exists():
-        home = (Path(config["docs_dir"]) / "index.md").read_text()
-        example = home.split("## Inspect a scene, then render it", 1)[1].split(
-            "## Choose your next step", 1
-        )[0]
-        files.append(
-            File.generated(
-                config,
-                "examples.md",
-                content="# Inspect a scene, then render it\n"
-                + example.replace('src="assets/', 'src="../assets/'),
-            )
-        )
     # The paper is private campaign material: never include it implicitly.
     paper = os.environ.get("GSP_PRIVATE_WHITEPAPER")
     if paper:

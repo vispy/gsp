@@ -1,8 +1,8 @@
 # Concepts
 
-The Graphics Server Protocol (GSP) is built around one idea: **one scene, two renderers.** You describe a plot once. Datoviz can then show it in an interactive GPU window, and Matplotlib can render it as a publication figure. GSP defines what the data, marks, axes and camera *mean*, so both renderers work from the same description.
+The Graphics Server Protocol (GSP) follows one idea: **one scene, two renderers.** You describe a plot once. Datoviz shows it in an interactive GPU window, and Matplotlib renders it as a publication figure. This works because GSP defines what the data, marks, axes and camera *mean*, not how to draw them.
 
-This page explains the core ideas. The [specification](specification/index.md) is the normative reference. Where this page and the specification differ, the specification wins.
+This page explains the core ideas. The [specification](specification/index.md) is normative: if the two disagree, follow the specification.
 
 - **Users** (authoring plots, for example via VisPy2): read the scene, semantics and views sections.
 - **Developers** (driving sessions from code): also read the capabilities and queries sections.
@@ -10,7 +10,7 @@ This page explains the core ideas. The [specification](specification/index.md) i
 
 ## Protocol contract versus implementation
 
-Keep two layers apart when reading GSP material:
+GSP material talks about two separate layers:
 
 - The **protocol contract** is what the specification requires: identifier rules, required record fields, and validation behaviour. Rules carry stable IDs such as `GSP-SCENE-001`.
 - An **implementation** is a particular producer or backend, such as VisPy2 authoring a figure, or a Datoviz or Matplotlib session rendering it. Implementations differ in what they support. The protocol gives them a way to report this ([capabilities](#capabilities-plan-before-you-execute)), so you do not have to guess.
@@ -25,7 +25,7 @@ A **scene** describes what to draw. The project overview calls it an immutable s
 
 A **session** owns backend resources. It reports the capabilities it supports and carries out rendering or interaction. Closing a session releases its resources.
 
-Scene state lives in a session. [Scene model](specification/scene.md) calls it "session-owned semantic state", and references must resolve within the relevant session state. The overview also says you can inspect a scene before opening a backend session. These two statements describe different things: what the scene contains, and where accepted state is held. Use the specification for the exact rules.
+Accepted scene state is held by a session. [Scene model](specification/scene.md) calls it "session-owned semantic state", and references must resolve within the relevant session state. This does not conflict with the overview's statement that you can inspect a scene before opening a backend session. One statement is about what the scene contains, the other about where accepted state is held. The specification has the exact rules.
 
 ## Semantic meaning across renderers
 
@@ -65,11 +65,11 @@ Each session exposes a `CapabilitySnapshot` ([capabilities](specification/capabi
 
 Its identity fields include `snapshot_id`, `server_name` and the negotiated protocol version.
 
-Planning happens *before* execution. A producer must not infer support from a backend's name, its imported symbols, screenshots, or unrelated capabilities. Do not assume a feature exists because the backend is "Matplotlib" or "Datoviz". Check the snapshot for the session you actually opened.
+Read the snapshot *before* you execute anything. A producer must not infer support from a backend's name, its imported symbols, screenshots, or unrelated capabilities. Being "Matplotlib" or "Datoviz" guarantees no feature. Check the snapshot of the session you actually opened.
 
 ## Queries: asking what is at a point
 
-A capability snapshot describes what a session *can* do. A query asks what *is* present. A [query](specification/queries.md) asks what semantic or rendered contribution exists at a coordinate in a panel. A `QueryRequest` states:
+A capability snapshot says what a session *can* do. A [query](specification/queries.md) asks what *is* there: which semantic or rendered contribution exists at a coordinate in a panel. A `QueryRequest` states:
 
 - `id`: the request identity (required)
 - `panel_id`: the panel being queried (required)
@@ -77,7 +77,7 @@ A capability snapshot describes what a session *can* do. A query asks what *is* 
 - `coordinate_space`: for example, panel logical pixels
 - the scope, hit policy and desired payloads
 
-The scope can be data visuals, guides, or all rendered contributions. A backend may support one scope and not another. To find out which query modes a session supports, check its `CapabilitySnapshot`. Do not assume support for a scope.
+The scope can be data visuals, guides, or all rendered contributions. A backend may support some scopes and not others, so check the session's `CapabilitySnapshot` for its query modes instead of assuming.
 
 ## Where to go next
 
