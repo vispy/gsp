@@ -4,9 +4,7 @@ This guide is for two kinds of developers. **Producer implementers** build plott
 
 This guide summarises the specification. It does not replace it. If the two seem to disagree, the specification chapters and the requirement registry at `specs/requirements/requirements.json` are authoritative.
 
-## The core idea
-
-A producer describes a scene once. A renderer reports which parts it can draw, which parts it must adapt and which parts it cannot support. The specification overview gives this example: a scatter plot has point coordinates, a view and a mapping from data values to colors. A GPU window and an exported figure can both use that description, even when they draw different pixels.
+<span id="the-core-idea"></span>
 
 ## Protocol contract and implementation are separate
 
@@ -41,11 +39,6 @@ A protocol version is the pair `(major, minor)`. GSP 0.2 has major `0` and minor
 | `GSP-LIFE-001` | Initialization must negotiate one version supported by both peers before any state-changing command executes. |
 | `GSP-LIFE-002` | A peer must reject an unknown major version. During major `0`, a minor-version change may be breaking and must be identified explicitly in release and migration records. |
 | `GSP-LIFE-003` | Capabilities refine a negotiated version; they never silently change the meaning of an accepted field. |
-
-What this means in practice:
-
-- No state-changing command may run before negotiation finishes.
-- A minor version change during 0.x might be breaking. Check the release and migration records.
 
 ## Capability negotiation
 
@@ -97,10 +90,3 @@ The [capabilities and diagnostics](specification/capabilities.md) chapter and th
 - [queries](specification/queries.md)
 
 Note that a query must use the correct snapshot of a changing scene.
-
-**Release and API information:**
-
-- [Release readiness](release-readiness.md) covers release status.
-- [Reference](reference.md) covers reference material.
-
-Neither replaces the negotiated version and capabilities when you decide whether a feature is available at runtime.

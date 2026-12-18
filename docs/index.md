@@ -80,8 +80,7 @@ checks, queries and current limitations.
 | Add picking or state readback | [Queries and readback](specification/queries.md) |
 | Work on transport or interoperability | [Transports and extensions](specification/transports-extensions.md) and [normative registries](specification/registries.md) |
 
-Read the [GSP 0.2 specification](specification/index.md) for the full contract, or
-check [release readiness](release-readiness.md) for the current implementation status.
+Read the [GSP 0.2 specification](specification/index.md) for the full contract.
 
 ## Versions
 

@@ -83,19 +83,4 @@ Query support is advertised separately from rendering support. A backend can dra
 - [Explicit rectangle paints](specification/path-paint.md): one authored closed rectangle run for each ordered paint operation.
 - [Atomic surface quads](specification/surface-quads.md): opaque planar 3D quads, their original boundary rings and revisions of a whole unit at a time.
 
-## Chapter summary
-
-| Chapter | Defines | Main task |
-|---|---|---|
-| [Protocol lifecycle](specification/protocol.md) | Sessions, initialization, commands, batches, execution, shutdown | Renderer |
-| [Scene model](specification/scene.md) | Identifiers, panels, views, visuals, guides, state relationships | Producer |
-| [Resources and data](specification/resources.md) | Buffers, textures, data locality, virtual sources | Producer |
-| [Visual semantics](specification/visuals.md) | Shared visual rules, accepted visual families | Producer |
-| [Views, transforms and layout](specification/views-layout.md) | Coordinate spaces, View2D, View3D, navigation, resolved layout | Interaction |
-| [Coordinate transforms](specification/xform.md) | Coordinate mappings, projected views | Coordinates |
-| [Twin and secondary axes](specification/axes2.md) | Domain sharing, axis placement, secondary scales | Axes |
-| [3D axes](specification/axes3d.md) | Data boxes, camera-dependent guides | Axes |
-| [Polar guides](specification/polar-guides.md) | Radial and angular axes | Axes |
-| [Text markup](specification/text-markup.md) | Mathematical expressions, rendering constraints | Text |
-| [Explicit rectangle paints](specification/path-paint.md) | Ordered rectangle paint operations | Geometry |
-| [Atomic surface quads](specification/surface-quads.md) | Opaque planar 3D quads | Geometry |
+<span id="chapter-summary"></span>

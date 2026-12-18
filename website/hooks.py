@@ -52,8 +52,7 @@ def on_config(config, **kwargs):
         "Concepts": [("Concepts", "concepts.md")],
         "Developer guide": [
             ("Developer guide", "developer-guide.md"),
-            ("Release readiness", "release-readiness.md"),
-            ("Datoviz RC4 requests", "datoviz-rc4-requests.md"),
+            ("Frame data updates", "frame-updates.md"),
         ],
         "Reference": [("Reference", "reference.md")],
     }

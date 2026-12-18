@@ -4,6 +4,10 @@ The Graphics Server Protocol (GSP) is built around one idea: **one scene, two re
 
 This page explains the core ideas. The [specification](specification/index.md) is the normative reference. Where this page and the specification differ, the specification wins.
 
+- **Users** (authoring plots, for example via VisPy2): read the scene, semantics and views sections.
+- **Developers** (driving sessions from code): also read the capabilities and queries sections.
+- **Implementers** (writing producers or backends): read everything, then follow the specification rule by rule.
+
 ## Protocol contract versus implementation
 
 Keep two layers apart when reading GSP material:
@@ -20,13 +24,6 @@ GSP separates *what to draw* from *who draws it*.
 A **scene** describes what to draw. The project overview calls it an immutable snapshot that owns no window or native renderer. In the [scene model](specification/scene.md), the scene is semantic state built from accepted records, and it never holds backend handles.
 
 A **session** owns backend resources. It reports the capabilities it supports and carries out rendering or interaction. Closing a session releases its resources.
-
-The intended workflow follows from this split:
-
-1. Author a figure, for example with VisPy2.
-2. Inspect the resulting GSP scene. No window or renderer is needed for this.
-3. Open a backend session (Datoviz or Matplotlib) to render the scene.
-4. Close the session when finished.
 
 Scene state lives in a session. [Scene model](specification/scene.md) calls it "session-owned semantic state", and references must resolve within the relevant session state. The overview also says you can inspect a scene before opening a backend session. These two statements describe different things: what the scene contains, and where accepted state is held. Use the specification for the exact rules.
 
