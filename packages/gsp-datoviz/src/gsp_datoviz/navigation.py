@@ -30,6 +30,7 @@ from gsp.protocol import (
     zoom_view2d_about,
 )
 from gsp.protocol.view3d import (
+    Camera3D,
     Orbit3DPayload,
     Pan3DPayload,
     ResetView3DPayload,
@@ -73,7 +74,10 @@ if TYPE_CHECKING:
 
 _LOG = logging.getLogger(__name__)
 
-_GESTURE_START = (NavigationPointerEventKind.BUTTON_PRESS, NavigationPointerEventKind.WHEEL)
+_GESTURE_START = (
+    NavigationPointerEventKind.BUTTON_PRESS,
+    NavigationPointerEventKind.WHEEL,
+)
 
 # A resized target may differ from the event's logical size by rounding (for example a
 # framebuffer divided by a fractional content scale): compare within one logical pixel.
@@ -467,7 +471,6 @@ class _DatovizLiveView2DNavigation:
         if width <= 0.0 or height <= 0.0:
             return
         self.restore_reserve()
-        # A drag held across a resize would resume from a stale position: end it.
         self.adapter.handle_pointer_event(
             NavigationPointerEvent(
                 kind=NavigationPointerEventKind.BUTTON_RELEASE, x_px=0.0, y_px=0.0
@@ -641,6 +644,8 @@ class _DatovizLiveView3DNavigation:
         self.layout_snapshot_id = layout_snapshot_id
         self._panel_rect = self._initial_panel_rect()
         self._drag_last_px: tuple[float, float] | None = None
+        # Resolve orbit from the press pose so coalescing motion events cannot change roll.
+        self._orbit_anchor: tuple[Camera3D, tuple[float, float]] | None = None
         self._drag_mode: Literal["orbit", "pan"] | None = None
         self.subscription_id: Any = None
         self._closed = False
@@ -682,10 +687,16 @@ class _DatovizLiveView3DNavigation:
             height=float(self.renderer.resolved_canvas.host_logical_height),
         )
 
+    def _cancel_drag(self) -> None:
+        self._drag_last_px = None
+        self._drag_mode = None
+        self._orbit_anchor = None
+
     def close(self) -> None:
         """Unsubscribe from Datoviz pointer callbacks."""
         if self._closed:
             return
+        self._cancel_drag()
         unsubscribe = getattr(self.renderer.dvz, "dvz_input_unsubscribe", None)
         if unsubscribe is not None and self.subscription_id is not None:
             unsubscribe(self.router, self.subscription_id)
@@ -727,6 +738,7 @@ class _DatovizLiveView3DNavigation:
             "DVZ_INPUT_EVENT_SCALE",
             DVZ_INPUT_EVENT_SCALE,
         ):
+            self._cancel_drag()
             _invalidate_consumed_layout(self, input_event.content.scale, scale_only=True)
             self._request_frame()
 
@@ -735,6 +747,7 @@ class _DatovizLiveView3DNavigation:
         if self._closed or getattr(self.renderer, "_closed", False):
             return
         if self.layout_stale:
+            self._cancel_drag()
             return
         if self._refresh_panel_rect:
             _ = self.panel_rect
@@ -785,6 +798,7 @@ class _DatovizLiveView3DNavigation:
         """Update the live logical panel size from one Datoviz resize event."""
         if self._closed or getattr(self.renderer, "_closed", False):
             return
+        self._cancel_drag()
         if getattr(self.renderer, "consumed_layout_snapshot", None) is not None:
             _invalidate_consumed_layout(self, event)
             self._request_frame()
@@ -792,9 +806,6 @@ class _DatovizLiveView3DNavigation:
         width, height = _datoviz_resize_logical_size(event)
         if width <= 0.0 or height <= 0.0:
             return
-        # A drag held across a resize would resume from a stale position: end it.
-        self._drag_last_px = None
-        self._drag_mode = None
         if callable(getattr(self.renderer.dvz, "dvz_panel_resolve_frame", None)):
             # The native frame solves the new target after this callback: wait for it.
             self._pending_resize = _PendingResize(
@@ -820,10 +831,11 @@ class _DatovizLiveView3DNavigation:
             else:
                 return
             self._drag_last_px = (event.x_px, event.y_px)
+            self._orbit_anchor = (self.view3d.camera, self._drag_last_px)
             return
         if event.kind is NavigationPointerEventKind.BUTTON_RELEASE:
-            self._drag_last_px = None
-            self._drag_mode = None
+            self._apply_drag_event(event)
+            self._cancel_drag()
             return
         if event.kind is NavigationPointerEventKind.MOUSE_MOVE:
             self._apply_drag_event(event)
@@ -831,6 +843,7 @@ class _DatovizLiveView3DNavigation:
         if event.kind is NavigationPointerEventKind.WHEEL and event.scroll_steps != 0.0:
             if not inside_panel:
                 return
+            self._cancel_drag()
             embedded = _embedded_input(self.renderer)
             scale = _wheel_zoom_scale(
                 self.view3d, self.home_view3d, event.scroll_steps, embedded=embedded
@@ -852,6 +865,7 @@ class _DatovizLiveView3DNavigation:
 
     def reset_view(self) -> None:
         """Restore the home camera and projection of this panel."""
+        self._cancel_drag()
         self._apply_payload(
             View3DNavigationActionKind.RESET,
             ResetView3DPayload(
@@ -870,9 +884,14 @@ class _DatovizLiveView3DNavigation:
         if dx_px == 0.0 and dy_px == 0.0:
             return
         if self._drag_mode == "orbit":
+            anchor = self._orbit_anchor
+            if anchor is None:
+                self._cancel_drag()
+                return
+            camera, start = anchor
             self._apply_payload(
                 View3DNavigationActionKind.SET_CAMERA,
-                self._trackball_payload((last_x, last_y), (event.x_px, event.y_px)),
+                self._trackball_payload(start, (event.x_px, event.y_px), camera=camera),
             )
         else:
             self._apply_payload(
@@ -911,7 +930,11 @@ class _DatovizLiveView3DNavigation:
         self._request_frame()
 
     def _trackball_payload(
-        self, start: tuple[float, float], end: tuple[float, float]
+        self,
+        start: tuple[float, float],
+        end: tuple[float, float],
+        *,
+        camera: Camera3D,
     ) -> SetCamera3DPayload:
         rect = self.panel_rect
         consumed = getattr(self.renderer, "consumed_layout_snapshot", None)
@@ -924,7 +947,7 @@ class _DatovizLiveView3DNavigation:
             y = 2.0 * (point[1] - rect.y) / rect.height - 1.0
             return x, -y if top_left else y
 
-        return SetCamera3DPayload(trackball_camera3d(self.view3d.camera, ndc(start), ndc(end)))
+        return SetCamera3DPayload(trackball_camera3d(camera, ndc(start), ndc(end)))
 
     def _pan_payload_from_pixels(self, dx_px: float, dy_px: float) -> Pan3DPayload:
         rect = self.panel_rect

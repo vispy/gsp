@@ -8,6 +8,7 @@ from typing import Any
 
 from gsp import Scene
 from gsp.protocol import (
+    Camera3D,
     OrthographicProjection3D,
     Pan3DPayload,
     View3D,
@@ -19,9 +20,16 @@ from gsp.protocol import (
 from gsp.protocol.view3d import trackball_camera3d
 
 from ._axes3d import render_axes3d_guide
-from ._panel_state import _replace_resolved_panel, _set_panel_view_snapshot_id, _snapshot_for_panel
+from ._panel_state import (
+    _replace_resolved_panel,
+    _set_panel_view_snapshot_id,
+    _snapshot_for_panel,
+)
 from .layout import resolve_matplotlib_layout_snapshot
-from .protocol_renderer import MatplotlibProtocolRenderResult, _render_protocol_panel_visuals
+from .protocol_renderer import (
+    MatplotlibProtocolRenderResult,
+    _render_protocol_panel_visuals,
+)
 
 
 class _MatplotlibLiveView3DBinding:
@@ -42,6 +50,8 @@ class _MatplotlibLiveView3DBinding:
         self.closed = False
         self.layout_stale = False
         self._device_scale = float(getattr(result.figure.canvas, "device_pixel_ratio", 1.0))
+        # Resolve orbit from the press pose so coalescing motion events cannot change roll.
+        self._orbit_anchor: tuple[Camera3D, tuple[float, float]] | None = None
         self._drag: tuple[float, float, Any] | None = None
         self._size = tuple(result.figure.canvas.get_width_height())
         canvas = result.figure.canvas
@@ -53,6 +63,10 @@ class _MatplotlibLiveView3DBinding:
             canvas.mpl_connect("resize_event", self._resize),
             canvas.mpl_connect("close_event", self._close_event),
         )
+
+    def _cancel_drag(self) -> None:
+        self._drag = None
+        self._orbit_anchor = None
 
     def _active(self) -> bool:
         toolbar = getattr(self.result.figure.canvas, "toolbar", None)
@@ -72,7 +86,7 @@ class _MatplotlibLiveView3DBinding:
         if not self._active() or event.inaxes is not self.axes:
             return
         if event.dblclick:
-            self._drag = None
+            self._cancel_drag()
             self._accept(
                 replace(
                     self.view,
@@ -83,24 +97,30 @@ class _MatplotlibLiveView3DBinding:
             )
         elif event.button in (1, 3):
             self._drag = (event.x, event.y, event.button)
+            self._orbit_anchor = (self.view.camera, self._ndc(event.x, event.y))
 
     def _release(self, event: Any) -> None:
-        self._drag = None
+        if event.x is not None and event.y is not None:
+            self._move(event)
+        self._cancel_drag()
 
     def _move(self, event: Any) -> None:
-        if self._drag is None:
+        if self._drag is None or event.x is None or event.y is None:
             return
         if not self._active():
-            self._drag = None
+            self._cancel_drag()
             return
         x, y, button = self._drag
         self._drag = (event.x, event.y, button)
         if event.x == x and event.y == y:
             return
         if button == 1:
-            camera = trackball_camera3d(
-                self.view.camera, self._ndc(x, y), self._ndc(event.x, event.y)
-            )
+            anchor = self._orbit_anchor
+            if anchor is None:
+                self._cancel_drag()
+                return
+            camera_at_press, start = anchor
+            camera = trackball_camera3d(camera_at_press, start, self._ndc(event.x, event.y))
             self._accept(replace(self.view, camera=camera, revision=self.view.revision + 1))
         else:
             projection = self.view.projection
@@ -125,6 +145,7 @@ class _MatplotlibLiveView3DBinding:
 
     def _scroll(self, event: Any) -> None:
         if self._active() and event.inaxes is self.axes and event.step:
+            self._cancel_drag()
             self._accept(
                 zoom_view3d(self.view, Zoom3DPayload(scale=1.1 ** max(-20, min(20, event.step))))
             )
@@ -138,7 +159,7 @@ class _MatplotlibLiveView3DBinding:
             return
         self._size = size
         self._device_scale = scale
-        self._drag = None
+        self._cancel_drag()
         if self.result.layout_was_consumed:
             self.layout_stale = True
             refresh = getattr(self, "layout_refresh", None)
@@ -208,7 +229,7 @@ class _MatplotlibLiveView3DBinding:
     def close(self) -> None:
         if self.closed:
             return
-        self._drag = None
+        self._cancel_drag()
         for callback in self._callbacks:
             self.result.figure.canvas.mpl_disconnect(callback)
         self.closed = True
