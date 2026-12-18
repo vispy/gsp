@@ -156,18 +156,20 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
                 raise RetainedStructureError("retained point update cannot change source_indices")
             if before_visual.positions.shape[0] != after_visual.positions.shape[0]:
                 raise RetainedStructureError("update_point cannot change point count or dimension")
-    replacements = tuple(
-        replace(
-            b,
-            **{
-                f.name: getattr(a, f.name)
-                for f in fields(a)
-                if same_value(getattr(a, f.name), getattr(b, f.name))
-            },
-        )
-        for a, b in zip(old.visuals, proposed.visuals)
-        if not same_value(a, b)
-    )
+    # Compare each payload once. A changed position array used to be compared
+    # both when detecting the edit and when collecting reusable fields.
+    replacements: list[SceneVisual] = []
+    for before_visual, after_visual in zip(old.visuals, proposed.visuals, strict=True):
+        if before_visual is after_visual:
+            continue
+        attributes = fields(after_visual)
+        reused = {
+            field.name: getattr(before_visual, field.name)
+            for field in attributes
+            if same_value(getattr(before_visual, field.name), getattr(after_visual, field.name))
+        }
+        if len(reused) != len(attributes):
+            replacements.append(replace(after_visual, **reused))
     if any(isinstance(v, TextVisual) for v in replacements):
         raise RetainedStructureError(
             "retained 2D update cannot change text visuals; recreate the figure"

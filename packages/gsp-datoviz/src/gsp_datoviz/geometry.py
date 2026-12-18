@@ -41,11 +41,14 @@ from .colors import (
 def _positions_3d(
     positions: npt.NDArray[np.float32] | npt.NDArray[np.float64],
 ) -> npt.NDArray[np.float32]:
-    array = np.asarray(positions, dtype=np.float32)
-    if array.shape[1] == 3:
-        return np.ascontiguousarray(array)
-    zeros = np.zeros((array.shape[0], 1), dtype=np.float32)
-    return np.ascontiguousarray(np.column_stack([array, zeros]))
+    if positions.shape[1] == 3:
+        return np.ascontiguousarray(positions, dtype=np.float32)
+    # Cast directly into the final upload buffer, without an XY copy or a zero array.
+    xyz = np.empty((len(positions), 3), dtype=np.float32)
+    xyz[:, 0] = positions[:, 0]
+    xyz[:, 1] = positions[:, 1]
+    xyz[:, 2] = 0
+    return xyz
 
 
 def _adapt_visual_positions(

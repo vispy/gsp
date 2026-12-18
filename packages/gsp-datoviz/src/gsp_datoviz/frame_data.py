@@ -80,17 +80,18 @@ def prepare(scene: Scene, old: Scene, renderer: Any, canvas: ResolvedCanvas) -> 
                     )
                 )
                 attrs.append(("position", positions))
-            colors = _point_colors(visual, color_scales=renderer.color_scales)
+            alpha = None
             if (
                 visual.colors is not prior.colors
                 or visual.color_encoding is not prior.color_encoding
             ):
+                colors = _point_colors(visual, color_scales=renderer.color_scales)
                 attrs.append(("color", colors))
+                alpha = bool(np.any(colors[:, 3] < 255))
             if visual.sizes is not prior.sizes:
                 scale = 0.5 * (canvas.canvas_to_host_scale_x + canvas.canvas_to_host_scale_y)
                 diameters = _diameters_from_pixel_diameters(visual.sizes, len(visual.positions))
                 attrs.append(("diameter_px", np.ascontiguousarray(diameters * np.float32(scale))))
-            alpha = bool(np.any(colors[:, 3] < 255))
             payload = None
         elif isinstance(visual, PathVisual):
             assert isinstance(prior, PathVisual)

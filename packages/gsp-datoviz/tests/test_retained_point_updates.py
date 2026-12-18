@@ -164,3 +164,35 @@ def test_update_resets_blended_alpha_to_opaque(retained, monkeypatch):
     session.update_point(replace(point, colors=np.asarray([[0, 0, 255, 128]], np.uint8)))
     session.update_point(point)
     assert modes == [1, 0]
+
+
+def test_position_edit_reuses_color_and_alpha_then_allows_translucency(retained, monkeypatch):
+    from gsp_datoviz import frame_data
+
+    session, scene, point, _, dvz = retained
+    before = len(dvz.calls)
+    moved = replace(
+        point, positions=np.array([[0.5, 0.25]], np.float32), colors=point.colors.copy()
+    )
+    with monkeypatch.context() as patch:
+        patch.setattr(frame_data, "_point_colors", lambda *a, **kw: pytest.fail("repacked colors"))
+        session.update_scene_2d(replace(scene, visuals=(moved,)), expected_revision=0)
+    assert not any(c[0] == "set_alpha_mode" for c in dvz.calls[before:])
+    faded = replace(moved, colors=np.array([[255, 0, 0, 128]], np.uint8))
+    session.update_scene_2d(replace(scene, visuals=(faded,)), expected_revision=1)
+    assert any(c[0] == "set_alpha_mode" for c in dvz.calls[before:])
+    assert any(c[0] == "set_data" and c[2] == "color" for c in dvz.calls[before:])
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.float64])
+@pytest.mark.parametrize("dim", [2, 3])
+def test_position_packing_accepts_strided_arrays(dim, dtype):
+    from gsp_datoviz.geometry import _positions_3d
+
+    source = np.arange(60, dtype=dtype).reshape(10, 6)[::-1, :dim]
+    source.flags.writeable = False
+    result = _positions_3d(source)
+    assert result.dtype == np.float32 and result.flags.c_contiguous
+    np.testing.assert_array_equal(result[:, :dim], source.astype(np.float32))
+    if dim == 2:
+        np.testing.assert_array_equal(result[:, 2], 0)
