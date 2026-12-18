@@ -45,7 +45,15 @@ A scene is built from several kinds of entity. Each kind has its own chapter:
 - [Visuals](specification/visuals.md) cover the marks that are drawn, grouped into visual families.
 - [Views and layout](specification/views-layout.md) cover how drawing is arranged into panels and view space.
 
-These kinds share the same identifier and reference rules described above. This page gives no further detail on them. For exact field definitions, read the linked chapters.
+These kinds share the same identifier and reference rules described above.
+
+In the Python binding (`gsp.protocol.resources`), resources are frozen records that are validated when they are created:
+
+- `BufferResource` describes contiguous typed data with an `id`, `dtype`, `shape`, `byte_length` and at least one `usage` (`attribute`, `index`, `uniform`, `texture` or `readback`). Its mutability (`immutable`, `dynamic` or `stream`) defaults to immutable. Its locality (`client-memory`, `server-memory` or `external`) defaults to client memory. External resources must name an `external_source`. Non-contiguous buffers are rejected. If `data` is attached, its size must equal `byte_length`.
+- `Texture2D` holds an immutable RGBA8 image: a C-contiguous `uint8` NumPy array of shape `(H, W, 4)` with positive dimensions.
+- `AttributeSource` points a visual at attribute data inside a buffer. It uses `resource_id`, `dtype` and `shape`, a non-negative `offset_bytes` and an optional positive `stride_bytes`.
+
+These classes are one binding of the records, so their module layout is not part of the contract. For exact field definitions, read the linked chapters.
 
 ## Capabilities: plan before you execute
 

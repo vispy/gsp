@@ -13,6 +13,10 @@ defines alpha, ordering and failure behavior. This first profile is offscreen PN
 only on its own. `scene.frame_updates.v1` adds the synchronous frame boundary
 required for hosted navigation and resize.
 
+## Where protocol records fit
+
+The protocol records in `gsp-core` (`gsp.protocol.commands`, `gsp.protocol.resources` and `gsp.protocol.decoders`) sit between scenes and backends. Their structure is validated when they are constructed, and untrusted `.npy` bytes are checked against an explicit `S022NpyDecoderPolicy` before an array exists. Cross-record references, capability checks and execution belong to the session. The [developer guide](developer-guide.md#validation-and-application-lifecycle) describes these stages, the recommended reading order and worked examples. The adapter features below are session-level operations. They do not imply that a backend executes arbitrary `CommandBatch` records.
+
 ## Install and discover
 
 Before publication, install the exact candidate wheels together. Ordinary execution uses the installed runtime; source development requires explicit `GSP_DATOVIZ_SOURCE=/path/to/datoviz`.

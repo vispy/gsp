@@ -10,22 +10,13 @@ and camera mean in both.
 | You are… | Read | Skip |
 |---|---|---|
 | **Plotting data** (e.g. through VisPy2) | [Scenes](#scenes-inspect-before-you-render), [Sessions](#sessions-owned-by-the-caller), [Choosing a backend](#choosing-a-backend) | Specification pages, unless something surprises you |
-| **Writing or maintaining a backend** | [Protocol contract and implementation](#protocol-contract-and-implementation), [Checking capabilities](#checking-capabilities), then the [specification](specification/index.md) | — |
+| **Writing a producer or backend** | [Protocol contract and implementation](#protocol-contract-and-implementation), [Checking capabilities](#checking-capabilities), [Developer guide](developer-guide.md), then the [specification](specification/index.md) | — |
+
+New to the vocabulary? [Concepts](concepts.md) explains scenes, sessions,
+capabilities and queries in a few minutes.
 
 For a runnable start-to-finish example, see
 [Inspect a scene, then render it](index.md#inspect-a-scene-then-render-it).
-
-## Protocol contract and implementation
-
-GSP has two layers:
-
-- **Protocol contract**: what scenes, sessions and capabilities mean.
-  See [scene](specification/scene.md), [protocol](specification/protocol.md)
-  and [capabilities](specification/capabilities.md).
-- **Backend implementations**: what each backend supports. As the
-  [backend profiles](specification/backend-profiles.md) put it, profiles
-  "report implementation support; they do not redefine protocol semantics."
-
 
 ## Scenes: inspect before you render
 
@@ -74,6 +65,17 @@ you rely on a feature. A missing capability is a backend limit, not a change in
 meaning (see [Protocol contract and implementation](#protocol-contract-and-implementation)).
 Full rules: [capabilities](specification/capabilities.md) and
 [backend profiles](specification/backend-profiles.md).
+
+## Protocol contract and implementation
+
+GSP has two layers:
+
+- **Protocol contract**: what scenes, sessions and capabilities mean.
+  See [scene](specification/scene.md), [protocol](specification/protocol.md)
+  and [capabilities](specification/capabilities.md).
+- **Backend implementations**: what each backend supports. As the
+  [backend profiles](specification/backend-profiles.md) put it, profiles
+  "report implementation support; they do not redefine protocol semantics."
 
 ## Next steps
 

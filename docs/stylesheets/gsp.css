@@ -65,3 +65,30 @@
 @media(max-width:43em){.gsp-home{display:block}.gsp-home>h1{font-size:2.6rem;max-width:13ch}.gsp-home>.gsp-flow{min-height:0;margin-top:1.3rem;padding:1rem}.gsp-flow-step{padding:.6rem}.gsp-outputs{grid-template-columns:1fr}.md-typeset h1{overflow-wrap:anywhere}.md-typeset .md-button{padding:.55rem .7rem;font-size:.65rem}.md-typeset pre>code{font-size:.6rem}.gsp-home>.gsp-flow+p{padding:1rem}.md-typeset table:not([class]) td{padding:.6rem .7rem}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
 @media print{.gsp-home{display:block}.gsp-flow{break-inside:avoid}.gsp-home>h1{font-size:2rem}}
+
+/* Task shortcuts on the overview. */
+.gsp-home p:has(> .gsp-path) {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(12rem,100%),1fr));
+  gap:.75rem;
+  margin:0;
+}
+.gsp-home .gsp-path {
+  display:grid;
+  grid-template-columns:1fr auto;
+  align-content:start;
+  padding:1rem;
+  border:1px solid var(--md-default-fg-color--lightest);
+  background:var(--gsp-surface);
+  border-radius:.6rem;
+  font:700 .88rem/1.35 var(--gsp-display);
+}
+.gsp-home .gsp-path::before {
+  content:attr(title);
+  grid-column:1/-1;
+  color:var(--md-default-fg-color--light);
+  font:500 .68rem/1.5 var(--md-text-font);
+  margin-bottom:.4rem;
+}
+.gsp-home .gsp-path::after {content:"→"}
+.gsp-home .gsp-path:is(:hover,:focus-visible) {background:var(--gsp-wash);border-color:var(--gsp-teal)}

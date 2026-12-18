@@ -66,10 +66,16 @@ validation:
 nav:
   - Overview: index.md
   - Docs:
-    - User guide:
+    - User guide: user-guide.md
+    - Concepts: concepts.md
+    - Rendering:
       - Protocol and backends: protocol-and-backends.md
       - Retained 2D updates: retained-2d-updates.md
       - Path rendering: path-rendering.md
+    - Implementation:
+      - Developer guide: developer-guide.md
+      - Frame data updates: frame-updates.md
+      - Reference: reference.md
   - Examples: examples.md
   - Specification:
     - Overview: specification/index.md

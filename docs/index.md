@@ -20,6 +20,10 @@ renderer. A **session** owns backend resources, reports supported capabilities a
 executes rendering or interaction. You can inspect a scene before opening a session.
 Closing the session releases its resources.
 
+[User guide](user-guide.md){ .gsp-path title="Plotting data" }
+[Developer guide](developer-guide.md){ .gsp-path title="Writing a producer or backend" }
+[Reference](reference.md){ .gsp-path title="Chapters by task" }
+
 ## Inspect a scene, then render it
 
 Use an environment with VisPy2, `gsp-datoviz` and a compatible Datoviz runtime.
@@ -72,6 +76,8 @@ checks, queries and current limitations.
 
 | If you want to… | Continue with… |
 | --- | --- |
+| Learn the core ideas: scenes, sessions, capabilities and queries | [Concepts](concepts.md) |
+| Find the reading path for your role | [User guide](user-guide.md) |
 | Use GSP beneath a Python application | [Protocol and backends](protocol-and-backends.md) |
 | Update a retained 2D scene | [Retained 2D updates](retained-2d-updates.md) |
 | Choose a representation for dense lines | [Path rendering](path-rendering.md) |

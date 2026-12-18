@@ -2,6 +2,17 @@
 
 This chapter defines the transport-independent GSP 0.2 execution lifecycle. Python classes are one binding of these records; their module layout is not protocol semantics.
 
+## Lifecycle at a glance
+
+This summary is not normative. The labeled `GSP-LIFE-NNN` requirements in the sections below take precedence.
+
+1. **Negotiate.** The producer initializes a session. Initialization returns the negotiated version, a session identifier and a capability snapshot. Until initialization succeeds, initialize is the only permitted operation. See [Version and compatibility](#version-and-compatibility), [Initialization](#initialization) and [Session state machine](#session-state-machine).
+1. **Mutate.** The producer submits ordered command batches to the active session. Each batch is validated in full before any mutation, and is either committed or rejected as a whole. See [Commands and batches](#commands-and-batches).
+1. **Execute.** Each accepted mutation advances the scene revision. A frame binds one exact revision, and results and queries derived from that frame report its snapshot. See [Execution](#execution).
+1. **Close.** Shutdown is ordered after previously accepted work and releases session state. See [Shutdown](#shutdown).
+
+Every outcome maps to a class in the [failure taxonomy](#failure-taxonomy).
+
 ## Version and compatibility
 
 The protocol version is the pair `(major, minor)`. GSP 0.2 has major `0` and minor `2`.
@@ -103,6 +114,23 @@ The server must reject a batch for another session. A rejected `CommandResult` m
 
 `accepted` means the semantic operation committed. `rejected` means validation or capability planning prevented execution. `failed` means execution began but the adapter/backend could not complete it. Backend crashes and timeouts are failures, never unsupported results.
 
+### Worked sequence example
+
+This example is non-normative. It assumes a starting sequence of zero, and `r` stands for the scene revision before the first accepted mutation.
+
+```text
+initialize                              -> ACTIVE session s1, capability snapshot; next sequence 0
+batch s1 #0 [create-resource, create-visual]
+                                        -> accepted; scene_revision > r
+batch s1 #2 [update-visual]             -> rejected: skipped sequence; next sequence is still 1
+batch s1 #1 [update-visual, bad field]  -> rejected: validation; nothing in the batch is applied;
+                                           next sequence is still 1
+batch s1 #1 [update-visual]             -> accepted; scene revision increases again
+batch s1 #2 [submit-frame]              -> frame bound to that exact scene revision
+batch s1 #3 [shutdown]                  -> ordered after batches #0 to #2; session CLOSED
+batch s1 #4 [update-visual]             -> error: submission after close is never a no-op
+```
+
 ## Execution
 
 Scene mutations establish semantic state. A frame operation requests execution or presentation of that state. Rendering must not silently reinterpret unsupported fields. Implementations may lower records eagerly or retain them internally, provided advertised semantics remain stable.
@@ -143,4 +171,4 @@ Shutdown closes the active session and releases its session-scoped state. Furthe
 All diagnostics use the schema in [Capabilities and diagnostics](capabilities.md) and stable codes from [Registries](registries.md).
 
 !!! note "Current implementation boundary"
-    The Python package implements these records and the in-process transport contract. It does not yet ship a complete Matplotlib or Datoviz server that executes every command category end to end.
+    The Python package implements these records and the in-process transport contract. It does not yet ship a complete Matplotlib or Datoviz server that executes every command category end to end. This implementation coverage neither narrows nor defines the protocol obligations in this chapter.

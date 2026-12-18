@@ -40,30 +40,6 @@ def on_files(files, config, **kwargs):
 def on_config(config, **kwargs):
     if os.environ.get("GSP_PRIVATE_WHITEPAPER"):
         config["nav"].insert(-1, {"Whitepaper": "assets/gsp-whitepaper.pdf"})
-    # New editorial chapters may land independently, without breaking the old URLs.
-    docs = Path(config["docs_dir"])
-    groups = {
-        "User guide": [
-            ("User guide", "user-guide.md"),
-            ("Protocol and backends", "protocol-and-backends.md"),
-            ("Retained 2D updates", "retained-2d-updates.md"),
-            ("Path rendering", "path-rendering.md"),
-        ],
-        "Concepts": [("Concepts", "concepts.md")],
-        "Developer guide": [
-            ("Developer guide", "developer-guide.md"),
-            ("Frame data updates", "frame-updates.md"),
-        ],
-        "Reference": [("Reference", "reference.md")],
-    }
-    chapters = []
-    for label, entries in groups.items():
-        present = [{name: path} for name, path in entries if (docs / path).exists()]
-        if present:
-            chapters.append({label: present})
-    config["nav"][1] = {"Docs": chapters}
-    if (docs / "examples.md").exists():
-        config["nav"][2] = {"Examples": "examples.md"}
     return config
 
 

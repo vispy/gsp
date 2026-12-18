@@ -56,6 +56,21 @@ Nearest and linear filtering are accepted for textured meshes. Repeat wrapping, 
 
 `GSP-DATA-006`: protocol acceptance of `Texture2D` does not imply renderer support for any material. The visual/material capability is negotiated independently.
 
+### Python constructor validation order
+
+`Texture2D.__post_init__` runs these checks in this exact order. The first failing check raises and no later check runs.
+
+| Step | Check | Exception | Diagnostic
+|---:|---|---|---|
+| 1 | `validate_id(id)` | `TypeError` or `ValueError` | Identifier error from `validate_id`
+| 2 | `format` is a `Texture2DFormat` instance | `TypeError` | `texture2d_invalid_resource: format must be a Texture2DFormat`
+| 3 | `format is Texture2DFormat.RGBA8` | `ValueError` | `texture2d_invalid_resource: only rgba8 is accepted`
+| 4 | `image` is a `numpy.ndarray` | `TypeError` | `texture2d_invalid_resource: image must be a numpy array`
+| 5 | `image.dtype == uint8` | `TypeError` | `texture2d_invalid_resource: image must have dtype uint8`
+| 6 | `image.ndim == 3` and `image.shape[2] == 4` | `ValueError` | `texture2d_invalid_resource: image must have shape (H, W, 4)`
+| 7 | `shape[0] > 0` and `shape[1] > 0` | `ValueError` | `texture2d_invalid_resource: image dimensions must be positive`
+| 8 | `image.flags.c_contiguous` | `ValueError` | `texture2d_invalid_resource: image must be contiguous` |
+
 ## Data locality
 
 Locality is explicit. A backend must not perform network, filesystem, decoder, or extension execution merely because a descriptor contains a URL or path. Security and credential policies are validated before materialization.

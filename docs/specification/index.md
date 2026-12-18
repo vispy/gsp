@@ -15,6 +15,30 @@ The requirement registry at `specs/requirements/requirements.json` records accep
 !!! warning "Specification detail gaps"
     Do not infer that an omitted field or rule has been removed. A missing field or rule in a chapter is an open documentation gap, not evidence that the behavior was removed. A breaking removal requires an explicit disposition in the requirement registry.
 
+## Implementer path
+
+This section is a suggested reading and build order. It is not normative. It does not define conformance levels, and it adds no obligations. The labeled requirements in each chapter remain authoritative.
+
+**First slice.** Start with a session that can be initialized, accept command batches, and shut down. Validate every record against the [protocol lifecycle](protocol.md). Then let the session draw one resource-backed visual and advertise only what it supports.
+
+1. Negotiate a version and return a session identifier and a `CapabilitySnapshot` (`GSP-LIFE-001` to `GSP-LIFE-004`).
+1. Enforce the session state machine. Accept ordered batches with strictly increasing sequences. Validate a whole batch before any mutation (`GSP-LIFE-005` to `GSP-LIFE-007`).
+1. Return `accepted`, `rejected`, or `failed` results with diagnostics, and shut down deterministically (`GSP-LIFE-009`, `GSP-LIFE-010`).
+1. Create one buffer and one visual family, and submit a frame bound to a scene revision (`GSP-LIFE-008`).
+
+Any feature outside this slice must be reported in the capability snapshot as unsupported or adapted. It must not be silently ignored.
+
+**Progression.** Expand the slice in this order. Each step builds on the identities and snapshots defined by the previous ones.
+
+1. **Identity.** Use identifiers, panels, views and state relationships from the [scene model](scene.md), and the stable codes in the [registries](registries.md).
+1. **Resources.** Add buffers, textures, data locality and virtual sources from [resources and data](resources.md), with their revisions.
+1. **Lifecycle.** Add complete revision tracking, frame submission and the failure taxonomy from the [protocol lifecycle](protocol.md).
+1. **Capabilities.** Advertise strict, adapted, partial or absent support for each feature, and emit adaptation diagnostics as described in [capabilities and diagnostics](capabilities.md).
+1. **Queries.** Add panel queries and readback from [queries and readback](queries.md). Query capabilities are advertised separately from rendering capabilities, and every result is bound to its frame snapshot.
+1. **Backend profiles.** Compare your posture with the [backend profiles](backend-profiles.md). These profiles record implementation evidence only. They do not redefine protocol obligations.
+
+The Python packages are one binding of these records. Which commands the current Python implementation executes says nothing about what the protocol requires.
+
 ## How to read it
 
 The words **must**, **must not**, **should**, and **may** describe requirements. Protocol acceptance and backend implementation are independent:
