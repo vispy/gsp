@@ -164,3 +164,13 @@ def test_unuploaded_and_replaced_ineligible_draws_never_reuse_certificate():
     r.visuals[bad.id] = native
     assert "strictly positive" in draw_diagnostic(replace(s, visuals=(bad,)), query(), r)
     assert "matching uploaded" in draw_diagnostic(s, query(), r)
+
+
+def test_datalim_rendering_does_not_expand_pick_profile():
+    from gsp.protocol import AspectAdjustable, AspectPolicy
+
+    s = scene()
+    view = replace(
+        s.views2d[0], aspect_policy=AspectPolicy.EQUAL, aspect_adjustable=AspectAdjustable.DATALIM
+    )
+    assert "automatic aspect" in diagnostic(replace(s, views2d=(view,)), query())

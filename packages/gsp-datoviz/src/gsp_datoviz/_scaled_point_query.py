@@ -44,6 +44,8 @@ def diagnostic(
         or scene.colorbar_guides
     ):
         return "scaled point picking requires one point visual without guides or other occluders"
+    if scene.views2d[0].constrains_plot_box:
+        return "scaled point picking requires automatic aspect"
     visual = scene.visuals[0]
     if (
         not isinstance(visual, PointVisual)

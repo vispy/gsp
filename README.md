@@ -61,11 +61,10 @@ features and adaptations openly rather than hiding them.
 ## Install (alpha, local wheels)
 
 You need Python 3.13 or newer. Use a clean virtual environment. From this repository, with
-VisPy2 checked out next to it, build the wheels:
+VisPy2 checked out next to it, build into an empty or new `../wheels` directory.
 
 ```console
 python -m pip install "build>=1,<2"
-mkdir -p ../wheels
 python -m build --wheel --outdir ../wheels packages/gsp-core
 python -m build --wheel --outdir ../wheels packages/gsp-datoviz
 python -m build --wheel --outdir ../wheels packages/gsp-matplotlib
@@ -75,14 +74,14 @@ python -m build --wheel --outdir ../wheels ../vispy2
 Add the Datoviz 0.4.0rc4 wheel for your platform to that new directory, then install all the wheels:
 
 ```console
-python -m pip install ../wheels/*.whl
+python -m pip install --find-links ../wheels "vispy2[datoviz,matplotlib]==2.0.0a1" "datoviz==0.4.0rc4" "matplotlib==3.11.2"
+python -m pip check
 ```
 
 Notes:
 
 - GPU rendering also needs a working Vulkan driver.
-- The Datoviz adapter accepts `datoviz>=0.4.0rc3,<0.5`, but newer features need a later
-  development wheel. See
+- Use Datoviz 0.4.0rc4 for this alpha. RC3 lacks features used by the examples. See
   [Matching the Datoviz runtime](docs/release-readiness.md#matching-the-datoviz-runtime).
 - To use a Datoviz source checkout, set `GSP_DATOVIZ_SOURCE` to its path.
 

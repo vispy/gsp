@@ -3,7 +3,7 @@
 `query.points.zoom_scale.identity.v1` identifies a narrow native picking profile.
 Use a Datoviz session with one ordinary PointVisual
 with opaque direct colors and strictly positive diameters, one linear 2D DATA
-view/panel, native layout and unit device scale. The existing zoom-scale scene
+view/panel with automatic aspect, native layout and unit device scale. The existing zoom-scale scene
 restrictions still apply. No guides, figure layers or other visual occluders may
 be present. Builtin markers, zero-size points, transparent/scalar colors and
 other combinations remain explicitly unsupported.

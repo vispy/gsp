@@ -53,8 +53,8 @@ At current positive spans `(cx, cy)`, magnification is the geometric mean of
 exponent, then clamped. Implementations evaluate in log space. No invalid span
 silently falls back to identity. Marker stroke and antialias margins stay fixed.
 
-This version supports one unlinked linear 2D DATA view with automatic aspect,
-one panel, no extra visual transform, and ordinary builtin marker shapes.
+This version supports one unlinked linear 2D DATA view with automatic aspect
+or a fixed data aspect adjusted through the limits (`DATALIM`), one panel, no extra visual transform, and ordinary builtin marker shapes.
 Other topologies fail before resource creation when enabled. Authored sizes
 stay unchanged, including zero diameters; home spans survive scene snapshots.
 A backend must expose `visual.diameter_zoom_scale.v1` or reject opt-in.

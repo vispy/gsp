@@ -75,13 +75,15 @@ def validate_zoom_scale_scene(scene: Scene) -> None:
     """Reject unsupported topology before an adapter creates resources."""
     if not has_zoom_scale(scene):
         return
-    from .protocol import PointVisual, MarkerVisual, MarkerSymbol
+    from .protocol import AspectAdjustable, PointVisual, MarkerVisual, MarkerSymbol
 
     if len(scene.views2d) != 1 or scene.views3d or len(scene.panels) != 1 or scene.view2d_links:
         raise ValueError("zoom scaling requires one unlinked 2D view and panel")
     view = scene.views2d[0]
-    if view.constrains_plot_box:
-        raise ValueError("zoom scaling requires automatic aspect policy")
+    if view.box_aspect is not None or (
+        view.fixed_aspect and view.aspect_adjustable is not AspectAdjustable.DATALIM
+    ):
+        raise ValueError("zoom scaling requires automatic aspect or adjustable data limits")
     for visual in scene.visuals:
         if isinstance(visual, (PointVisual, MarkerVisual)) and visual.zoom_scale.zoom_scale:
             if isinstance(visual, MarkerVisual) and isinstance(visual.shape, MarkerSymbol):

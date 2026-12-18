@@ -113,3 +113,21 @@ def test_retained_range_only_accepts_but_visual_changes_refuse():
     assert result.visuals[0] is visual
     with pytest.raises(ValueError, match="unchanged visual"):
         prepare_retained_2d_update(scene, replace(zoomed, visuals=(replace(visual, sizes=9),)))
+
+
+def test_fixed_aspect_zoom_uses_limit_spans_and_rejects_box_adjustment():
+    from gsp.protocol import AspectAdjustable, AspectPolicy
+
+    scene, visual, view = scene_for()
+    equal = replace(
+        view, aspect_policy=AspectPolicy.EQUAL, aspect_adjustable=AspectAdjustable.DATALIM
+    )
+    replace(scene, views2d=(equal,))
+    zoom = replace(equal, x_range=(-0.25, 0.25), y_range=(-0.25, 0.25))
+    assert diameter_scale(visual, zoom) == 2
+    for constrained in (
+        replace(equal, aspect_adjustable=AspectAdjustable.BOX),
+        replace(view, box_aspect=1.0),
+    ):
+        with pytest.raises(ValueError, match="automatic aspect"):
+            replace(scene, views2d=(constrained,))
