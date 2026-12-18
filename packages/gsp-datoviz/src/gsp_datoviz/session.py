@@ -1097,6 +1097,20 @@ class DatovizSession:
         if not isinstance(request, QueryRequest):
             raise TypeError("query() requires a QueryRequest")
         scene, renderer = self._query_target(scene_id)
+        from gsp.zoom_scale import has_zoom_scale
+
+        if has_zoom_scale(scene):
+            from ._scaled_point_query import diagnostic
+
+            reason = diagnostic(scene, request, renderer)
+            if reason is None and (
+                renderer.consumed_layout_snapshot is not None
+                or renderer.resolved_canvas.device_scale_x != 1
+                or renderer.resolved_canvas.device_scale_y != 1
+            ):
+                reason = "scaled point picking requires native layout and unit device scale"
+            if reason is not None:
+                return _unsupported_query_result(request, reason)
         if getattr(renderer, "track_proof", None) is not None:
             return _unsupported_query_result(request, "plot tracks have no query capability")
         if request.panel_id not in _scene_panel_ids(scene):

@@ -107,6 +107,12 @@ def _hash_value(digest: _Hash, value: object) -> None:
                 and field.name in ("coverage", "paint_operations", "paint_revision")
             ):
                 continue
+            # The identity zoom rule preserves existing scene digests exactly.
+            if isinstance(value, (PointVisual, MarkerVisual)) and field.name == "zoom_scale":
+                from .zoom_scale import ZoomScale
+
+                if value.zoom_scale == ZoomScale():
+                    continue
             # Legacy points always used source-over. Only opt-in blends change identity.
             if (
                 isinstance(value, PointVisual)
@@ -270,6 +276,10 @@ def prepare_color_scene_update(
         raise ValueError("color update has a stale or invalid expected_revision")
     if not isinstance(old, Scene) or not isinstance(proposed, Scene):
         raise TypeError("color update requires Scene snapshots")
+    from .zoom_scale import has_zoom_scale
+
+    if has_zoom_scale(old) or has_zoom_scale(proposed):
+        raise ValueError("zoom-scaled color replacements require a fresh scene render")
     _require_explicit_mutation_layout(old)
     _require_explicit_mutation_layout(proposed)
     _validate_color_graph(old)

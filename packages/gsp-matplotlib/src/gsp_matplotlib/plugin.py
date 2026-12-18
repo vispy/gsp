@@ -22,6 +22,7 @@ _CAPABILITIES = frozenset(
         "output.file",
         "scene.update.points.v1",
         "visual.points",
+        "visual.diameter_zoom_scale.v1",
         "visual.markers",
         "visual.segments",
         "visual.paths",

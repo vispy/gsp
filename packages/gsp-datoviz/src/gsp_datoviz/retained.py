@@ -55,6 +55,13 @@ def update(
     session: DatovizSession, proposed: Scene, expected_revision: int, scene_id: str | None
 ) -> int:
     old, renderer = target(session, scene_id)
+    from gsp.zoom_scale import has_zoom_scale
+
+    if (has_zoom_scale(old) or has_zoom_scale(proposed)) and (
+        len(old.visuals) != len(proposed.visuals)
+        or any(a is not b for a, b in zip(old.visuals, proposed.visuals))
+    ):
+        raise ValueError("zoom-scaled retained updates require unchanged visual objects")
     if any(view.constrains_plot_box for view in (*old.views2d, *proposed.views2d)):
         raise ValueError(
             "GSP_VIEW2D_ASPECT_UNSUPPORTED: Datoviz resolves fixed aspect once at render; "

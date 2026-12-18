@@ -164,6 +164,9 @@ if TYPE_CHECKING:
 
 def add_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -> Any:
     """Create and attach a Datoviz point visual."""
+    from ._zoom_scale import prepare_scale, retain_scale
+
+    scale = prepare_scale(self, visual, "point")
     if visual.blend == "additive" and self.view3d is None:
         raise DatovizV04Unsupported(
             "Additive points require a 3D panel. Ordered 2D panels use source-over blending."
@@ -221,6 +224,7 @@ def add_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -> A
             z_layer=self.grid_band,
         ),
     )
+    retain_scale(self, visual, dvz_visual, "point", scale)
     self.visuals[visual.id] = dvz_visual
     self._retain_view2d_position_upload(
         visual.id,
@@ -243,6 +247,9 @@ def add_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -> A
             valid=visual.color_encoding.valid,
             invalid_reasons=visual.color_encoding.invalid_reasons,
         )
+    from ._scaled_point_query import certify_uploaded_draw
+
+    certify_uploaded_draw(self, visual, dvz_visual)
     return dvz_visual
 
 
@@ -539,6 +546,9 @@ def update_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -
     if native_visual is None:
         raise ValueError(f"unknown retained point visual {visual.id!r}")
 
+    if visual.zoom_scale.zoom_scale or visual.id in self._diameter_scale_draws:
+        raise DatovizV04Unsupported("zoom-scaled point replacements require a fresh scene render")
+
     positions = _positions_3d(
         _adapt_visual_positions(
             visual.id,
@@ -602,6 +612,9 @@ def update_point_visual(self: DatovizV04ProtocolRenderer, visual: PointVisual) -
 
 def add_marker_visual(self: DatovizV04ProtocolRenderer, visual: MarkerVisual) -> Any:
     """Create and attach a Datoviz marker visual."""
+    from ._zoom_scale import prepare_scale, retain_scale
+
+    scale = prepare_scale(self, visual, "marker")
     if isinstance(visual.shape, MarkerSymbol):
         if visual.shape.kind == "path":
             from ._distance_marker import add_distance_marker
@@ -666,6 +679,7 @@ def add_marker_visual(self: DatovizV04ProtocolRenderer, visual: MarkerVisual) ->
             z_layer=self.grid_band,
         ),
     )
+    retain_scale(self, visual, dvz_visual, "marker", scale)
     self.visuals[visual.id] = dvz_visual
     self._retain_view2d_position_upload(
         visual.id,

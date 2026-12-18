@@ -934,6 +934,10 @@ from .text import (
 class DatovizV04ProtocolRenderer:
     """Minimal point/image renderer using Datoviz v0.4 top-level functions."""
 
+    _scaled_point_query_draws: dict[str, tuple[Any, Any, str | None]] = field(
+        default_factory=dict, init=False
+    )
+    _diameter_scale_draws: dict[str, tuple[Any, Any, Any]] = field(default_factory=dict, init=False)
     track_proof: Any = field(default=None, init=False)
     marker_pick_radius_px: float = field(default=DEFAULT_MARKER_PICK_RADIUS_PX, init=False)
     stock_scene: bool = field(default=False, init=False)
@@ -2093,6 +2097,9 @@ class DatovizV04ProtocolRenderer:
             from ._calendar import local_view
 
             local_view(view, self.calendar_plans, dvz=self.dvz)
+        from ._zoom_scale import update_scales
+
+        update_scales(self, view)
         self.view = view
         panel_view = self.apply_datoviz_data_view2d(view)
         self.update_view2d_axes(view)

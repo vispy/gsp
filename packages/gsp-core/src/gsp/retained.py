@@ -122,6 +122,13 @@ def prepare_retained_2d_update(old: Scene, proposed: Scene) -> Scene:
     """
     require_retained_2d(old)
     require_retained_2d(proposed)
+    from .zoom_scale import has_zoom_scale
+
+    if (has_zoom_scale(old) or has_zoom_scale(proposed)) and (
+        len(old.visuals) != len(proposed.visuals)
+        or any(a is not b for a, b in zip(old.visuals, proposed.visuals))
+    ):
+        raise ValueError("zoom-scaled retained updates require unchanged visual objects")
     for f in fields(old):
         if f.name not in ("visuals", "views2d") and not same_value(
             getattr(old, f.name), getattr(proposed, f.name)

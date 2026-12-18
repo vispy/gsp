@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from gsp.zoom_scale import diameter_scale
+
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 import math
@@ -1137,6 +1139,11 @@ def render_point_visual(
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
 ) -> matplotlib.collections.PathCollection:
     """Render a protocol point visual; DATA positions3d project through the View3D."""
+    factor = diameter_scale(visual, view)
+    if factor != 1:
+        from dataclasses import replace
+
+        visual = replace(visual, sizes=visual.sizes * factor)
     if visual.blend == "additive":
         raise NotImplementedError(
             "Matplotlib cannot render additive point blending. Use blend='source_over' for print."
@@ -1886,6 +1893,11 @@ def render_marker_visual(
     transform_resources: Mapping[str, AffineTransform2DResource] | None = None,
 ) -> tuple[matplotlib.collections.PathCollection, ...]:
     """Render a protocol marker visual; DATA positions3d project through the View3D."""
+    factor = diameter_scale(visual, view)
+    if factor != 1:
+        from dataclasses import replace
+
+        visual = replace(visual, sizes=visual.sizes * factor)
     offsets, transform, _ = _render_line_point_positions(
         axes, visual, visual.positions, view, view3d, transform_resources
     )

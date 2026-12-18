@@ -140,6 +140,9 @@ class Scene:
             "transforms",
         ):
             object.__setattr__(self, name, tuple(getattr(self, name)))
+        from .zoom_scale import validate_zoom_scale_scene
+
+        validate_zoom_scale_scene(self)
         validate_stock_marker_scene_inputs(self.visuals, self.views2d, self.attachments)
         validate_id(self.id)
         background = tuple(float(v) for v in self.background_rgba)

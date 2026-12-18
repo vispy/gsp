@@ -59,6 +59,8 @@ def prepare_point_update(scene: Scene, visual: PointVisual) -> Scene:
     existing = next((item for item in scene.visuals if item.id == visual.id), None)
     if not isinstance(existing, PointVisual):
         raise ValueError(f"unknown retained point visual {visual.id!r}")
+    if existing.zoom_scale.zoom_scale or visual.zoom_scale.zoom_scale:
+        raise ValueError("zoom-scaled point replacements require a fresh scene render")
     attachment = scene.attachment_for_visual(visual.id)
     if not attachment.visible:
         raise ValueError("update_point does not support hidden attachments")

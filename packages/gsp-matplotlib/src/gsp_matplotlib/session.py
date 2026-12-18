@@ -209,6 +209,10 @@ class MatplotlibSession:
         self._require_open()
         if not isinstance(scene, Scene):
             raise TypeError("render() requires a gsp.Scene")
+        from gsp.zoom_scale import has_zoom_scale
+
+        if interactive_frames and has_zoom_scale(scene):
+            raise NotImplementedError("zoom-scaled Matplotlib scenes support static export only")
         from ._calendar import preflight_calendar
 
         from gsp.protocol.plot_tracks import PlotTrackLayoutV1
@@ -492,7 +496,7 @@ class MatplotlibSession:
                     "_gsp_rectangle_state",
                     bind_rectangles(scene, result, layout_snapshot),
                 )
-            for view2d in () if scene.figure_layers else scene.views2d:
+            for view2d in () if scene.figure_layers or has_zoom_scale(scene) else scene.views2d:
                 if projected_view(view2d):
                     # ARCH-XFORM-1 v1: no live navigation on projected views.
                     continue
@@ -829,6 +833,10 @@ class MatplotlibSession:
         frame_outcome: FrameOutcomeHandler | None = None,
         **kwargs: Any,
     ) -> MatplotlibProtocolRenderResult:
+        from gsp.zoom_scale import has_zoom_scale
+
+        if has_zoom_scale(scene):
+            raise NotImplementedError("zoom-scaled Matplotlib scenes support static export only")
         from gsp.protocol.plot_tracks import PlotTrackLayoutV1
 
         if isinstance(scene.panel_layout, PlotTrackLayoutV1):
@@ -884,6 +892,10 @@ class MatplotlibSession:
         if not isinstance(request, QueryRequest):
             raise TypeError("query() requires a QueryRequest")
         scene, result = self._query_target(scene_id)
+        from gsp.zoom_scale import has_zoom_scale
+
+        if has_zoom_scale(scene):
+            return unsupported_query_result(request, "zoom-scaled scene queries are unsupported")
         if getattr(self, "_track_proof", None) is not None:
             return unsupported_query_result(
                 request, diagnostic="plot tracks have no query capability"

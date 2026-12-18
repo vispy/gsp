@@ -27,7 +27,7 @@ Screen-space widths and sizes are logical pixels unless a specific contract stat
 | `GSP-VIS-001` | Numeric position, size, angle, width, UV, normal, and scalar arrays contain finite values unless a family explicitly defines a sentinel encoding.
 | `GSP-VIS-002` | Array cardinalities are exact. Broadcasting is limited to fields explicitly documented as scalar-or-per-item.
 | `GSP-VIS-003` | RGBA8 uses four `uint8` channels in red, green, blue, alpha order. Floating colors, where accepted, are finite and within `[0,1]`; implicit clipping is invalid.
-| `GSP-VIS-004` | Screen-space values are logical-pixel lengths or diameters, not backend area units or device pixels. Negative widths and sizes are invalid.
+| `GSP-VIS-004` | Screen-space values are logical-pixel lengths or diameters, not backend area units or device pixels. Negative widths and sizes are invalid. Point and builtin marker diameters may opt into the `ZoomScale` multiplier described below; zero exponent preserves fixed logical-pixel sizes.
 | `GSP-VIS-005` | An unsupported field produces rejection or an advertised adaptation; silently dropping it is forbidden. |
 
 ## Points and markers
@@ -41,6 +41,28 @@ Screen-space widths and sizes are logical pixels unless a specific contract stat
 `VectorVisual` represents independent straight vectors. Positions and vectors are matching finite `(N,2)` or `(N,3)` float arrays; every vector is nonzero. `scale` and `anchor` resolve canonical tail/head endpoints before backend lowering. Colors are uniform or per-item RGBA, widths are strictly positive logical pixels, and start/end caps use the registered six-value cap vocabulary. DATA-space `(N,3)` vectors require `View3D`.
 
 `PrimitiveVisual` is a bounded geometry escape hatch for point lists, line lists, line strips, triangle lists, and triangle strips. It contains positions, colors, and an optional flat public vertex-index stream, but no shader, pipeline, material, depth, culling, instancing, restart, adjacency, normals, textures, or native-handle fields. Topology cardinality is validated against the effective stream after optional indexing.
+
+### Optional diameter zoom rule
+
+`PointVisual` and builtin `MarkerVisual` accept keyword-only `zoom_scale: ZoomScale`.
+The immutable rule contains `zoom_scale` (finite exponent, default `0`),
+`min_scale=.5`, `max_scale=4`, and positive finite `home_spans=(2, 2)`.
+Bounds constrain the multiplier, contain identity, and satisfy `0 < min <= 1 <= max`.
+At current positive spans `(cx, cy)`, magnification is the geometric mean of
+`(home_x/cx, home_y/cy)`; the diameter multiplier is magnification raised to the
+exponent, then clamped. Implementations evaluate in log space. No invalid span
+silently falls back to identity. Marker stroke and antialias margins stay fixed.
+
+This version supports one unlinked linear 2D DATA view with automatic aspect,
+one panel, no extra visual transform, and ordinary builtin marker shapes.
+Other topologies fail before resource creation when enabled. Authored sizes
+stay unchanged, including zero diameters; home spans survive scene snapshots.
+A backend must expose `visual.diameter_zoom_scale.v1` or reject opt-in.
+Unsupported operations fail explicitly: scene queries outside a separately accepted native identity profile, retained visual value
+replacement and Matplotlib interactive display require a fresh supported path.
+Datoviz retained range-only navigation changes per-draw scalars; static exports
+evaluate once from the snapshot's current view. An authored home reset requires
+rendering a fresh scene. Device scaling applies once after logical diameters.
 
 ### PointVisual
 

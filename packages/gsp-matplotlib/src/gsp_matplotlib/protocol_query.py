@@ -547,6 +547,8 @@ def _query_point_visual(
     view: View2D | None,
     transform_resources: Mapping[str, AffineTransform2DResource] | None,
 ) -> QueryResult | None:
+    if visual.zoom_scale.zoom_scale:
+        return unsupported_query_result(request, "zoom-scaled queries are unsupported")
     source_positions = visual.positions[:, :2]
     positions = transformed_positions(visual.positions, visual.transform, transform_resources)
     sizes = (
@@ -653,6 +655,8 @@ def _query_marker_visual(
 
     Sizes are screen pixels, so any other footprint test needs the drawn viewport.
     """
+    if visual.zoom_scale.zoom_scale:
+        return unsupported_query_result(request, "zoom-scaled queries are unsupported")
     positions = transformed_positions(visual.positions, visual.transform, transform_resources)
     sizes = np.broadcast_to(np.asarray(visual.sizes).reshape(-1), len(positions))
     drawn = np.flatnonzero(sizes > 0)

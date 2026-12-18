@@ -25,6 +25,8 @@ _DECLARED_CAPABILITIES = frozenset(
         "visual.paths",
         "visual.pixels",
         "visual.points",
+        "visual.diameter_zoom_scale.v1",
+        "query.points.zoom_scale.identity.v1",
         "visual.segments",
         "visual.sphere",
         "visual.vector",
@@ -78,6 +80,19 @@ class DatovizProvider:
             )
         snapshot = datoviz_v04_capability_snapshot(dvz)
         capabilities = set(_DECLARED_CAPABILITIES)
+        from .query import datoviz_v04_query_binding_ready
+
+        if not (
+            datoviz_v04_query_binding_ready(dvz)
+            and callable(getattr(dvz, "dvz_point_set_size_scale", None))
+            and callable(getattr(dvz, "dvz_marker_set_pick_radius", None))
+        ):
+            capabilities.discard("query.points.zoom_scale.identity.v1")
+        if not all(
+            callable(getattr(dvz, name, None))
+            for name in ("dvz_point_set_size_scale", "dvz_marker_set_size_scale")
+        ):
+            capabilities.discard("visual.diameter_zoom_scale.v1")
         if not getattr(snapshot, "supports_extension", lambda _kind: False)("query.mesh.single.v1"):
             capabilities.discard("query.mesh.single.v1")
         capabilities.update(snapshot.transform_capabilities)

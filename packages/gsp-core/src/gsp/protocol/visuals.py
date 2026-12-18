@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from gsp.zoom_scale import ZoomScale
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
@@ -296,6 +298,7 @@ class PointVisual:
     coordinate_space: CoordinateSpace = CoordinateSpace.NDC
     color_encoding: ScalarColorEncoding | None = None
     transform: VisualTransformBinding | None = None
+    zoom_scale: ZoomScale = field(default_factory=ZoomScale, kw_only=True)
 
     # Additive accumulates source RGB weighted by alpha over the destination.
     blend: Literal["source_over", "additive"] = field(default="source_over", kw_only=True)
@@ -304,6 +307,8 @@ class PointVisual:
     source_indices: npt.NDArray[np.int64] | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
+        if not isinstance(self.zoom_scale, ZoomScale):
+            raise TypeError("zoom_scale must be ZoomScale")
         validate_id(self.id)
         _validate_visual_transform(self.transform)
         if self.positions.ndim != 2 or self.positions.shape[1] not in (2, 3):
@@ -613,11 +618,14 @@ class MarkerVisual:
     coordinate_space: CoordinateSpace = CoordinateSpace.NDC
     fill_color_encoding: ScalarColorEncoding | None = None
     transform: VisualTransformBinding | None = None
+    zoom_scale: ZoomScale = field(default_factory=ZoomScale, kw_only=True)
 
     # Original artist row of each submitted item. Omit for an identity mapping.
     source_indices: npt.NDArray[np.int64] | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
+        if not isinstance(self.zoom_scale, ZoomScale):
+            raise TypeError("zoom_scale must be ZoomScale")
         validate_id(self.id)
         _validate_visual_transform(self.transform)
         point_count = _validate_positions(self.positions)

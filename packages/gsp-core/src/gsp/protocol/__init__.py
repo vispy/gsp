@@ -1399,3 +1399,7 @@ __all__ += [
     "resolve_track_frame",
     "validate_track_frame",
 ]
+
+from gsp.zoom_scale import ZoomScale
+
+__all__ += ["ZoomScale"]
