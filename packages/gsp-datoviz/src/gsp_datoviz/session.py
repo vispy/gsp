@@ -230,6 +230,14 @@ _DATOVIZ_ITEM_QUERY_VISUAL_TYPES = (
 )
 
 
+def _encode_window_title(title: str) -> bytes:
+    if not isinstance(title, str):
+        raise TypeError("window_title must be a string")
+    if "\0" in title:
+        raise ValueError("window_title cannot contain NUL")
+    return title.encode("utf-8")
+
+
 class DatovizSession:
     marker_pick_radius_px = DEFAULT_MARKER_PICK_RADIUS_PX
     backend_name = "datoviz"
@@ -1020,12 +1028,21 @@ class DatovizSession:
 
         return update(self, scene, expected_revision, scene_id)
 
+    def set_initial_window_title(self, title: str, *, scene_id: str | None = None) -> None:
+        """Set a desktop caption before showing a rendered scene for the first time."""
+        self._require_open()
+        _, renderer = self._query_target(scene_id)
+        if renderer.live_view is not None:
+            raise RuntimeError("window already open")
+        renderer.window_title = _encode_window_title(title)
+
     def display(
         self,
         scene: Scene,
         *,
         block: bool = True,
         frame_count: int = 1,
+        window_title: str | None = None,
         layout_snapshot: ResolvedLayoutSnapshot | None = None,
         layout_provider: Callable[[Scene], ResolvedLayoutSnapshot] | None = None,
         frame_preparer: FramePreparer | None = None,
@@ -1053,8 +1070,10 @@ class DatovizSession:
             layout_snapshot is not None or layout_provider is not None
         ):
             raise DatovizV04Unsupported("live stock markers require adapter-resolved layout")
+        title = _encode_window_title(window_title) if window_title is not None else None
         renderer = self.render(scene, layout_snapshot=layout_snapshot)
         try:
+            renderer.window_title = title
             if frame_preparer is not None:
                 renderer.frame_subscription = self.on_prepare_frame(
                     frame_preparer, on_outcome=frame_outcome, scene_id=scene.id

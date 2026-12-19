@@ -1018,6 +1018,7 @@ class DatovizV04ProtocolRenderer:
     app: Any | None = field(default=None, init=False)
     offscreen_view: Any | None = field(default=None, init=False)
     external_input: bool = field(default=False, init=False)
+    window_title: bytes | None = field(default=None, init=False)
     live_view: Any | None = field(default=None, init=False)
     native_panzoom: Any | None = field(default=None, init=False)
     native_arcball: Any | None = field(default=None, init=False)

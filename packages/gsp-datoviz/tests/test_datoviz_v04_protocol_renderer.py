@@ -6819,15 +6819,24 @@ def test_renderer_close_destroys_lazy_capture_app_when_available():
     assert _calls(fake, "destroy") == [("destroy", "scene")]
 
 
+def test_initial_window_title():
+    from gsp_datoviz.session import _encode_window_title
+
+    assert _encode_window_title("Café — Δ") == "Café — Δ".encode()
+    with pytest.raises(ValueError, match="NUL"):
+        _encode_window_title("bad\0title")
+
+
 def test_renderer_show_creates_live_view_and_runs_app():
     fake = FakeDatovizV04WithInteractive()
     renderer = DatovizV04ProtocolRenderer(dvz=fake)
 
     renderer.show(frame_count=1)
+    assert renderer.window_title.decode().startswith("Datoviz — Figure ")
 
     assert _calls(fake, "app") == [("app", "scene")]
     assert _calls(fake, "view_window") == [
-        ("view_window", "app", "figure", 800, 600, b"GSP Datoviz review")
+        ("view_window", "app", "figure", 800, 600, renderer.window_title)
     ]
     assert _calls(fake, "app_run") == [("app_run", "app", 1)]
 
@@ -6867,7 +6876,7 @@ def test_renderer_enable_native_panzoom_creates_live_view_and_controller():
     assert panzoom == "panzoom"
     assert renderer.native_panzoom == "panzoom"
     assert _calls(fake, "view_window") == [
-        ("view_window", "app", "figure", 800, 600, b"GSP Datoviz review")
+        ("view_window", "app", "figure", 800, 600, renderer.window_title)
     ]
     assert _calls(fake, "panzoom_desc") == [("panzoom_desc",)]
     assert _calls(fake, "view_panzoom") == [("view_panzoom", "live-view", "panel", 800.0, 600.0)]
@@ -6882,7 +6891,7 @@ def test_renderer_enable_native_view3d_arcball_creates_live_controller():
     assert arcball == "arcball"
     assert renderer.native_arcball == "arcball"
     assert _calls(fake, "view_window") == [
-        ("view_window", "app", "figure", 800, 600, b"GSP Datoviz review")
+        ("view_window", "app", "figure", 800, 600, renderer.window_title)
     ]
     assert _calls(fake, "arcball_desc") == [("arcball_desc",)]
     assert _calls(fake, "view_arcball") == [("view_arcball", "live-view", "panel", 800.0, 600.0)]
@@ -7158,7 +7167,7 @@ def test_renderer_show_uses_resolved_host_logical_size_for_reference_canvas():
     renderer.show(frame_count=1)
 
     assert _calls(fake, "view_window") == [
-        ("view_window", "app", "figure", 320, 240, b"GSP Datoviz review")
+        ("view_window", "app", "figure", 320, 240, renderer.window_title)
     ]
 
 

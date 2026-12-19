@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import tempfile
+from itertools import count
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -189,6 +190,9 @@ def _validate_consumed_axis_frames(self: DatovizV04ProtocolRenderer) -> None:
         self.activate_panel(saved)
 
 
+_window_numbers = count(1)
+
+
 def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
     """Create the lazy interactive app/view pair used by show()."""
     if self._closed:
@@ -198,6 +202,8 @@ def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
         return self.live_view
 
     self._ensure_app("interactive")
+    if self.window_title is None:
+        self.window_title = f"Datoviz — Figure {next(_window_numbers)}".encode()
     view_window = getattr(self.dvz, "dvz_view_window", None)
     if view_window is not None:
         self.live_view = view_window(
@@ -205,7 +211,7 @@ def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
             self.figure,
             self.resolved_canvas.host_logical_width,
             self.resolved_canvas.host_logical_height,
-            b"GSP Datoviz review",
+            self.window_title,
         )
         if _is_null_handle(self.live_view):
             raise DatovizV04Unavailable("Datoviz interactive window view creation failed")
@@ -221,7 +227,7 @@ def _ensure_live_view(self: DatovizV04ProtocolRenderer) -> Any:
             self.figure,
             self.resolved_canvas.host_logical_width,
             self.resolved_canvas.host_logical_height,
-            b"GSP Datoviz review",
+            self.window_title,
         )
         if _is_null_handle(self.live_view):
             raise DatovizV04Unavailable("Datoviz interactive GLFW view creation failed")
