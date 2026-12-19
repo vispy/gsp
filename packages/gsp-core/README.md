@@ -1,5 +1,8 @@
 # gsp-core
 
+Published on **19 December 2026** as part of the coordinated GSP **1.0.0a1**,
+VisPy2 **2.0.0a1** and Datoviz **0.4.0rc4** release.
+
 Describe a scientific figure independently of how it will be drawn. GSP stores the data, geometry, views and guides in a scene. A rendering session draws that scene in a window or exports it to a file.
 
 This is the first Python alpha of [GSP](https://github.com/vispy/gsp). The package version is 1.0.0a1 and the protocol version is 0.2.

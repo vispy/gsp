@@ -2,13 +2,13 @@ site_name: GSP
 site_description: Backend-independent graphics session protocol for scientific visualization
 repo_name: vispy/gsp
 repo_url: https://github.com/vispy/gsp
-
 docs_dir: docs
 site_dir: site
-exclude_docs: |
-  release-readiness.md
+exclude_docs: 'release-readiness.md
+
   datoviz-rc4-requests.md
 
+  '
 theme:
   name: material
   custom_dir: website/overrides
@@ -16,94 +16,91 @@ theme:
   icon:
     logo: material/layers-triple-outline
   features:
-    - content.code.copy
-    - navigation.tabs
-    - navigation.instant
-    - navigation.tracking
-    - navigation.sections
-    - navigation.indexes
-    - navigation.footer
-    - navigation.top
-    - search.highlight
-    - search.suggest
-    - toc.follow
+  - content.code.copy
+  - navigation.tabs
+  - navigation.instant
+  - navigation.tracking
+  - navigation.sections
+  - navigation.indexes
+  - navigation.footer
+  - navigation.top
+  - search.highlight
+  - search.suggest
+  - toc.follow
   palette:
-    - media: "(prefers-color-scheme: light)"
-      scheme: default
-      primary: custom
-      accent: custom
-      toggle:
-        icon: material/brightness-7
-        name: Switch to dark mode
-    - media: "(prefers-color-scheme: dark)"
-      scheme: slate
-      primary: custom
-      accent: custom
-      toggle:
-        icon: material/brightness-4
-        name: Switch to light mode
-
+  - media: '(prefers-color-scheme: light)'
+    scheme: default
+    primary: custom
+    accent: custom
+    toggle:
+      icon: material/brightness-7
+      name: Switch to dark mode
+  - media: '(prefers-color-scheme: dark)'
+    scheme: slate
+    primary: custom
+    accent: custom
+    toggle:
+      icon: material/brightness-4
+      name: Switch to light mode
 markdown_extensions:
-  - admonition
-  - attr_list
-  - tables
-  - toc:
-      permalink: true
-  - pymdownx.highlight:
-      anchor_linenums: true
-  - pymdownx.superfences
-
+- admonition
+- attr_list
+- tables
+- toc:
+    permalink: true
+- pymdownx.highlight:
+    anchor_linenums: true
+- pymdownx.superfences
 hooks:
-  - website/hooks.py
-
+- website/hooks.py
 plugins:
-  - search
-
+- search
 validation:
   links:
     not_found: warn
-
 nav:
-  - Overview: index.md
-  - Guides:
-    - Getting started:
-      - User guide: user-guide.md
-      - Concepts: concepts.md
-      - Choosing a backend: protocol-and-backends.md
-    - Rendering:
-      - Updating 2D scenes: retained-2d-updates.md
-      - Drawing paths: path-rendering.md
-    - Implementation:
-      - Developer guide: developer-guide.md
-      - Frame updates: frame-updates.md
-      - Reference by task: reference.md
-  - Examples: examples.md
-  - Specification:
-    - Overview: specification/index.md
-    - Core:
-      - Protocol lifecycle: specification/protocol.md
-      - Scene model: specification/scene.md
-      - Resources and data: specification/resources.md
-      - Visual semantics: specification/visuals.md
-    - Coordinates and layout:
-      - Views and transforms: specification/views-layout.md
-      - Projected views: specification/xform.md
-      - Mixed coordinates: specification/mixed-coordinates.md
-      - 3D axes: specification/axes3d.md
-      - Secondary axes: specification/axes2.md
-      - Polar guides: specification/polar-guides.md
-      - Calendar axes: specification/calendar.md
-    - Drawing:
-      - Text and MathText: specification/text-markup.md
-      - Path paints: specification/path-paint.md
-      - Surface quads: specification/surface-quads.md
-    - Interoperability:
-      - Capabilities and diagnostics: specification/capabilities.md
-      - Queries and readback: specification/queries.md
-      - Transports and extensions: specification/transports-extensions.md
-      - Backend profiles: specification/backend-profiles.md
-      - Normative registries: specification/registries.md
-  - GitHub: https://github.com/vispy/gsp
-
+- Overview: index.md
+- Guides:
+  - Architecture: architecture.md
+  - Getting started:
+    - User guide: user-guide.md
+    - Concepts: concepts.md
+    - Choosing a backend: protocol-and-backends.md
+  - Rendering:
+    - Updating 2D scenes: retained-2d-updates.md
+    - Drawing paths: path-rendering.md
+  - Implementation:
+    - Developer guide: developer-guide.md
+    - Frame updates: frame-updates.md
+    - Reference by role: reference.md
+- Examples: examples.md
+- Specification:
+  - Overview and reading paths: specification/index.md
+  - Core:
+    - Protocol lifecycle: specification/protocol.md
+    - Scene model: specification/scene.md
+    - Resources and data: specification/resources.md
+    - Visual semantics: specification/visuals.md
+  - Coordinates and layout:
+    - Views and transforms: specification/views-layout.md
+    - Coordinate transforms: specification/xform.md
+    - Mixed coordinates: specification/mixed-coordinates.md
+    - 3D axes: specification/axes3d.md
+    - Twin and secondary axes: specification/axes2.md
+    - Polar guides: specification/polar-guides.md
+    - Calendar axes: specification/calendar.md
+  - Drawing:
+    - Text and MathText: specification/text-markup.md
+    - Rectangle paints: specification/path-paint.md
+    - Atomic surface quads: specification/surface-quads.md
+  - Interoperability:
+    - Capabilities and diagnostics: specification/capabilities.md
+    - Queries and readback: specification/queries.md
+    - Transports and extensions: specification/transports-extensions.md
+    - Backend profiles: specification/backend-profiles.md
+    - Normative registries: specification/registries.md
+- GitHub: https://github.com/vispy/gsp
 extra_css:
-  - stylesheets/gsp.css
+- stylesheets/gsp.css
+extra_javascript:
+- assets/layout-demo.js

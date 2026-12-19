@@ -2,7 +2,14 @@
 
 Matplotlib reference, conformance, and publication provider for GSP.
 
-Install it alongside the exactly matching `gsp-core` version. The provider imports as
+The first alpha, **1.0.0a1**, was published on 19 December 2026 alongside
+VisPy2 **2.0.0a1** and Datoviz **0.4.0rc4**.
+
+```bash
+python -m pip install "gsp-matplotlib==1.0.0a1"
+```
+
+This installs the exactly matching `gsp-core` version. The provider imports as
 `gsp_matplotlib` and registers the `matplotlib` backend lazily with GSP.
 
 Matplotlib is the deterministic reference and publication backend. GPU-oriented depth, raster, and

@@ -2,9 +2,9 @@
 
 # Update a 2D scene in place
 
-`Retained2DSession` lets you change the values in an ordinary 2D scene that is
-already displayed. It keeps the window and native visual handles. Datoviz
-implements it for points, images, paths, primitives and markers with native guide layout.
+You have a scatter plot on screen, the user has zoomed in, and two points need to move. How do you change them without reopening the window or snapping the view back?
+
+`Retained2DSession` changes the values in an ordinary 2D scene that is already displayed, keeping the window and native visual handles. Not every session supports it, so check for the capability first. Datoviz supports updates to points, images, paths, primitives and markers when Datoviz itself positions the guides.
 
 ## Move two points without losing the current view
 
@@ -34,23 +34,28 @@ with vp.open_session("datoviz") as session:
     print(session.update_scene_2d(updated, expected_revision=revision, scene_id=scene.id))
 ```
 
-## Session operations
+The example:
 
-This optional local extension is advertised as `scene.update.retained_2d.v1` in
-`session.capabilities.extensions`. It does not change the wire protocol or need
-a [frame preparer](frame-updates.md).
+1. Checks that the session advertises the capability.
+2. Renders the scene and records the revision the session accepted.
+3. Builds a new points visual with moved positions.
+4. Copies the current native view into the new scene so the user's zoom and pan are kept (see [View ranges](#view-ranges)).
+5. Submits the complete scene along with the revision it expects.
 
-- `view2d_snapshot(scene_id=...)` returns immutable `View2D` values holding the
-  current native view limits. It does not call source callbacks, upload data or
-  expose native handles.
-- `update_scene_2d(scene, expected_revision=..., scene_id=...)` checks a complete
-  value transaction before applying it. It reuses unchanged visuals and payloads,
-  uploads changed values and applies explicit view ranges.
-- `scene_revision(scene_id)` counts accepted authored commits. Native input does
-  not advance it.
+<span id="session-operations"></span>
 
-All operations run on the owning GUI thread. Snapshots and an update made in the
-same owner-thread turn do not race asynchronous host processing.
+## Session API reference
+
+The extension is optional and local. It does not change the wire protocol and does not need a [frame preparer](frame-updates.md).
+
+| Item | Behavior |
+| --- | --- |
+| Capability ID | `scene.update.retained_2d.v1`, listed in `session.capabilities.extensions` |
+| `view2d_snapshot(scene_id=...)` | Returns immutable `View2D` values holding the current native view limits. Does not call source callbacks, upload data or expose native handles. |
+| `update_scene_2d(scene, expected_revision=..., scene_id=...)` | Validates the complete scene as one transaction before applying anything. Reuses unchanged visuals and payloads, uploads changed values and applies explicit view ranges. |
+| `scene_revision(scene_id)` | Counts accepted updates submitted by your code. User input in the native window does not advance it. |
+
+Call all of these on the GUI thread that owns the session. A snapshot and an update made in the same turn of that thread cannot race asynchronous host processing.
 
 ## What can change?
 
@@ -62,30 +67,30 @@ same owner-thread turn do not race asynchronous host processing.
 | 2D primitives | Positions and colors | Vertex count, topology, indices, coordinate space, transforms and color storage shape |
 | Markers | Positions, direct fill colors and pixel sizes | Count, shape, stroke, coordinate space, transforms and size storage kind |
 
-In every scene, panel placement, guides and titles, attachments, topology and
-other resources stay fixed.
+In every scene, panel placement, guides and titles, attachments, topology and other resources stay fixed.
 
-Path, primitive and marker support is an addition to this ordinary retained
-scene extension. Coordinated frame producers keep their original point/image
-replacement contract.
+Path, primitive and marker updates are added by this extension only. For [coordinated frame updates](frame-updates.md), you can still replace only points and images.
 
-## Failures
+<span id="failures"></span>
 
-Unsupported transactions, stale revisions, consumed layouts, figure layers and
-3D scenes are rejected before anything is mutated. An invalid update leaves the
-previous accepted state in place. If a native mutation fails, the session closes
-rather than exposing partial state, as with retained point uploads.
+## When updates are rejected
+
+The session rejects these before changing anything:
+
+- unsupported transactions
+- stale revisions
+- layouts the adapter must use exactly as supplied by another renderer
+- figure layers
+- 3D scenes
+
+An invalid update leaves the previously accepted state in place. If a native mutation itself fails, the session closes instead of exposing partial state, as it does for retained point uploads.
 
 ## View ranges
 
-An explicit view change cancels any active gesture and becomes the new home
-view. For a data-only update, the caller must carry the current native ranges
-into the update. The adapter does not guess whether an authored range is meant
-to override native navigation.
+An explicit view change cancels any active gesture and becomes the new home view. The adapter does not guess whether a range in your scene is meant to override the user's navigation. So for an update that changes only data, you must copy the current native ranges into the scene, as the example does with `view2d_snapshot`. Read the ranges and submit the update together on the GUI thread. If you yield to the event loop in between, read the ranges again or you could undo a new pan.
 
 ## Other limits
 
-Scene arrays follow the existing immutable protocol ownership rules. Comparison
-and validation happen only at explicit authored transactions, never per pointer
-event. This extension does not imply zero-copy payload updates or driver-level
-traffic auditing.
+- Scene arrays follow the existing immutable protocol ownership rules.
+- Comparison and validation happen only when you submit an update, never per pointer event.
+- The extension does not imply zero-copy payload updates or driver-level traffic auditing.

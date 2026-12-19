@@ -1,9 +1,10 @@
 # User guide
 
-GSP (Graphics Server Protocol) lets you describe a plot once in Python and render
-it with more than one backend: **Datoviz** for an interactive GPU window,
-**Matplotlib** for a publication figure. GSP defines what the data, marks, axes
-and camera mean in both.
+Explore a plot in a Datoviz window and export a figure through Matplotlib using the same scene. Start by choosing the output you need, then check what the installed backend supports.
+
+New to the vocabulary? [Concepts](concepts.md) explains scenes, sessions,
+capabilities and queries in a few minutes. For a runnable start-to-finish example, see
+[Inspect a scene, then render it](index.md#inspect-a-scene-then-render-it).
 
 ## Who should read what
 
@@ -12,57 +13,54 @@ and camera mean in both.
 | **Plotting data** (e.g. through VisPy2) | [Scenes](#scenes-inspect-before-you-render), [Sessions](#sessions-owned-by-the-caller), [Choosing a backend](#choosing-a-backend) | Specification pages, unless something surprises you |
 | **Writing a producer or backend** | [Protocol contract and implementation](#protocol-contract-and-implementation), [Checking capabilities](#checking-capabilities), [Developer guide](developer-guide.md), then the [specification](specification/index.md) | — |
 
-New to the vocabulary? [Concepts](concepts.md) explains scenes, sessions,
-capabilities and queries in a few minutes.
+## Scenes and sessions
 
-For a runnable start-to-finish example, see
-[Inspect a scene, then render it](index.md#inspect-a-scene-then-render-it).
+<span id="scenes-inspect-before-you-render"></span>
+<span id="sessions-owned-by-the-caller"></span>
 
-## Scenes: inspect before you render
+GSP separates *what to draw* (the scene) from *the thing that draws it* (the session). This lets you inspect a plot before any backend is opened, and render the same plot as many times as you like.
 
-A **scene** is an immutable snapshot of what to draw.
+| | Scene | Session |
+|---|---|---|
+| What it is | An immutable snapshot of what to draw | A connection to one backend |
+| Who creates or owns it | Producers such as VisPy2 create `Scene` snapshots | You, the caller — not the scene |
+| Holds | Data, marks, axes and camera | Backend resources |
+| Window or native renderer | Never | Yes; it runs rendering or interaction |
+| Reports capabilities | No | Yes, which capabilities its backend supports |
+| After the session closes | Unchanged; another session can render it again | Its resources are released |
 
-- It owns no window and no native renderer.
-- Producers such as VisPy2 create `Scene` snapshots. A figure or scene never
-  owns a native backend object.
-- You can inspect a scene (its data, marks, axes and camera) **before** you open
-  any backend.
+A figure or scene never owns a native backend object, so you can inspect a scene (its data, marks, axes and camera) **before** you open any backend.
 
-Typical flow:
+The typical flow:
 
 1. Build a figure (for example with VisPy2) → get a `Scene`.
 2. Inspect it. No renderer is opened yet.
-3. Pass it to a session to render or export.
-
-## Sessions: owned by the caller
-
-A **session** belongs to you, the caller, not to the scene. A session:
-
-- owns backend resources,
-- reports which capabilities it supports,
-- runs rendering or interaction.
-
-Close the session when you are done. Closing it releases its resources. The
-scene is unchanged and can be rendered again by another session.
+3. Open a session for the backend you want, check its capabilities, then pass
+   the scene to it to render or export.
+4. Close the session when you are done. The scene is unchanged.
 
 ## Choosing a backend
+
+The same scene snapshot can go to either backend, or to both in turn.
 
 | Goal | Backend | Needs |
 |---|---|---|
 | Interactive GPU window, native GPU image | Datoviz | `gsp-datoviz` and a compatible Datoviz runtime |
 | Publication figure / export | Matplotlib | `gsp-matplotlib` |
 
-The same scene snapshot can go to either backend, or to both in turn.
+This table shows what each backend is meant for, not what it is guaranteed to support:
 
-Matplotlib's 3D mesh path is an *adapted reference raster implementation*. Exact equivalence with GPU clipping, depth or interaction has not been established.
+- **Check the session you open.** The current alpha Python package does not yet ship a complete Matplotlib or Datoviz server that executes every command category end to end (see the [developer guide](developer-guide.md#the-protocol-lifecycle)).
+- **3D meshes in Matplotlib** use a software renderer. Clipping, depth and interaction can differ from the GPU result.
 
 ## Checking capabilities
 
 *Mainly for implementers and advanced users.*
 
-Each session reports the capabilities its backend supports. Check them before
-you rely on a feature. A missing capability is a backend limit, not a change in
-meaning (see [Protocol contract and implementation](#protocol-contract-and-implementation)).
+Each session reports the capabilities its backend supports in a
+`CapabilitySnapshot`. Check that snapshot before you rely on a feature; do not
+infer support from the backend's name. If a capability is missing, you cannot rely on it in this session. The backend may not have assessed it (see [Protocol contract and implementation](#protocol-contract-and-implementation)).
+
 Full rules: [capabilities](specification/capabilities.md) and
 [backend profiles](specification/backend-profiles.md).
 
@@ -70,12 +68,13 @@ Full rules: [capabilities](specification/capabilities.md) and
 
 GSP has two layers:
 
-- **Protocol contract**: what scenes, sessions and capabilities mean.
-  See [scene](specification/scene.md), [protocol](specification/protocol.md)
-  and [capabilities](specification/capabilities.md).
-- **Backend implementations**: what each backend supports. As the
-  [backend profiles](specification/backend-profiles.md) put it, profiles
-  "report implementation support; they do not redefine protocol semantics."
+| Layer | Defines | Reference |
+|---|---|---|
+| **Protocol contract** | What scenes, sessions and capabilities mean | [scene](specification/scene.md), [protocol](specification/protocol.md), [capabilities](specification/capabilities.md) |
+| **Backend implementations** | What each backend supports | [backend profiles](specification/backend-profiles.md) |
+
+As the backend profiles put it, profiles
+"report implementation support; they do not redefine protocol semantics."
 
 ## Next steps
 

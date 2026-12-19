@@ -1,8 +1,23 @@
 # Inspect a scene, then render it
 
-Use an environment with VisPy2, `gsp-datoviz` and a compatible Datoviz runtime.
-The final export also needs `gsp-matplotlib`. Follow the
-[installation and backend guide](protocol-and-backends.md) to prepare the environment.
+How can you see what a VisPy2 plot contains before anything is drawn, then get both a GPU-rendered PNG and a publication SVG from that same snapshot? The example below plots a sine wave, inspects the resulting scene and renders it twice.
+
+## Before you start
+
+| You need | Used for |
+|---|---|
+| VisPy2, `gsp-datoviz` and a compatible Datoviz runtime | Building the scene and rendering the PNG |
+| `gsp-matplotlib` | The final SVG export |
+
+To prepare the environment, follow the [installation and backend guide](protocol-and-backends.md).
+
+## Build, inspect and render one scene
+
+`fig.to_scene()` turns the figure into semantic records without opening a renderer, so you can inspect its panels, visuals and 2D views first. Each `vp.open_session(...)` block then renders that snapshot with one backend.
+
+```bash
+python -m pip install "vispy2[datoviz,matplotlib]==2.0.0a1" "datoviz==0.4.0rc4"
+```
 
 ```python
 import math
@@ -37,22 +52,33 @@ with vp.open_session("matplotlib", require={"output.file"}) as session:
   <figure><img src="../assets/signal.svg" alt="The same signal exported through Matplotlib"><figcaption>Matplotlib · SVG</figcaption></figure>
 </div>
 
-The PNG and SVG come from the same scene. Their renderers can differ in appearance
-and supported features. Sessions advertise capabilities so a producer can check
-requirements before asking for an operation. A capability check does not promise
-identical pixels across backends.
+### What to expect from two backends
 
-For an interactive native window, use `fig.show()` in a desktop Python process.
-The [backend guide](protocol-and-backends.md) explains session ownership, capability
-checks, queries and current limitations.
+Both images come from the same scene, but their renderers can differ in appearance and in the features they support. Sessions advertise capabilities, so a producer can check requirements (such as `output.file` above) before asking for an operation. Passing a capability check does not promise identical pixels across backends.
 
-## Practical examples
+For an interactive native window, call `fig.show()` in a desktop Python process. The [backend guide](protocol-and-backends.md) covers session ownership, capability checks, queries and current limitations.
 
-These examples are illustrative. Ids must satisfy `validate_id`, which is defined in `gsp/protocol/ids.py`.
+<span id="practical-examples"></span>
 
-### Buffer and attribute view
+## Protocol record examples
 
-Describe a buffer and an attribute view into it:
+This part is for producer and backend authors. The examples build lower-level `gsp.protocol` records directly. They are illustrative and render nothing.
+
+| Rule | Detail |
+|---|---|
+| Ids | Must satisfy `validate_id`, defined in `gsp/protocol/ids.py` |
+| Resource records | Check themselves on construction and raise `ValueError` or `TypeError` if invalid |
+| `data` passed as a `memoryview` | In-process fast path only; debug JSON and remote transports use their own encoding |
+
+<span id="describing-data-as-resources"></span>
+
+### Describe data as resources
+
+For a summary of each field, see [Concepts](concepts.md#views-resources-and-visuals). The normative rules are in [Resources](specification/resources.md).
+
+#### Buffer and attribute view
+
+Describe a buffer, then an attribute view that reads from it by `resource_id`:
 
 ```python
 import numpy as np
@@ -70,47 +96,11 @@ buffer = BufferResource(
 source = AttributeSource(resource_id="positions", dtype="float32", shape=(100, 3))
 ```
 
-Passing `byte_length=0` together with that `data` raises `ValueError("data byte length does not match byte_length")` at construction. The error never reaches a session.
+Mistakes fail early. Passing `byte_length=0` together with that `data` raises `ValueError("data byte length does not match byte_length")` at construction, so the error never reaches a session.
 
-### Ordered command batch
+#### Buffer and texture resources
 
-Wrap a command in an ordered batch:
-
-```python
-from gsp.protocol.commands import CommandBatch, CommandKind, ProtocolCommand
-
-batch = CommandBatch.single(
-    "session-1", 0, ProtocolCommand(CommandKind.CREATE_RESOURCE, target="positions")
-)
-```
-
-This is a record, not an execution. As [protocol and backends](protocol-and-backends.md#retained-point-values) notes, local adapter operations do not establish support for a general command server.
-
-### Validate NumPy bytes
-
-Validate untrusted `.npy` bytes before decoding them:
-
-```python
-from gsp.protocol.decoders import S022NpyDecoderPolicy, validate_s022_npy_decoder_payload
-
-from io import BytesIO
-import numpy as np
-
-stream = BytesIO()
-np.save(stream, np.zeros((100, 3), dtype=np.float32), allow_pickle=False)
-payload = stream.getvalue()
-policy = S022NpyDecoderPolicy(expected_shape=(100, 3), expected_dtype="float32")
-result = validate_s022_npy_decoder_payload(payload, policy)
-if result.accepted:
-    header = result.header  # version, shape, dtype, data_offset, decoded_bytes
-else:
-    print(result.codes)
-```
-
-### Describing data as resources
-
-Resource records check themselves when they are created and
-raise `ValueError` or `TypeError` if they are invalid:
+A `Texture2D` takes an `(H, W, 4)` RGBA8 image:
 
 ```python
 import numpy as np
@@ -130,7 +120,43 @@ image = np.zeros((64, 64, 4), dtype=np.uint8)  # (H, W, 4) RGBA8
 texture = Texture2D(id="checker", image=image)
 ```
 
-Attaching `data` as a `memoryview` is an in-process fast path. Debug JSON and
-remote transports use their own encoding. See [Concepts](concepts.md#views-resources-and-visuals)
-for a summary of each field, and [Resources](specification/resources.md) for
-the normative rules.
+### Ordered command batch
+
+Wrap a command in an ordered batch:
+
+```python
+from gsp.protocol.commands import CommandBatch, CommandKind, ProtocolCommand
+
+batch = CommandBatch.single(
+    "session-1", 0, ProtocolCommand(CommandKind.CREATE_RESOURCE, target="positions")
+)
+```
+
+This only builds a record; nothing is executed. As [protocol and backends](protocol-and-backends.md#retained-point-values) notes, local adapter operations do not establish support for a general command server.
+
+### Validate NumPy bytes
+
+Check untrusted `.npy` bytes against an expected shape and dtype before decoding them:
+
+```python
+from gsp.protocol.decoders import S022NpyDecoderPolicy, validate_s022_npy_decoder_payload
+
+from io import BytesIO
+import numpy as np
+
+stream = BytesIO()
+np.save(stream, np.zeros((100, 3), dtype=np.float32), allow_pickle=False)
+payload = stream.getvalue()
+policy = S022NpyDecoderPolicy(expected_shape=(100, 3), expected_dtype="float32")
+result = validate_s022_npy_decoder_payload(payload, policy)
+if result.accepted:
+    header = result.header  # version, shape, dtype, data_offset, decoded_bytes
+else:
+    print(result.codes)
+```
+
+| Result field | Meaning |
+|---|---|
+| `result.accepted` | Whether the payload passed the policy |
+| `result.header` | If accepted: `version`, `shape`, `dtype`, `data_offset`, `decoded_bytes` |
+| `result.codes` | If rejected: the reported rejection codes |

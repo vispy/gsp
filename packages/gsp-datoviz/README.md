@@ -1,5 +1,8 @@
 # gsp-datoviz
 
+Published on **19 December 2026** as part of the coordinated GSP **1.0.0a1**,
+VisPy2 **2.0.0a1** and Datoviz **0.4.0rc4** release.
+
 Render [GSP](https://github.com/vispy/gsp) scenes on the GPU with [Datoviz](https://datoviz.org/). Use this adapter for interactive desktop windows and PNG output. You need a Vulkan driver.
 
 ## Install

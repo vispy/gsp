@@ -1,17 +1,17 @@
-# Coordinated alpha preparation
+# Coordinated alpha release
 
-GSP 1.0.0a1 and VisPy2 2.0.0a1 target Datoviz 0.4.0rc4. Qualify the exact RC4 wheels before releasing the alpha. Final Datoviz 0.4 and stable downstream releases require separate acceptance. The approved producer scope and six scientific examples are in the sibling VisPy2 `docs/first-release.md`.
+GSP 1.0.0a1 and VisPy2 2.0.0a1 were published with Datoviz 0.4.0rc4 on 19 December 2026. Final Datoviz 0.4 and stable downstream releases require separate acceptance. The approved producer scope and six scientific examples are in the sibling VisPy2 `docs/first-release.md`.
 
 ## Matching the Datoviz runtime
 
-Use the paired Datoviz candidate wheel for RC4 development. The adapter still accepts RC3
+Use the published Datoviz 0.4.0rc4 wheel for this alpha. The adapter still accepts RC3
 for the earlier API subset. RC3 lacks the analytic stock symbols, framed distance fields
 and configurable marker hit radius used by the current marker pipeline. A marker item
 query without the radius API reports an unsupported operation. Check both hollow centers
 and misses after zooming, and verify that filtering or replacing rows preserves source IDs.
 
-Before publishing the coordinated alpha, set the runtime requirement to the release
-that provides these APIs and repeat the isolated installation checks.
+For a subsequent release, review the runtime requirement against the APIs actually
+used and repeat isolated installation checks on the selected published artifacts.
 
 ## December 7 review baseline
 
@@ -53,24 +53,21 @@ The completed local candidate gate passed 902 GSP and 299 VisPy2 installed-wheel
 
 The December 6 published-wheel gate passed 906 GSP and 316 VisPy2 installed-wheel tests without skips, sixteen gallery captures and the automated native input/update/query checks. Fresh source-distribution builds, three installation combinations, runtime resolution from PyPI, metadata/license checks and strict documentation builds also passed. All 83 Python/typing payload files matched the built wheels. See the `conformance/qualification/2026-12-06-published-rc3.json` for exact identities and exclusions.
 
-## Remaining release gates
+## Subsequent release procedure
 
-1. Obtain the selected RC4 revision, exact wheel and engine acceptance record from the
-   independent Datoviz lane. The [RC4 requests](datoviz-rc4-requests.md) describe downstream
-   requirements; earlier development-wheel checks cannot qualify a newer engine.
-2. Freeze the intended versions and dependency range, synchronize GSP sibling pins and VisPy2
-   extras, and rebuild wheels and source archives from clean recorded revisions. The current
-   preview targets GSP `1.0.0a1` and VisPy2 `2.0.0a1`.
-3. Qualify those exact artifacts in fresh producer-only, Matplotlib and combined environments.
-   Include metadata/license checks, source-archive rebuilds, installed import provenance,
-   native input/update/query cases, export formats and supported-platform checks. Record
-   unavailable physical hardware separately.
-4. Regenerate affected review media, perform AI visual/layout inspection and obtain maintainer
-   acceptance of changes introduced by the selected engine or rebuilt artifacts. Keep prior
-   approvals attached to their original candidates. Review 2D/3D navigation, resize, closing
-   and HiDPI on the available physical platforms; automated input is separate evidence.
-5. After approval, publish the selected Datoviz runtime before consumers that require it,
-   then `gsp-core`, the two GSP adapters, and VisPy2. Uploads and tags require explicit
-   maintainer authorization. Check fully index-only installation of producer-only and both
-   adapter combinations after publication; before publication, local-wheel resolution is
-   the available evidence. Do not overwrite an already uploaded distribution/version.
+The coordinated alpha was published on **19 December 2026**: `gsp-core`,
+`gsp-datoviz` and `gsp-matplotlib` **1.0.0a1**, VisPy2 **2.0.0a1**, and
+Datoviz **0.4.0rc4**. Install these exact versions for this release. Historical
+candidate results above remain attached to their original artifacts.
+
+For a subsequent release, freeze versions and dependency ranges, build wheels and
+source archives from clean recorded revisions, and qualify those exact artifacts
+in fresh producer-only, Matplotlib and combined environments. Include metadata,
+licenses, source-archive rebuilds, installed import provenance, input/update/query
+cases, export formats and strict documentation builds. Record unavailable physical
+hardware separately; automated checks do not replace maintainer visual acceptance.
+
+After maintainer approval, publish a required Datoviz runtime first, then core,
+adapters and VisPy2. Tags and uploads require explicit authorization. Verify fresh
+index-only installs of all supported combinations after publication. Never overwrite
+an uploaded distribution/version.

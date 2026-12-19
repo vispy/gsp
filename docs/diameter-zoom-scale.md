@@ -1,41 +1,60 @@
 # Diameter zoom scale
 
-`PointVisual` and `MarkerVisual` accept a keyword-only `gsp.zoom_scale.ZoomScale`.
-The default exponent is zero and preserves existing rendered pixels. `ZoomScale(.5)`
-opts in. The multiplier is the geometric mean magnification raised to the exponent,
-clamped to `[min_scale, max_scale]` (defaults `[.5, 4]`). Bounds are positive, finite
-and contain identity. Home and current spans must be positive finite pairs.
+When you zoom a scatter plot 4× along both axes, should the dots stay the same pixel size or grow with the data? By default, point and marker diameters stay fixed in pixels. If you opt in with `ZoomScale(.5)`, diameters follow the view: at 4× magnification each dot becomes 4^0.5 = 2 times larger.
 
-Scaling supports untransformed linear two-dimensional DATA attachments only.
-Custom marker symbols are rejected by Datoviz. Other projections, 3D and mixed
-coordinates fail explicitly when enabled. Diameter arrays and zero sizes are
-unchanged; stroke widths and device scaling retain their existing semantics.
+## Opting in <span id="authoring-the-scale"></span>
 
-Home spans are authored state in each immutable visual and survive snapshots.
-Static Matplotlib rendering/export evaluates the multiplier once. Datoviz consumes
-one scalar per native draw using `dvz_point_set_size_scale` or
-`dvz_marker_set_size_scale`; missing native APIs reject opt-in before allocation.
-`visual.diameter_zoom_scale.v1` is available from Datoviz provider metadata only
-when both entry points exist. It describes the supported render subset, not a
-promise of arbitrary symbol, projection or query support.
+`PointVisual` and `MarkerVisual` accept a keyword-only `gsp.zoom_scale.ZoomScale` argument.
 
-Retained Datoviz `apply_retained_view2d_navigation` updates only draw scalars.
-Navigation to the authored home ranges returns identity. There is no transient
-manual override. Authoring a new home is a scene revision and requires applying
-the updated scene, not merely navigating an existing backend session.
+| Setting | Behavior |
+| --- | --- |
+| Exponent | Defaults to zero, so existing rendered pixel sizes stay the same. `ZoomScale(.5)` opts in. |
+| Multiplier | Geometric mean magnification raised to the exponent, clamped to `[min_scale, max_scale]`. |
+| `min_scale`, `max_scale` | Default to `[.5, 4]`. They must be positive and finite, and the range must include identity (1). |
+| Home and current spans | Each must be a pair of positive, finite values. |
 
-Unsupported operations are rejected before mutation: GSP session queries outside the narrow Datoviz point identity profile on an
-opted-in scene, retained point/color replacement, visual changes through retained
-2D transactions, linked or multiple views/panels, fixed aspect and custom markers.
-Use a fresh scene render for authored value/rule changes. Matplotlib supports static
-render/export only and refuses display or interactive frame rendering; static
-renders install no live View2D navigation callbacks. Default scenes retain all their
-existing operations. Identity rules preserve legacy scene fingerprints.
+## What can be scaled <span id="supported-subset"></span>
 
-Qualification covers Vulkan GSP point and ordinary square-marker retained navigation
-and reset (real captures, no visual-data API uploads during navigation), static Agg
-exports and buffer identity/control-call probes at 1k/1M. WebGPU adapter integration,
-physical GPU upload accounting, hardware size ceilings and extensive DPI/rotation/
-stroke cases remain release-level qualification gaps.
+Scaling works only for untransformed, linear, two-dimensional DATA attachments. If you enable it with other projections, 3D or mixed coordinates, it fails with an explicit error. Datoviz also rejects custom marker symbols.
 
-See [scaled point picking](scaled-point-picking.md) for the qualified native identity profile.
+It does not change diameter arrays or zero sizes. Stroke widths and device scaling work as they did before.
+
+## How backends apply the scale <span id="backend-evaluation-and-availability"></span>
+
+Each immutable visual stores its home spans as authored state, and they survive snapshots.
+
+| Backend | Evaluation |
+| --- | --- |
+| Matplotlib | Static rendering and export compute the multiplier once. Display and interactive frame rendering are refused. Static renders install no live View2D navigation callbacks. |
+| Datoviz | Takes one scalar per native draw through `dvz_point_set_size_scale` or `dvz_marker_set_size_scale`. The adapter requires both functions to advertise `visual.diameter_zoom_scale.v1`, even for a scene with just one of these families. |
+
+Datoviz provider metadata advertises `visual.diameter_zoom_scale.v1` only when both entry points exist. This flag covers only the render subset described above. It does not mean arbitrary symbols, projections or queries are supported.
+
+## Navigating a rendered scene <span id="retained-navigation"></span>
+
+In Datoviz, `apply_retained_view2d_navigation` on a live (retained) scene updates only the per-draw scalars. Navigating back to the authored home ranges returns the multiplier to identity. You cannot temporarily override the scale by hand. Setting a new home is a scene revision: you must apply the updated scene, because navigating an existing backend session does not change it.
+
+## Operations rejected on opted-in scenes <span id="unsupported-operations"></span>
+
+When a scene uses the scale, the following operations are rejected before the scene is modified:
+
+- GSP session queries outside the narrow Datoviz point identity profile
+- retained point/color replacement
+- visual changes through retained 2D transactions
+- linked or multiple views/panels
+- fixed aspect
+- custom markers
+
+To change authored values or rules, render a fresh scene. Scenes that keep the default scale still support all their existing operations. With the identity scale, scene fingerprints match those produced before this feature existed.
+
+## Tested coverage and known gaps <span id="qualification-status"></span>
+
+Testing covers:
+
+- Vulkan GSP retained navigation and reset for points and ordinary square markers, using real captures, with no visual-data API uploads during navigation
+- static Agg exports
+- buffer identity and control-call probes at 1k and 1M
+
+These tests do not cover WebGPU adapter integration, physical GPU upload accounting, hardware size ceilings, and extensive DPI, rotation and stroke cases.
+
+See [scaled point picking](scaled-point-picking.md) for details on how Datoviz identifies a point after zooming.

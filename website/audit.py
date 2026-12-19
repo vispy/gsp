@@ -12,11 +12,14 @@ class Page(HTMLParser):
     def __init__(self, path):
         super().__init__()
         self.ids, self.links, self.inline = set(), [], 0
+        self.duplicate_ids = []
         self.feed(path.read_text())
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
         if values.get("id"):
+            if values["id"] in self.ids:
+                self.duplicate_ids.append(values["id"])
             self.ids.add(values["id"])
         for attr in ("href", "src"):
             if values.get(attr):
@@ -34,6 +37,8 @@ def main():
     pages = {p: Page(p) for p in root.rglob("*.html")}
     failures = []
     for path, page in pages.items():
+        for duplicate in page.duplicate_ids:
+            failures.append([str(path.relative_to(root)), duplicate, "duplicate ID"])
         for href in page.links:
             url = urlsplit(href)
             if url.scheme or url.netloc or url.path.startswith("/"):
@@ -69,7 +74,7 @@ def main():
     if args.output:
         args.output.write_text(text + "\n")
     print(text)
-    return bool(failures)
+    return bool(failures or absent)
 
 
 if __name__ == "__main__":

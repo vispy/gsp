@@ -1,4 +1,10 @@
 {% extends "base.html" %}
+{% block extrahead %}
+{{ super() }}
+{% for font in ['manrope', 'inter', 'jetbrains-mono'] %}
+<link rel="preload" as="font" type="font/woff2" crossorigin href="{{ ('assets/fonts/' ~ font ~ '.woff2') | url }}">
+{% endfor %}
+{% endblock %}
 {% block content %}
 {% if page.file.src_uri == 'index.md' %}
 <div class="gsp-home">

@@ -1,9 +1,8 @@
-# Opt-in path rendering
+<span id="opt-in-path-rendering"></span>
 
-For very dense `PathVisual` data, a local session can ask the backend to draw a
-simplified line instead of a full stroke. This is a per-session preference: it does
-not change the wire protocol or what `PathVisual` means. For each path, the session
-reports what was requested and what was actually drawn.
+# Opt-in path rendering for dense lines
+
+Plotting a time series with millions of samples in a single `PathVisual`? A local session can ask the backend to draw a simplified line instead of a full stroke. This is a per-session preference. It does not change the wire protocol or what `PathVisual` means. For each path, the session reports what was requested and what was actually drawn.
 
 ```python
 session = gsp.open_session("datoviz", path_rendering=gsp.PathRenderingOptions("envelope"))
@@ -12,51 +11,75 @@ for report in session.path_rendering_reports(scene_id=scene.id):
     print(report.visual_id, report.requested_mode, report.effective_mode, report.reason)
 ```
 
-## Policy
+<span id="policy"></span>
 
-`mode` is `stroked` (the default), `auto` or `envelope`, and is applied to each path
-separately. A path gets a non-default mode only if it is both:
+## Choosing a mode
 
-- **dense**: at least `min_samples` vertices (100,000) and at least
-  `min_samples_per_pixel` vertices per pixel of width (100). These thresholds are
-  rough heuristics, not timing predictions. Width is measured in framebuffer pixels:
-  it is the panel allocation (at least the plot width), or the plot width of a
-  consumed layout. It is fixed at publication and ignores later window resizes.
-- **eligible**: DATA coordinates on a 2D view with no figure layers; an affine
-  transform with no x/y coupling; finite positions with constant z; x monotone (in
-  either direction) across all subpaths; a single opaque color and a single width;
-  and no dash pattern. Dashed paths (GSP-VIS-022) are always stroked, with reason
-  `ineligible_dashed`.
+`mode` applies to each path separately:
 
-Every other path is stroked. Because `envelope` and `auto` draw the line differently,
-caps, joins and anti-aliasing are not guaranteed to match a normal stroke.
+| `mode` | Effect |
+| --- | --- |
+| `stroked` | Default. Every path gets a normal stroke. |
+| `auto` | The backend chooses how to draw each qualifying path. |
+| `envelope` | Each qualifying path is drawn as an envelope. |
 
-Datoviz needs its path line-mode API for `auto` and `envelope`; without it, the
-session is rejected with `BackendCapabilityError`. Matplotlib rejects both modes.
+A path qualifies for a non-default mode only if it is both **dense** and **eligible**. All other paths are stroked. Because `envelope` and `auto` draw the line differently, caps, joins and anti-aliasing may not match a normal stroke.
 
-## Reports
+### Density thresholds
 
-`PathRenderingSession.path_rendering_reports(scene_id=None)` returns one report per
-path in the given scene (the latest scene by default). `effective_mode` stays `None`
-until the current values have been drawn. `reason` is one of:
+A path is dense when it meets both thresholds:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `min_samples` | 100,000 | Minimum number of vertices |
+| `min_samples_per_pixel` | 100 | Minimum vertices per pixel of width |
+
+These thresholds are rough heuristics, not timing predictions. Width is measured in framebuffer pixels. It is the panel allocation (at least the plot width), or the plot width of a consumed layout. Width is fixed at publication, so later window resizes do not change it.
+
+### Eligibility
+
+A path is eligible only if all of these hold:
+
+- DATA coordinates on a 2D view with no figure layers
+- an affine transform with no x/y coupling
+- finite positions with constant z
+- x monotone (in either direction) across all subpaths
+- a single opaque color and a single width
+- no dash pattern. Dashed paths (GSP-VIS-022) are always stroked, with reason `ineligible_dashed`.
+
+## Backend support
+
+| Backend | `auto` and `envelope` |
+| --- | --- |
+| Datoviz | Requires the Datoviz path line-mode API. Without it, the session is rejected with `BackendCapabilityError`. |
+| Matplotlib | Both modes are rejected. |
+
+<span id="reports"></span>
+
+## Reading reports
+
+`PathRenderingSession.path_rendering_reports(scene_id=None)` returns one report per path in the given scene, or in the latest scene by default. `effective_mode` stays `None` until the current values have been drawn. `reason` explains the outcome:
 
 | Reason | Meaning |
 | --- | --- |
 | `ineligible_*` | Outside the supported subset |
 | `below_density_threshold` | Eligible but sparse |
 | `policy_stroked` | Eligible and dense; the session did not opt in |
-| `runtime_line_modes_unavailable` | As above, on a runtime without line modes |
+| `runtime_line_modes_unavailable` | An eligible dense path requested the default stroke on a runtime without line modes. Explicitly requesting `auto` or `envelope` on such a runtime fails when opening the session. |
 | `not_emitted` | Requested but not yet drawn |
 | `selected` | The backend drew the request (or its `auto` choice) |
 | `native_request_rejected` | The backend refused the request; the path is stroked |
 | `native_request_failed` | The backend flagged the request as failed when drawing |
 | `native_*` | Backend fallback, for example `native_uncalibrated` for `auto` |
 
-Eligibility is computed when a scene is rendered or its values are updated; view
-changes and report calls never rescan source arrays. A retained update resets the
-path to stroked, uploads the new values, then requests a fresh decision. If preflight
-fails, the accepted scene is left unchanged; if a native mutation fails, the session
-is closed.
+## Updates and failures
 
-An envelope does not keep segment identity, so querying a pixel it covers returns
-`UNSUPPORTED`. Stroked paths still support exact item queries.
+Eligibility is computed only when a scene is rendered or its values are updated. View changes and report calls never rescan the source arrays.
+
+When you update the values of a scene that is already rendered, the path goes back to stroked, the new values are uploaded, and then a fresh decision is requested.
+
+If the checks run before a change is applied fail, the previously accepted scene stays as it was. If applying the change on the backend side fails, the session is closed.
+
+## Picking
+
+An envelope does not keep segment identity, so querying a pixel it covers returns `UNSUPPORTED`. Stroked paths still support exact item queries.

@@ -2,7 +2,7 @@
 
 The editable sources are `docs/*.md`, `docs/specification/*.md`,
 `docs/stylesheets/gsp.css`, `website/overrides/main.html`, `website/hooks.py`, and
-`mkdocs.yml`. The homepage uses the existing Markdown unchanged. The theme shares
+`mkdocs.yml`. The homepage and guides incorporate the reviewed December 2026 editorial snapshot. The theme shares
 VisPy2's locally served Inter, Manrope, JetBrains Mono and navy/teal palette.
 Font licenses accompany the font files in `website/overrides/assets/fonts/`.
 
@@ -18,7 +18,7 @@ The build is strict, externalizes executable initialization scripts and checks
 local links/anchors, images and requirement ID coverage. Search remains the
 standard local MkDocs index/worker. JSON configuration is inert data, not an
 inline executable script. There are no CDN font requests or GitHub source-widget
-requests. Existing specification paths and headings remain unchanged.
+requests. Specification requirement IDs and existing destinations are checked by the offline audit.
 
 To stage the private review whitepaper, explicitly opt in:
 

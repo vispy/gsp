@@ -1,59 +1,92 @@
 # Reference
 
-This page helps implementers find the right chapter. It does not define an API or add rules. Each link goes to a normative chapter, and that chapter states the exact requirements. The full chapter list is in the [specification map](specification/index.md#specification-map).
+Choose a task below to find the chapter that defines the records you send and the capabilities a renderer needs. For the full list of chapters, see the [specification map](specification/index.md#specification-map).
 
-The protocol version is **0.2**. Package release numbers are separate. For example, `gsp-core` 1.0.0a1 advertises protocol 0.2. To decide whether a feature is available in a session, use the negotiated [protocol version](specification/protocol.md) and the advertised [capabilities](specification/capabilities.md). Don't use a package version for this.
+## Versions and feature availability
+
+| Item | Rule |
+|---|---|
+| Protocol version | **0.2** |
+| Package release numbers | Separate from the protocol version. For example, `gsp-core` 1.0.0a1 advertises protocol 0.2. |
+| Whether a feature is available in a session | Decided by the negotiated [protocol version](specification/protocol.md) and the advertised [capabilities](specification/capabilities.md). Never decided by a package version. |
 
 <span id="chapters-by-task"></span>
 <span id="chapter-summary"></span>
 
 ## Start from your task
 
+Find your role and read its chapters in order.
+
 <span id="build-a-plotting-library"></span>
+
+### Producers (plotting libraries)
+
+You describe a scene once, and each renderer decides how it can draw that scene.
+
+| Step | Chapter | What you learn |
+|---|---|---|
+| 1 | [Scene model](specification/scene.md) | Which records you author and how their states relate. |
+| 2 | [Resources and data](specification/resources.md) | How visuals reference buffers, textures and virtual sources. |
+| 3 | [Visual semantics](specification/visuals.md) | The shared rules, and the rules for each visual family you emit. |
+| 4 | [Views, transforms and layout](specification/views-layout.md) | Coordinate spaces and navigation. |
+
+After that, read a specialized chapter only if you use its feature. For the secondary y-axis example, that means [twin and secondary axes](specification/axes2.md).
+
 <span id="coordinates-axes-and-guides"></span>
 <span id="specialized-geometry"></span>
 <span id="text"></span>
 
-### Producers (plotting libraries)
+| Feature area | Chapters |
+|---|---|
+| Coordinates | [Coordinate transforms](specification/xform.md), [mixed coordinates](specification/mixed-coordinates.md) |
+| Axes and guides | [Twin and secondary axes](specification/axes2.md), [3D axes](specification/axes3d.md), [polar guides](specification/polar-guides.md), [detached UTC calendar axes](specification/calendar.md) |
+| Drawing | [Text markup](specification/text-markup.md), [explicit rectangle paints](specification/path-paint.md), [atomic surface quads](specification/surface-quads.md) |
 
-You describe a scene once, and renderers decide how they can draw it.
-
-1. Read the [scene model](specification/scene.md) to learn which records you author and how their states relate.
-2. Read [resources and data](specification/resources.md) to learn how visuals reference buffers, textures and virtual sources.
-3. Read [visual semantics](specification/visuals.md) for the shared rules and for each visual family you emit.
-4. Read [views, transforms and layout](specification/views-layout.md) for coordinate spaces and navigation.
-5. Read the specialized chapters only for the features you use: [coordinate transforms](specification/xform.md), [twin and secondary axes](specification/axes2.md), [3D axes](specification/axes3d.md), [polar guides](specification/polar-guides.md), [text markup](specification/text-markup.md), [explicit rectangle paints](specification/path-paint.md), [atomic surface quads](specification/surface-quads.md), [mixed coordinates](specification/mixed-coordinates.md) and [detached UTC calendar axes](specification/calendar.md).
-
-A protocol rule defines valid meaning and data. Your library may or may not offer a convenience API for that rule.
+A protocol rule defines what meaning and data are valid. Your library may or may not offer a convenience API for that rule.
 
 <span id="implement-a-renderer"></span>
-<span id="implement-interaction"></span>
 
 ### Backend authors (renderers)
 
 You consume scenes, draw them and report how faithfully you support them.
 
-1. Read the [protocol lifecycle](specification/protocol.md) for sessions, commands, batches, execution and shutdown.
-2. Read [capabilities and diagnostics](specification/capabilities.md) to learn how to advertise strict, adapted, partial or no support and how to report failures.
-3. Read the [normative registries](specification/registries.md) for command kinds, visual families, capability and diagnostic identifiers.
-4. Implement the [visual semantics](specification/visuals.md) and [views, transforms and layout](specification/views-layout.md) for the features you advertise.
-5. If you support readback, read [queries and readback](specification/queries.md).
-6. Compare your posture with the existing [backend profiles](specification/backend-profiles.md).
+| Step | Chapter | What you learn |
+|---|---|---|
+| 1 | [Protocol lifecycle](specification/protocol.md) | Sessions, commands, batches, execution and shutdown. |
+| 2 | [Capabilities and diagnostics](specification/capabilities.md) | How to advertise strict, adapted, partial or no support, and how to report failures. |
+| 3 | [Normative registries](specification/registries.md) | Identifiers for command kinds, visual families, capabilities and diagnostics. |
+| 4 | [Visual semantics](specification/visuals.md) and [views, transforms and layout](specification/views-layout.md) | What to implement for each feature you advertise. |
+| 5 | [Queries and readback](specification/queries.md) | Use this for pointer queries, picking or readback. |
+| 6 | [Backend profiles](specification/backend-profiles.md) | How your level of support compares with existing backends. |
+
+<span id="implement-interaction"></span>
+
+### Interaction implementers
+
+You handle navigation and read results back from panels.
+
+| Step | Chapter | What you learn |
+|---|---|---|
+| 1 | [Views, transforms and layout](specification/views-layout.md) | Coordinate spaces, navigation and resolved layout. |
+| 2 | [Queries and readback](specification/queries.md) | Result states, payloads and snapshot coherence. |
+| 3 | [Capabilities and diagnostics](specification/capabilities.md) | Query support is advertised separately from rendering support. |
 
 ### Transport implementers
 
 You carry the protocol between producer and renderer.
 
-1. Read [transports and extensions](specification/transports-extensions.md) for encoding independence, the local transport, manifests and data sources.
-2. Read the [protocol lifecycle](specification/protocol.md) for the session, command and batch structure that you carry.
-3. Read [resources and data](specification/resources.md) for data locality and virtual sources.
-4. Use the [normative registries](specification/registries.md) for command kinds and payload IDs.
+| Step | Chapter | What you learn |
+|---|---|---|
+| 1 | [Transports and extensions](specification/transports-extensions.md) | Encoding independence, the local transport, manifests and data sources. |
+| 2 | [Protocol lifecycle](specification/protocol.md) | The session, command and batch structure you carry. |
+| 3 | [Resources and data](specification/resources.md) | Data locality and virtual sources. |
+| 4 | [Normative registries](specification/registries.md) | Command kinds and payload IDs. |
 
 <span id="four-kinds-of-information"></span>
 
 ## Keep five concerns separate
 
-These concerns live in different chapters and answer different questions.
+Each concern answers a different question and has its own chapter.
 
 | Concern | Question it answers | Chapter |
 |---|---|---|
@@ -63,7 +96,7 @@ These concerns live in different chapters and answer different questions.
 | Capabilities | What does this renderer support, adapt or reject, and how is that negotiated? | [Capabilities and diagnostics](specification/capabilities.md) |
 | Queries | What can be read back from a panel, and from which snapshot? | [Queries and readback](specification/queries.md) |
 
-A query capability is separate from the matching rendering capability. A backend can draw a feature without supporting queries on it. A query must use the correct snapshot of a changing scene.
+A query capability is separate from the matching rendering capability, so a backend can draw a feature without supporting queries on it. A query must use the correct snapshot of a changing scene.
 
 <span id="1-protocol-contract"></span>
 <span id="2-registries"></span>
@@ -72,8 +105,12 @@ A query capability is separate from the matching rendering capability. A backend
 
 ## Contract, registry and evidence
 
-- **Contract.** The chapters define the protocol. The words **must**, **must not**, **should** and **may** state requirements. See [conformance language](specification/index.md#conformance-language).
-- **Requirement registry.** `specs/requirements/requirements.json` records accepted requirements. If a field or rule is missing from a chapter, treat it as an open documentation gap, not as a removal. A breaking removal needs an explicit disposition in the registry.
-- **Evidence.** [Backend profiles](specification/backend-profiles.md) and package advertisements show what one implementation claims. They never redefine the protocol.
+Three sources carry different authority:
+
+| Source | What it establishes | How to treat it |
+|---|---|---|
+| Contract (the chapters) | The protocol itself. The words **must**, **must not**, **should** and **may** state requirements; see [conformance language](specification/index.md#conformance-language). | A feature described in a chapter is part of the target contract. |
+| Requirement registry, `specs/requirements/requirements.json` | The accepted requirements. | If a field or rule is missing from a chapter, treat it as an open documentation gap, not as a removal. A breaking removal needs an explicit disposition in the registry. |
+| Evidence: [backend profiles](specification/backend-profiles.md) and package advertisements | What one implementation claims. | Evidence never redefines the protocol. A feature is available in the current alpha packages only if an implementation advertises it. |
 
 Protocol, producer, renderer, query and transport conformance are independent claims.

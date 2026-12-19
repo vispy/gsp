@@ -1,0 +1,197 @@
+{
+  "source": "qualification/alpha-20261218/overnight/session-b-prep/gsp-editorial/work",
+  "source_commit": null,
+  "note": "Reviewed local editorial snapshot, not a Git checkout. Source blobs recorded per file; private whitepaper and operational release notes excluded. Subsequent publication-date edits are derived changes.",
+  "files": [
+    {
+      "path": "docs/concepts.md",
+      "source_blob": "83c8254e1399dd63cd268806abe91e8004b1ac62",
+      "sha256": "d6da01d8c05ede3d06e52f02fa3db92558fa1ef5ce59c549471981d830c75c10"
+    },
+    {
+      "path": "docs/path-rendering.md",
+      "source_blob": "9ad731192212acdc03d20542f311c89d5151e2cb",
+      "sha256": "ae38e591785be3de033a798fca45eb083327ef956f4d704dd83aa6e764631170"
+    },
+    {
+      "path": "docs/user-guide.md",
+      "source_blob": "be3564f1e365b8cb12bf8d78a8b2e2affad960d9",
+      "sha256": "dfa8e4fc9e50aea3f2063b8a04af8bf4263799f6b9e6be9e2bf5b09abae9cae5"
+    },
+    {
+      "path": "docs/protocol-and-backends.md",
+      "source_blob": "caea47ac2c6cd7018c1342f974f6a7b0fa1427f3",
+      "sha256": "4504bd7817dea3998f8924771259c52d5edf546a1e07865dd19d24ff3b56d820"
+    },
+    {
+      "path": "docs/frame-updates.md",
+      "source_blob": "eb9a558ad49b11577d95b9690b76d05decc22efd",
+      "sha256": "5ff7c94f93c40b105256e0ec446f8f0589035b9e7c8528c10ee76dde1423b247"
+    },
+    {
+      "path": "docs/reference.md",
+      "source_blob": "acf5828b57f68caa78f108cac6ce3500d826f1f5",
+      "sha256": "4cd4d8d528d7f195073eb8c6a1b98b520e11b4acdeccde1feade5c021cc86b22"
+    },
+    {
+      "path": "docs/retained-2d-updates.md",
+      "source_blob": "730096dcf868c82a2f56e1ffb8bae23695ab9082",
+      "sha256": "77d6de382c98d799e68f36c690fe57e4ab58c037ed3bdc1177db6d0a659294d4"
+    },
+    {
+      "path": "docs/developer-guide.md",
+      "source_blob": "fe2cf8a5e103cf2b53b8fbbd87f66f1695340af1",
+      "sha256": "6e49b18559cbd7b9346fc0d9b7595af43b74b8fb0e06971e65cc8ec233cca37d"
+    },
+    {
+      "path": "docs/index.md",
+      "source_blob": "6707922381b31696405229c0ab9fb179672f2420",
+      "sha256": "7567d3c9afaddda207f8332c170aa67dc55e4fd5785649d9d1e3c32214342495"
+    },
+    {
+      "path": "docs/architecture.md",
+      "source_blob": "9f55969239a524d91cc05375ad40eee64250534d",
+      "sha256": "5e851e260de7161f6d6c49f6f67568122bfa27620e6ece3b3cc48673b4df1c67"
+    },
+    {
+      "path": "docs/diameter-zoom-scale.md",
+      "source_blob": "791476aa9d38339aa0f76dacf8b9b05a44909638",
+      "sha256": "14acbe73644f7d9ddc8f594d0ce9f7fafeb1e4994059ff894bc375006100d008"
+    },
+    {
+      "path": "docs/examples.md",
+      "source_blob": "0c9fe0334c749097e7b24faea5120eff28eb87e8",
+      "sha256": "af435ea377648fe56df5cbaf159d31d4fd9fbbf58c5299f849f78b42ebf7d69f"
+    },
+    {
+      "path": "docs/scaled-point-picking.md",
+      "source_blob": "49e281d604b34de6c3eaf698850a154abb57562d",
+      "sha256": "dc1f523e7ad2a1a5e1d53853a4c09dd828bf705e544f3242d88cdd6c993c4454"
+    },
+    {
+      "path": "docs/stylesheets/gsp.css",
+      "source_blob": "5a8acda75e1de3257bed3bf23b635923df8af190",
+      "sha256": "c984c025cebfe9a324a648d8b675c1fd8b5e9938174a1143a11b32f31ffadacd"
+    },
+    {
+      "path": "docs/assets/layout-demo.js",
+      "source_blob": "8e3c74d50c870ddb8cfc0fa875879d491df1fce0",
+      "sha256": "d24678588dcb6ab1657afc769b7a80d5ede86cf1fb924ee0ee9ec11a0e56ea3a"
+    },
+    {
+      "path": "docs/specification/queries.md",
+      "source_blob": "ca5144976cb44ef61c82da2737e30936aa638082",
+      "sha256": "f0d5230f16a91f8ea8ddc203199092f299a122da377c1e4bf16ba503d7ba5611"
+    },
+    {
+      "path": "docs/specification/capabilities.md",
+      "source_blob": "3288c7552859bbe7c2252c78f2cddc6d74a1736e",
+      "sha256": "26e9524d81851a132720373869184000ca18941fae1f949f6a746ad0b0ea4c09"
+    },
+    {
+      "path": "docs/specification/text-markup.md",
+      "source_blob": "57525f8394062491dda02e2dc8add3d3794caa8c",
+      "sha256": "e72e5a85b18f2d6f8fd8b0290c05a0450675ee7d7bea2438222b2d98a1f1ef8d"
+    },
+    {
+      "path": "docs/specification/axes3d.md",
+      "source_blob": "e9a010b642ce6c1e469951c57fb0911b8285b26f",
+      "sha256": "7526a90329887eac66ac93fd10a51e2bf8b6b00af81cee05214c8860f8f635bd"
+    },
+    {
+      "path": "docs/specification/polar-guides.md",
+      "source_blob": "9123f2f83714a9f8ec377b6eabd26c5d0047f407",
+      "sha256": "90591c27316fd25c09e1bc790299826986500e881b869ef95b62da39d50f93f7"
+    },
+    {
+      "path": "docs/specification/scene.md",
+      "source_blob": "1a8572ed8f2bd873420dea8b710d9ab339e4f60b",
+      "sha256": "de1a84bdc1c40d05967b4261cf9faecb2ee65c65becef741ef982a9cdb30820a"
+    },
+    {
+      "path": "docs/specification/backend-profiles.md",
+      "source_blob": "fc6cab17df7ae11aafadaccf369164cc6dd08a09",
+      "sha256": "b55aef58618d153e201e86fe29724c825e0c8d19eb37dd2305e3a2c142c3257e"
+    },
+    {
+      "path": "docs/specification/calendar.md",
+      "source_blob": "11f840fb7c254cd6f59570b48bf8d0e5c602491a",
+      "sha256": "7420cf366af8168537ed272ffe61e759cf8a77e9ff9e00a9341b91f10ade3109"
+    },
+    {
+      "path": "docs/specification/axes2.md",
+      "source_blob": "d14689a4f71b6737a3512cdab7ba6a57060704af",
+      "sha256": "2e9dd4c71f0e43ece92d142718ae54b22ec0959c3a7627f26674a026a5ca7c75"
+    },
+    {
+      "path": "docs/specification/mixed-coordinates.md",
+      "source_blob": "50757eb2fccae6839b2b442e80e2abb887d2f8b0",
+      "sha256": "599f64df866da67bbf745d99aa221e30bf6493eca6f237cbe10bee06fc673626"
+    },
+    {
+      "path": "docs/specification/surface-quads.md",
+      "source_blob": "cdc03c8f5873c57660dc76ee7d1031231243582a",
+      "sha256": "9b199b4ee8fb08434913beb5036adf977e116e3ec9d1181d8f9379b0c5f6887c"
+    },
+    {
+      "path": "docs/specification/index.md",
+      "source_blob": "3fa53171736d00684979b9ba8ff25f233fd63c62",
+      "sha256": "61394915c7da4715a6d625c850d0c5d2269c6d6056ec094a8584b68c219c5380"
+    },
+    {
+      "path": "docs/specification/views-layout.md",
+      "source_blob": "11d4b6285f4288d15f294e556681724c3f08a9bc",
+      "sha256": "35169b9f2dd66934f8cf8b693b2778a7cc36e44e37708d9dcec947f4c4cbd010"
+    },
+    {
+      "path": "docs/specification/xform.md",
+      "source_blob": "e0f141fb5fad2bc7a69ea8377698aeeb097a8097",
+      "sha256": "d072ab39bcfb33a58aebed8b30e8d87b25c1a00d46e4b313dbd0b5dc9ef93352"
+    },
+    {
+      "path": "docs/specification/registries.md",
+      "source_blob": "63f848c96db2a66715f30a74ec8f3d5be8c5d3d9",
+      "sha256": "b9f6163c950a7aa2af9fa5d5faad1df17f4941ab2bc05f3a3cf2fb16bc6b7de1"
+    },
+    {
+      "path": "docs/specification/visuals.md",
+      "source_blob": "f854df7a4309f164d0de58089499a7fc3567b2b4",
+      "sha256": "6d25e98d779dd7c85ff0fa55c97dda613ad5f1b2e2d9d81c05de876f750479c3"
+    },
+    {
+      "path": "docs/specification/transports-extensions.md",
+      "source_blob": "34845267828d9a1eff1d805402d052afed455fa0",
+      "sha256": "331b91aa166c7ef5dfca902f8bb3de91872e07d1f8157cb67982e8929b27640f"
+    },
+    {
+      "path": "docs/specification/path-paint.md",
+      "source_blob": "b5229859e9c667dc364c8759894e02fb7622da42",
+      "sha256": "5d26190b1b7c2b1dd58b57ae9b48a51a79c41f173adadb74d2fcb03d408e4fa0"
+    },
+    {
+      "path": "docs/specification/resources.md",
+      "source_blob": "a76d3dfdb3e02c56dd0b437730632c5bf83b6356",
+      "sha256": "c42567ad85a21ff5c8187a4245b731dd53677241b842fc5ad95578b6d36dc6d8"
+    },
+    {
+      "path": "docs/specification/protocol.md",
+      "source_blob": "12e42d89b5ed513b528fbabd7ea422e5930f2fcc",
+      "sha256": "2bfc50fa65b31cb36ec518b24b80e8737923c4e65619f1a8728b3102fc673d8a"
+    },
+    {
+      "path": "website/overrides/main.html",
+      "source_blob": "2c7ab203c17126d15d89b6430efab244ccd0262d",
+      "sha256": "96901b23882a015dc8a342947a7e613e7bad3cddaad7ed5d0eed668a6c277485"
+    },
+    {
+      "path": "website/audit.py",
+      "source_blob": "2d04dffaad41ad40a0405fd5fdf8701f19ff5f7b",
+      "sha256": "34b0f9c35b5b4ee15cc0fdf09bf10b37b5c42281d4e782cb32158c7f5abc30d6"
+    },
+    {
+      "path": "mkdocs.yml",
+      "source_blob": "581518e86b2f666177e6c7c2ee626d6b295fe1c6",
+      "derived": "Removed private Whitepaper navigation entry."
+    }
+  ]
+}

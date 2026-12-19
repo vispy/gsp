@@ -1,8 +1,9 @@
 # Changelog
 
-The first GSP developer preview is planned as `1.0.0a1`. The packages are unpublished.
+GSP `1.0.0a1` was published on 19 December 2026 alongside VisPy2 `2.0.0a1`
+and Datoviz `0.4.0rc4`. The Python packages implement parts of protocol **0.2**.
 
-## Unreleased
+## 1.0.0a1 — 2026-12-19
 
 ### Rendering and interaction
 
@@ -61,7 +62,7 @@ The first GSP developer preview is planned as `1.0.0a1`. The packages are unpubl
 
 - Include PEP 561 `py.typed` markers in both adapter distributions so installed consumers
   can use their annotations, matching the existing typed-package classifiers.
-- Prepared all three GSP packages for the coordinated VisPy2 and Datoviz v0.4 launch; the Datoviz adapter declares a compatible RC3-or-later runtime dependency.
+- Prepared all three GSP packages for the coordinated VisPy2 and Datoviz v0.4 launch; the Datoviz adapter declares a compatible RC3-or-later runtime dependency; the supported coordinated alpha uses Datoviz 0.4.0rc4.
 - Require explicit source-checkout selection so an installed runtime cannot be silently replaced by a sibling checkout.
 - Added package long descriptions, SPDX licensing, project URLs, classifiers, and license files.
 

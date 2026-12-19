@@ -10,7 +10,7 @@ window or be saved as a PDF.
 library built on GSP. Use GSP directly if you are building a plotting tool, controlling rendering
 sessions or adding a renderer.
 
-> **First alpha.** The GSP 1.0.0a1 packages implement parts of Graphics Server Protocol 0.2. This release works with VisPy2 2.0.0a1 and Datoviz 0.4.0rc4.
+> **First alpha, published 19 December 2026.** The GSP 1.0.0a1 packages implement parts of Graphics Server Protocol 0.2. This release works with VisPy2 2.0.0a1 and Datoviz 0.4.0rc4.
 
 ## Packages
 

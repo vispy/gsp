@@ -16,3 +16,11 @@ repository deliberately does not import filtered ancestry or a legacy branch.
 Every migration commit must list source paths and the baseline commit. Exact copies retain their
 source blob identity in `migration-manifest.json`; derived rewrites state that status explicitly.
 
+
+## December 2026 editorial integration
+
+The reviewed local editorial snapshot is recorded per file in
+`website/editorial-provenance.json`. It has no Git commit; Git blob and SHA-256
+identities identify the imported source. Private whitepaper material is excluded.
+Publication dates, installation examples and release instructions were updated
+locally for the 19 December 2026 coordinated alpha.
