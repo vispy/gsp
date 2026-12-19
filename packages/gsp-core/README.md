@@ -1,13 +1,18 @@
 # gsp-core
 
-Backend-independent GSP semantic records, capabilities, diagnostics, discovery, and sessions.
+Describe a scientific figure independently of how it will be drawn. GSP stores the data, geometry, views and guides in a scene. A rendering session draws that scene in a window or exports it to a file.
 
-`gsp-core` is the protocol-only foundation of GSP. It imports as `gsp`, depends on no rendering
-backend, and discovers optional providers lazily through entry-point metadata.
+This is the first Python alpha of [GSP](https://github.com/vispy/gsp). The package version is 1.0.0a1 and the protocol version is 0.2.
 
-The package is an unpublished 0.2 alpha candidate. See the
-[GSP repository](https://github.com/vispy/gsp) for the canonical specification, conformance
-fixtures, qualification evidence, and release status.
+## Install
+
+```console
+python -m pip install "gsp-core==1.0.0a1"
+```
+
+Import the package as `gsp`. You can create and inspect scenes without a rendering backend. To draw them, install [gsp-datoviz](https://pypi.org/project/gsp-datoviz/) for Vulkan or [gsp-matplotlib](https://pypi.org/project/gsp-matplotlib/) for Matplotlib. Both adapters use the same core version.
+
+If you want to make plots directly, start with [VisPy2](https://github.com/vispy/vispy2). If you are writing a producer or backend, see the [protocol specification](https://github.com/vispy/gsp/tree/v1.0.0a1/docs/specification).
 
 ## Detached stock marker batches
 

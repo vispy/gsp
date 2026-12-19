@@ -10,8 +10,7 @@ window or be saved as a PDF.
 library built on GSP. Use GSP directly if you are building a plotting tool, controlling rendering
 sessions or adding a renderer.
 
-> **Alpha status:** the GSP packages are not on PyPI yet. The first alpha targets
-> VisPy2 2.0.0a1 and Datoviz 0.4.0rc4.
+> **First alpha.** The GSP 1.0.0a1 packages implement parts of Graphics Server Protocol 0.2. This release works with VisPy2 2.0.0a1 and Datoviz 0.4.0rc4.
 
 ## Packages
 
@@ -58,27 +57,16 @@ Without `probe=True`, discovery reads only package metadata. To fail early when 
 missing, pass the features you need to `open_session(require={...})`. GSP reports unsupported
 features and adaptations openly rather than hiding them.
 
-## Install (alpha, local wheels)
+## Install
 
-You need Python 3.13 or newer. Use a clean virtual environment. From this repository, with
-VisPy2 checked out next to it, build into an empty or new `../wheels` directory.
-
-```console
-python -m pip install "build>=1,<2"
-python -m build --wheel --outdir ../wheels packages/gsp-core
-python -m build --wheel --outdir ../wheels packages/gsp-datoviz
-python -m build --wheel --outdir ../wheels packages/gsp-matplotlib
-python -m build --wheel --outdir ../wheels ../vispy2
-```
-
-Add the Datoviz 0.4.0rc4 wheel for your platform to that new directory, then install all the wheels:
+To run the example above with both renderers, use a fresh Python 3.13 environment.
 
 ```console
-python -m pip install --find-links ../wheels "vispy2[datoviz,matplotlib]==2.0.0a1" "datoviz==0.4.0rc4" "matplotlib==3.11.2"
+python -m pip install "vispy2[datoviz,matplotlib]==2.0.0a1" "datoviz==0.4.0rc4"
 python -m pip check
 ```
 
-Notes:
+To work directly with GSP, install `gsp-core==1.0.0a1` and the adapters you need. Both adapters require the same core version.
 
 - GPU rendering also needs a working Vulkan driver.
 - Use Datoviz 0.4.0rc4 for this alpha. RC3 lacks features used by the examples. See
