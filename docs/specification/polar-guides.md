@@ -2,7 +2,9 @@
 
 Say you have a polar plot of wind direction against speed. You want degree labels around the rim, a ring at each speed tick, and the speed labels on a ray at 22.5 degrees. In GSP you get all of this by adding one `PolarAxisGuide` to the scene. This chapter defines that record, how it is drawn and validated, and how each adapter renders it.
 
-A guide decorates a polar `VIEW2D_PROJECTED` view. It draws the spine (the outline of the drawn region), the grid and the tick labels. The projection itself is specified in [coordinate transforms](xform.md). This page covers only what is drawn on top of it. The guide is optional. A projected view without a guide draws no spine, labels or grid, so scenes written before guides existed still render the same way. Cartesian guides are covered in [twin domains and axis sides](axes2.md).
+A guide decorates a polar `VIEW2D_PROJECTED` view. It draws the spine (the outline of the drawn region), the grid and the tick labels. The projection itself is specified in [coordinate transforms](xform.md). This page covers only what is drawn on top of it.
+
+The guide is optional. A projected view without a guide draws no spine, labels or grid, so scenes written before guides existed still render the same way. Cartesian guides are covered in [twin domains and axis sides](axes2.md).
 
 ## Record
 

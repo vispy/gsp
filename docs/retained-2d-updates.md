@@ -87,7 +87,9 @@ An invalid update leaves the previously accepted state in place. If a native mut
 
 ## View ranges
 
-An explicit view change cancels any active gesture and becomes the new home view. The adapter does not guess whether a range in your scene is meant to override the user's navigation. So for an update that changes only data, you must copy the current native ranges into the scene, as the example does with `view2d_snapshot`. Read the ranges and submit the update together on the GUI thread. If you yield to the event loop in between, read the ranges again or you could undo a new pan.
+An explicit view change cancels any active gesture and becomes the new home view. The adapter does not guess whether a range in your scene is meant to override the user's navigation. So for an update that changes only data, you must copy the current native ranges into the scene, as the example does with `view2d_snapshot`.
+
+Read the ranges and submit the update together on the GUI thread. If you yield to the event loop in between, read the ranges again or you could undo a new pan.
 
 ## Other limits
 

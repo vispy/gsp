@@ -74,7 +74,7 @@ Current View3D DATA axes and the data-box mapping are linear. Attachment visibil
 `to_dict/from_dict` encode the exact fields under `gsp.surface_quad.v1`. A reader that does not know this schema must refuse it. It must not fall back to drawing a triangle mesh.
 
 - Array shape and byte-channel checks happen before conversion.
-- IDs and revisions are encoded as canonical decimal **strings**. This keeps integers that a browser Number cannot hold exactly. Their semantic upper bound is `2^63-1`, and a transport must enforce that bound as well as the structural schema `specs/schemas/surface-quad.schema.json`.
+- IDs and revisions are encoded as canonical decimal **strings**. This keeps integers that a browser Number cannot hold exactly. Their semantic upper bound is `2^63-1`, and a transport must enforce that bound as well as the structural schema [`specs/schemas/surface-quad.schema.json`](https://github.com/vispy/gsp/blob/main/specs/schemas/surface-quad.schema.json).
 - Generic coercion that wraps color bytes, drops imaginary coordinates or converts booleans is forbidden.
 - The local path does not need serialization. Payloads of other visuals gain no new fields.
 - Semantic scene fingerprints cover all surface geometry, styles, source IDs, the revision and the attachment linkage.

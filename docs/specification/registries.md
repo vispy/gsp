@@ -1,6 +1,10 @@
 # Normative registries
 
-Suppose a client creates a mesh with `create-visual` and asks for `meshvisual.material.flat_lambert.v1`. Will that identifier mean the same thing in every later GSP release? Yes. Does finding it on this page mean a particular backend will render it? No. This chapter is the normative list of stable public identifiers in GSP: core command kinds and their payload contracts, core visual families, capability identifiers, diagnostic code namespaces, and payload kind identifiers. To find out what a backend actually supports, read its session snapshot and [Backend profiles](backend-profiles.md). For how commands travel, see [Transports and extensions](transports-extensions.md).
+Suppose a client creates a mesh with `create-visual` and asks for `meshvisual.material.flat_lambert.v1`. Will that identifier mean the same thing in every later GSP release? Yes. Does finding it on this page mean a particular backend will render it? No.
+
+This chapter is the normative list of stable public identifiers in GSP: core command kinds and their payload contracts, core visual families, capability identifiers, diagnostic code namespaces, and payload kind identifiers.
+
+To find out what a backend actually supports, read its session snapshot and [Backend profiles](backend-profiles.md). For how commands travel, see [Transports and extensions](transports-extensions.md).
 
 ## How identifiers stay stable
 
@@ -31,7 +35,7 @@ Each command kind binds a name to a payload shape. For example, `create-visual` 
 
 ## Capability identifiers
 
-The machine-readable registry is `specs/requirements/registries.json`. The tables below group the important accepted identifiers by area. As `GSP-CAP-011` states, a listing here is not a support claim. Check a session snapshot for actual support.
+The machine-readable registry is [`specs/requirements/registries.json`](https://github.com/vispy/gsp/blob/main/specs/requirements/registries.json). The tables below group the important accepted identifiers by area. As `GSP-CAP-011` states, a listing here is not a support claim. Check a session snapshot for actual support.
 
 ### Scene updates and single-mesh picking
 

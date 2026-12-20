@@ -38,7 +38,9 @@ To use `SINGLE_PAINT_RECTANGLE`, the visual must be an instance of exactly `Path
 
 ### One operation per rectangle
 
-An opted-in visual has 1–65,536 operations in an exact tuple. The operation at ordinal i owns the half-open run range `[i,i+1)`, plus that run's style and its four authored edges. The following are refused: duplicates, gaps, reordering, overlaps, runs with no owner, and any operation spanning more than one run. Two identical strokes with different source IDs are still two independent paints, even when their RGBA matches. Combining several runs into one paint would need a separate future capability.
+An opted-in visual has 1–65,536 operations in an exact tuple. The operation at ordinal i owns the half-open run range `[i,i+1)`, plus that run's style and its four authored edges. The following are refused: duplicates, gaps, reordering, overlaps, runs with no owner, and any operation spanning more than one run.
+
+Two identical strokes with different source IDs are still two independent paints, even when their RGBA matches. Combining several runs into one paint would need a separate future capability.
 
 ### Geometry
 
@@ -94,11 +96,13 @@ Decoding checks values in a set order so that rounding cannot hide an invalid so
 1. Metadata, ranges, shapes and the raw typed numeric geometry are checked before coordinates are converted. Binary64 rounding cannot fix a closure that is wrong in exact integers.
 2. Before arrays are allocated, the binary64 target geometry is checked again. Where float32 applies, the float32-rounded geometry and the survival of positive widths are also checked. If geometry collapses in float32, the source is never silently upgraded or degraded.
 
-The structural schema is `specs/schemas/path-single-paint-rectangle.schema.json`. Geometric validity, matching lengths, source identity and uint63 bounds need semantic checks in addition to the schema.
+The structural schema is [`specs/schemas/path-single-paint-rectangle.schema.json`](https://github.com/vispy/gsp/blob/main/specs/schemas/path-single-paint-rectangle.schema.json). Geometric validity, matching lengths, source identity and uint63 bounds need semantic checks in addition to the schema.
 
 ### Effect on existing scenes and fingerprints
 
-No ordinary scene is upgraded. Paths with `LEGACY` coverage get no new standalone packet fields, and their semantic digest stays the same. The fingerprint skips the three new fields only for `LEGACY` PathVisual, and it still omits an absent mixed mapping as before. Fingerprints of opted-in visuals include all paint fields, dtypes, width storage and attachment identity. For a path that opts in, the encoder must reject the request if the reader, schema or required capability is missing. It must never silently discard the paint fields and emit a legacy packet.
+No ordinary scene is upgraded. Paths with `LEGACY` coverage get no new standalone packet fields, and their semantic digest stays the same. The fingerprint skips the three new fields only for `LEGACY` PathVisual, and it still omits an absent mixed mapping as before.
+
+Fingerprints of opted-in visuals include all paint fields, dtypes, width storage and attachment identity. For a path that opts in, the encoder must reject the request if the reader, schema or required capability is missing. It must never silently discard the paint fields and emit a legacy packet.
 
 <span id="capabilities-queries-and-replacement"></span>
 
@@ -122,7 +126,9 @@ No ordinary scene is upgraded. Paths with `LEGACY` coverage get no new standalon
 
 ## Rendering and native conversion
 
-After the common view rebasing and a float32 recheck, each run becomes one CLOSEPOLY PathPatch or one native rectangle call that uses its first four pairs. Widths stay logical. Native path rectangles apply device scaling internally, unlike the surface quad custom framebuffer width attribute. A positive width that is lost during conversion must be refused. For opted-in visuals, `width_values()` refuses float32 underflow instead of returning a stroke that has disappeared. Native/WASM capacity and collapsed axes are checked before any allocation.
+After the common view rebasing and a float32 recheck, each run becomes one CLOSEPOLY PathPatch or one native rectangle call that uses its first four pairs. Widths stay logical. Native path rectangles apply device scaling internally, unlike the surface quad custom framebuffer width attribute.
+
+A positive width that is lost during conversion must be refused. For opted-in visuals, `width_values()` refuses float32 underflow instead of returning a stroke that has disappeared. Native/WASM capacity and collapsed axes are checked before any allocation.
 
 ## Query payload
 

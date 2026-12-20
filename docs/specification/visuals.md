@@ -104,7 +104,9 @@ A `thin_diamond` is a centered rhombus. Before rotation, its vertical diagonal e
 
 For disc, square, diamond and thin diamond markers, the stroke lies inside the marker outline. `sizes` is the outer painted extent (diameter, side or diagonal). The stroke covers the outermost `stroke_width` pixels, measured perpendicular to the outline. A fully transparent fill leaves a hollow outline. Stroke placement for triangle and cross markers is not yet specified. (`GSP-VIS-008`)
 
-The optional `markervisual.disc.opaque_inset.v1` extension identifies renderers that keep coverage opaque across the inner edge of a disc whose fill and stroke are both opaque. This holds for all positive widths, including subpixel widths. A stroke that reaches the radius covers the entire disc. The extension also applies to the same disc style in a legend. The Datoviz adapter checks the loaded library version, because earlier versions accepted the same style fields but clamped thin widths and left a visible seam.
+The optional `markervisual.disc.opaque_inset.v1` extension identifies renderers that keep coverage opaque across the inner edge of a disc whose fill and stroke are both opaque. This holds for all positive widths, including subpixel widths. A stroke that reaches the radius covers the entire disc. The extension also applies to the same disc style in a legend.
+
+The Datoviz adapter checks the loaded library version, because earlier versions accepted the same style fields but clamped thin widths and left a visible seam.
 
 <span id="optional-diameter-zoom-rule"></span>
 ### Zoom-dependent diameters

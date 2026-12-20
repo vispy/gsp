@@ -195,7 +195,9 @@ Matplotlib implements `lambert` with analytic ray/sphere normals in individual r
 
 ### Approximate Matplotlib depth ordering
 
-By default, Matplotlib renders each visual on its own, so geometry from different visuals does not interleave by depth. Pass `depth_order="approximate"` to a Matplotlib session's `render` or `display` method to sort projected geometry across visuals. The default, `depth_order="legacy"`, keeps the existing per-visual rendering behavior. This is an adapter option, separate from protocol depth testing; do not forward it to a Datoviz session. Camera and layout refreshes retain the option.
+By default, Matplotlib renders each visual on its own, so geometry from different visuals does not interleave by depth.
+
+Pass `depth_order="approximate"` to a Matplotlib session's `render` or `display` method to sort projected geometry across visuals. The default, `depth_order="legacy"`, keeps the existing per-visual rendering behavior. This is an adapter option, separate from protocol depth testing; do not forward it to a Datoviz session. Camera and layout refreshes retain the option.
 
 The sorter paints far to near within an equal attachment `z_order` layer, using one depth value per item:
 

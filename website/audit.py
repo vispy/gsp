@@ -12,10 +12,28 @@ class Page(HTMLParser):
     def __init__(self, path):
         super().__init__()
         self.ids, self.links, self.inline = set(), [], 0
+        self.identifiers = set()
+        self.code = None
+        self.in_article = False
         self.duplicate_ids = []
         self.feed(path.read_text())
 
+    def handle_data(self, data):
+        if self.code is not None:
+            self.code.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "code" and self.code is not None:
+            self.identifiers.add("".join(self.code))
+            self.code = None
+        if tag == "article":
+            self.in_article = False
+
     def handle_starttag(self, tag, attrs):
+        if tag == "article":
+            self.in_article = True
+        if tag == "code" and self.in_article:
+            self.code = []
         values = dict(attrs)
         if values.get("id"):
             if values["id"] in self.ids:
@@ -62,6 +80,24 @@ def main():
     absent = [
         row["id"] for row in accepted if row["id"] not in (repo / row["destination"]).read_text()
     ]
+    # Source checks alone miss omitted chapters and IDs left only in comments.
+    articles = {
+        (Path("docs") / path.parent.relative_to(root).with_suffix(".md")).as_posix(): page.identifiers
+        for path, page in pages.items()
+        if path.name == "index.html" and path.parent != root
+    }
+    for row in accepted:
+        if row["id"] not in articles.get(row["destination"], set()):
+            failures.append([row["destination"], row["id"], "missing rendered requirement"])
+    registry = json.loads((repo / "specs/requirements/registries.json").read_text())
+    chapter = "docs/specification/registries.md"
+    for group, identifiers in registry.items():
+        if group == "schema":
+            continue
+        for identifier in identifiers:
+            label = identifier + ".*" if group == "diagnostic_namespaces" else identifier
+            if label not in articles.get(chapter, set()):
+                failures.append([chapter, label, "missing rendered identifier"])
     result = {
         "pages": len(pages),
         "links": sum(len(p.links) for p in pages.values()),

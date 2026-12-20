@@ -110,7 +110,7 @@ Three sources carry different authority:
 | Source | What it establishes | How to treat it |
 |---|---|---|
 | Contract (the chapters) | The protocol itself. The words **must**, **must not**, **should** and **may** state requirements; see [conformance language](specification/index.md#conformance-language). | A feature described in a chapter is part of the target contract. |
-| Requirement registry, `specs/requirements/requirements.json` | The accepted requirements. | If a field or rule is missing from a chapter, treat it as an open documentation gap, not as a removal. A breaking removal needs an explicit disposition in the registry. |
+| Requirement registry, [`specs/requirements/requirements.json`](https://github.com/vispy/gsp/blob/main/specs/requirements/requirements.json) | The accepted requirements. | If a field or rule is missing from a chapter, treat it as an open documentation gap, not as a removal. A breaking removal needs an explicit disposition in the registry. |
 | Evidence: [backend profiles](specification/backend-profiles.md) and package advertisements | What one implementation claims. | Evidence never redefines the protocol. A feature is available in the current alpha packages only if an implementation advertises it. |
 
 Protocol, producer, renderer, query and transport conformance are independent claims.

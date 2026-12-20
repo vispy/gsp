@@ -27,7 +27,7 @@ Each role needs a different set of chapters. The [reference by task](../referenc
 | Implement interaction | [view and layout](views-layout.md), [query](queries.md) rules | A query must use the correct snapshot of a changing scene. |
 | Carry the protocol | [transports and extensions](transports-extensions.md), then the [session lifecycle](protocol.md) | |
 
-Accepted requirements are recorded in the requirement registry at `specs/requirements/requirements.json`. Each entry keeps its older source path, which shows where the requirement came from.
+Accepted requirements are recorded in the requirement registry at [`specs/requirements/requirements.json`](https://github.com/vispy/gsp/blob/main/specs/requirements/requirements.json). Each entry keeps its older source path, which shows where the requirement came from.
 
 !!! warning "Specification detail gaps"
     If a chapter omits a field or rule, treat that as an open documentation gap. It is not evidence that the behavior was removed. A breaking removal requires an explicit disposition in the requirement registry.

@@ -4,7 +4,7 @@ If the third command in a batch refers to a missing buffer, what happens to the 
 
 The guide is for two kinds of developers. **Producer implementers** build plotting libraries or applications that describe scenes. **Backend implementers** build renderers that draw those scenes.
 
-This guide summarises the specification. It does not replace it. If the two seem to disagree, the specification chapters and the requirement registry at `specs/requirements/requirements.json` are authoritative.
+This guide summarises the specification. It does not replace it. If the two seem to disagree, the specification chapters and the requirement registry at [`specs/requirements/requirements.json`](https://github.com/vispy/gsp/blob/main/specs/requirements/requirements.json) are authoritative.
 
 ## Architecture boundaries
 

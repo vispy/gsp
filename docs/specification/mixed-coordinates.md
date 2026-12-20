@@ -174,7 +174,7 @@ A result's layout/view snapshot identity applies to all its hits. Adapters must 
 | Mapping type | `CoordinateMapping2D`, an immutable record with fields `x` and `y`  |
 | Default | `None`: the visual keeps its existing `coordinate_space` behavior, unchanged |
 | JSON record id | `gsp.coordinate_mapping_2d.v1`  |
-| JSON schema | `specs/schemas/coordinate-mapping-2d.schema.json` |
+| JSON schema | [`specs/schemas/coordinate-mapping-2d.schema.json`](https://github.com/vispy/gsp/blob/main/specs/schemas/coordinate-mapping-2d.schema.json) |
 | Conversion | `to_dict/from_dict` |
 | Older encodings | When the field is `None`, the existing codecs leave it out of the output, so older files are unchanged.  |
 | Semantic fingerprint | For `None`, the fingerprint is the same value as before the field existed. Active mappings are included in the fingerprint, so the two orientations produce different fingerprints. |

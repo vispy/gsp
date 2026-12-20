@@ -433,7 +433,9 @@ Each visual is drawn source-over onto the result of the ones before it, using th
 
 For example, a translucent fill with `z_order=0` followed by an opaque line with `z_order=1` must show the line fully covering the fill where they overlap.
 
-**Capability.** An adapter that guarantees this order for every visual family it accepts on such a panel advertises the extension `scene.paint_order_2d.v1` (`SCENE_PAINT_ORDER_2D_CAPABILITY`). A producer whose output depends on the order, such as a translucent visual below an opaque one, checks the extension and refuses with `GSP_VIEW2D_PAINT_ORDER_UNSUPPORTED` rather than render a different stacking. The capability says nothing about antialiasing, multisampling or picking of overlapping translucent content.
+**Capability.** An adapter that guarantees this order for every visual family it accepts on such a panel advertises the extension `scene.paint_order_2d.v1` (`SCENE_PAINT_ORDER_2D_CAPABILITY`).
+
+A producer whose output depends on the order, such as a translucent visual below an opaque one, checks the extension and refuses with `GSP_VIEW2D_PAINT_ORDER_UNSUPPORTED` rather than render a different stacking. The capability says nothing about antialiasing, multisampling or picking of overlapping translucent content.
 
 Datoviz keeps the background and grid below every visual unless an axis guide sets `grid_z_order` (`GSP-SCENE-037`), and keeps ticks, labels and spines above. For imported 2D, gsp-datoviz selects blending on sRGB-encoded values (its older blending mode), the Agg convention.
 
@@ -556,7 +558,9 @@ The `GSP-SCENE-035` fields never touch text: tick labels and axis labels keep th
 | Scope | 2D panels with a `View2D` and no `View3D`; otherwise `GSP_VIEW2D_GRID_ORDER_UNSUPPORTED`. |
 | Capability | `AxisProviderCapability.supports_grid_z_order`. Adapters refuse a non-null value they cannot realize. |
 
-**Datoviz without ordered grid paint.** Such a runtime accepts a non-null `grid_z_order` only when every attachment in that panel has a greater `z_order`, because the result then equals the default. The grids keep their default position below the data, and diagnostics report `grid_order_equivalent_below`, the guide's received value and `supports_grid_z_order=False`. A value that would put a grid above any attachment is refused with `GSP_VIEW2D_GRID_ORDER_UNSUPPORTED`. A runtime that applies the value reports `grid_order_applied`, the guide's value and its capability value.
+**Datoviz without ordered grid paint.** Such a runtime accepts a non-null `grid_z_order` only when every attachment in that panel has a greater `z_order`, because the result then equals the default. The grids keep their default position below the data, and diagnostics report `grid_order_equivalent_below`, the guide's received value and `supports_grid_z_order=False`.
+
+A value that would put a grid above any attachment is refused with `GSP_VIEW2D_GRID_ORDER_UNSUPPORTED`. A runtime that applies the value reports `grid_order_applied`, the guide's value and its capability value.
 
 ### Legend guides
 

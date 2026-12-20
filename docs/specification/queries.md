@@ -6,7 +6,9 @@ A query names a panel and a coordinate with an explicit coordinate space, either
 
 ## Check support before you ask
 
-Treat a query as a planned question, not a side effect of drawing. A visual that is drawn on screen does not guarantee that you can get its identity, value, coordinate, color, depth, or primitive back. Before sending a request, check the `queries` group of the session's [capability snapshot](capabilities.md#capability-snapshot), which lists the supported scopes, hit policies, payload kinds, and ordering guarantees. Scopes are negotiated separately: a backend may support data visuals without supporting guides, or the reverse.
+Treat a query as a planned question, not a side effect of drawing. A visual that is drawn on screen does not guarantee that you can get its identity, value, coordinate, color, depth, or primitive back.
+
+Before sending a request, check the `queries` group of the session's [capability snapshot](capabilities.md#capability-snapshot), which lists the supported scopes, hit policies, payload kinds, and ordering guarantees. Scopes are negotiated separately: a backend may support data visuals without supporting guides, or the reverse.
 
 | Rule | Requirement |
 |---|---|

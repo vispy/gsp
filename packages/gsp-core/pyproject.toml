@@ -19,7 +19,7 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/vispy/gsp"
-Documentation = "https://github.com/vispy/gsp/tree/main/docs"
+Documentation = "https://vispy.org/vispy2/gsp/"
 Repository = "https://github.com/vispy/gsp"
 Issues = "https://github.com/vispy/gsp/issues"
 
